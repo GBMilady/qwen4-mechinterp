@@ -205,17 +205,23 @@ def _cmd_run_phase1(args: argparse.Namespace) -> int:
             ts = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
             print(f"[ALLOC {attempt}/{args.max_alloc_attempts} @ {ts}] Trying {label} (timeout={args.alloc_timeout}s)...", flush=True)
             try:
-                res = _run(new_cmd, check=False, timeout=args.alloc_timeout)
+                res = _run(new_cmd, check=False, timeout=args.alloc_timeout if args.alloc_timeout > 0 else None)
                 rc = res.returncode
             except subprocess.TimeoutExpired:
-                print(f"[ALLOC TIMEOUT] {label} did not assign within {args.alloc_timeout}s (likely 503 retry loop).", flush=True)
+                print(f"[ALLOC TIMEOUT] {label} did not assign within {args.alloc_timeout}s; checking for orphaned endpoints...", flush=True)
                 rc = 124
             if rc == 0:
                 print(f"[ALLOC OK] Acquired {label} on attempt {attempt}!", flush=True)
                 allocated = True
                 break
-            # Clean any half-created session name before retrying
+            # Clean any half-created session name or orphaned server endpoint before retrying
             _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
+            sess_out = subprocess.run([DEFAULT_COLAB_BIN, "sessions"], capture_output=True, text=True).stdout
+            for line in sess_out.splitlines():
+                if line.strip().startswith("[?] "):
+                    orphan_ep = line.strip().split()[1]
+                    print(f"[ALLOC CLEANUP] Releasing orphaned endpoint {orphan_ep}...", flush=True)
+                    _run([DEFAULT_COLAB_BIN, "stop", "-s", orphan_ep], check=False)
             if attempt < args.max_alloc_attempts:
                 print(f"[ALLOC RETRY] {label} unavailable (rc={rc}); sleeping {args.retry_wait}s...", flush=True)
                 time.sleep(args.retry_wait)
@@ -368,8 +374,8 @@ def main() -> int:
     p_run.add_argument("--high-mem", action="store_true", help="Request high-RAM shape (e.g. A100-80GB)")
     p_run.add_argument("--retry-a100-pools", action="store_true", help="Alternate A100 (40GB) and A100 --high-mem (80GB) until allocated")
     p_run.add_argument("--max-alloc-attempts", type=int, default=60)
-    p_run.add_argument("--alloc-timeout", type=int, default=55, help="Per-attempt timeout in seconds before switching A100 pool")
-    p_run.add_argument("--retry-wait", type=int, default=5)
+    p_run.add_argument("--alloc-timeout", type=int, default=0, help="Optional per-attempt timeout in seconds (0=let colab CLI finish cleanly without creating orphans)")
+    p_run.add_argument("--retry-wait", type=int, default=10)
     p_run.add_argument("--session", default=None)
     p_run.add_argument("--run-id", default=None)
     p_run.add_argument("--limit", type=int, default=None, help="Optional prompt limit for smoke tests")
