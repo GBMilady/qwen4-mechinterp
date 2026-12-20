@@ -260,6 +260,7 @@ pub struct TelemetryHello {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[allow(dead_code)]
 pub struct AtlasLayer179 {
     #[serde(default)]
     pub layer: usize,

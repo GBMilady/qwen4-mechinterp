@@ -63,7 +63,7 @@ fn spawn_demo_worker(
                 })
                 .unwrap_or_default();
 
-            let t = step as f32 * 0.22;
+            let t = step as f32 * 0.055;
             // When steered in demo mode, visually bias trajectory toward calm (+V, -A) or grateful (+V)
             let is_null = st_label.to_ascii_lowercase().contains("null");
             let v_bias = if st_active && !is_null {
@@ -86,8 +86,8 @@ fn spawn_demo_worker(
                 1.0
             };
 
-            let v27 = ((t * 0.7).sin() * 0.30 * damp + (t * 1.9).cos() * 0.07 * damp + v_bias).clamp(-0.65, 0.65);
-            let a27 = ((t * 0.5).cos() * 0.26 * damp + (t * 1.4).sin() * 0.08 * damp + a_bias).clamp(-0.65, 0.65);
+            let v27 = ((t * 0.7).sin() * 0.28 * damp + (t * 1.9).cos() * 0.07 * damp + v_bias).clamp(-0.55, 0.55);
+            let a27 = ((t * 0.5).cos() * 0.24 * damp + (t * 1.4).sin() * 0.07 * damp + a_bias).clamp(-0.55, 0.55);
             let vel = ((v27 - prev_v).powi(2) + (a27 - prev_a).powi(2)).sqrt();
             prev_v = v27;
             prev_a = a27;
@@ -189,7 +189,7 @@ fn spawn_demo_worker(
                 }
             }
             step += 1;
-            thread::sleep(Duration::from_millis(130));
+            thread::sleep(Duration::from_millis(28));
         }
     });
 }
@@ -297,8 +297,8 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Qwen4-Scope v0.3 — Qwen4-35B-A3B-Cyber Live Neural Oscilloscope")
-            .with_inner_size([1560.0, 980.0])
+            .with_title("QWEN4-SCOPE v0.4 — Qwen4-35B-A3B-Cyber Neural Oscilloscope")
+            .with_inner_size([1560.0, 960.0])
             .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()
     };
