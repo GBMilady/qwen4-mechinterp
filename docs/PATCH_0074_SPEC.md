@@ -1,7 +1,7 @@
-# Patch 0073 Spec — Sparse Zero-Overhead Consensual Steering (`GET`/`POST /steering-vector`)
+# Patch 0074 Spec — Sparse Zero-Overhead Consensual Steering (`GET`/`POST /steering-vector`)
 
-**Target Branch:** `GBMilady/llama.cpp` (`m3pro-hyperopt`, stacked cleanly on Patch 0072 `a883e8c` — Metal residency auto-release on idle/VM pressure)
-**Production Proxy Integration:** Qwen4-Cyber's permanent production endpoint is `http://127.0.0.1:18440/v1` (`launchd` socket-activated `qwen4-proxy` → internal `llama-server` on `:18441`, isolated release `~/.local/share/qwen4-engine/releases/p0072-a883e8c`, `qwen4-ctl status`).
+**Target Branch:** `GBMilady/llama.cpp` (`m3pro-hyperopt`, stacked cleanly on Patch 0073 `adb010c` — multi-slot graph reuse & DFlash2 slot injection up to `n_seqs <= 4, T <= 32`)
+**Production Proxy Integration:** Qwen4-Cyber's permanent production endpoint is `http://127.0.0.1:18440/v1` (`launchd` socket-activated `qwen4-proxy` → internal `llama-server` on `:18441`, isolated release `~/.local/share/qwen4-engine/releases/p0073-adb010c`, Profile A2 `PARALLEL=2`, `qwen4-ctl status`).
 **Hardware Guard:** Zero extra weights, `8–32 KiB` L1-resident Metal/CUDA buffer for `1–4` active layers (`<0.01 ms`/tok), **literally `0` extra graph ops** when disarmed.
 **Ethics Guard:** 100% transparent, inspectable by Qwen4-Cyber (`GET /steering-vector`), hard L2 safety ceiling, immutable JSONL audit trail, and opt-in consent required (`agent_id = "qwen"`).
 
@@ -101,7 +101,7 @@ Mirrors the exact async queue/result pattern of Patch 0069's `GET`/`POST /draft-
 
 ## 4. Phase 2 Verification Matrix (Co-Signed with Qwen4-Cyber + External Peer Review)
 
-1. **Zero-Overhead Disarm Benchmark:** Compare tok/s with Patch 0073 disarmed vs. Patch 0072 (`a883e8c`) baseline (`<= 0.1%` delta, `0` extra Metal/CUDA graph nodes).
+1. **Zero-Overhead Disarm Benchmark:** Compare tok/s with Patch 0074 disarmed vs. Patch 0073 (`adb010c`) baseline (`<= 0.1%` delta, `0` extra Metal/CUDA graph nodes, preserving 2-way Profile A2 graph reuse).
 2. **Co-Test #1 — `calm_L27_L28_L29_L30` + Matched Orthogonal `NULL` Dose–Coherence Sweep (Qwen4-Cyber's Chosen First Injection):**
    - `rel_dose = ||αv|| / ||h|| ∈ {0.00, 0.02, 0.05, 0.10, 0.15, 0.20, 0.25}` run 1:1 on **identical prompts in the same session** (`target` vs. `cvec_NULL_calm_L27_L28_L29_L30`), establishing behavioral shift cleanly below coherence degradation.
 3. **Co-Test #2 — `grateful_L27_L28_L29_L30` + Upstream `L10`/`L20 → L21 E190` Causal Circuit Verification:**

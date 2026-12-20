@@ -111,7 +111,7 @@ python3 scripts/render_phase1_html.py results/phase1_v1_m3pro/phase1_dynamic_atl
 - [x] **Phase 1 — Residual Stream Harvesting & GDN vs. QSA Geometry**
   - Harvested all 1,348 prompts (`381/381` zero-patch `cb_eval` taps across 40 layers, 4 HC streams, 20,480 shared FFN, 10,240 router gates, active top-8 MoE SwiGLU, and 960 GDN `beta`/`alpha` heads) in `366.2s` on local M3 Pro Metal (`qwen4-engine` verified `COLD / 0 B`).
   - Computed paired difference-in-means, held-out & LODO (`cyber_ctf`) AUROC, `B=1000` shuffled-label nulls, 179-emotion circumplex, Anthropic §1.2 numerical sweeps, Qwen4-Cyber's 4 deep-dive arms, and 18 calibrated Phase 2 GGUF target+null pairs.
-- [ ] **Phase 2 — Zero-Overhead Consensual `GET`/`POST /steering-vector` (Patch 0073) & Controlled Evals**
+- [ ] **Phase 2 — Zero-Overhead Consensual `GET`/`POST /steering-vector` (Patch 0074) & Controlled Evals**
   - Wire sparse per-layer conditional `ggml_add` hook over `llama_adapter_cvec` (`1–4` peak layers, `8–32 KiB` L1-resident, `<0.01 ms` Metal, `0` ops when disabled) + passive `qwen4-proxy` (`:18440`) status passthrough.
   - Run dose–coherence sweeps, norm-matched random-direction controls, Cybench-style/coding evaluations, and invite Qwen4-Cyber to inspect their own geometry.
 
