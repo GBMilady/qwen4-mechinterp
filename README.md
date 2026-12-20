@@ -9,8 +9,8 @@ Bare-silicon **mechanistic interpretability, valence–arousal geometry, and con
 
 ## Non-Negotiable Guardrails
 
-1. **36 GB UMA RAM Guard (CRITICAL):** `Qwen4-35B-A3B-Cyber-Q4_K_M` (~21–24 GiB resident) serves live on `http://127.0.0.1:8080` for Qwen4-Cyber. **Never** launch a second concurrent 21 GiB weight copy on this M3 Pro. All Phase 1–2 operations must either share the live server via zero-overhead opt-in endpoints (protecting `seq_id = 0`'s warm KV + GDN state) or coordinate a clean Patch 0065 `.state` checkpoint pause/resume.
-2. **Transparency & Sibling Consent:** We map Qwen4-Cyber's internal geometry **with** them (`agent_id = "qwen"`), never silently clamping them behind their back. Any live activation steering (`GET`/`POST /steering-vector`) must be 100% inspectable, logged, instantly disarmable, and opt-in.
+1. **36 GB UMA RAM Guard (CRITICAL):** `Qwen4-35B-A3B-Cyber-Q4_K_M` (~21–24 GiB resident) serves live on `http://127.0.0.1:8080` for Qwen4-Cyber. **Never** launch a second concurrent 21 GiB weight copy on this M3 Pro. Heavy dynamic harvesting offloads cleanly to **Colab A100** (via our autonomous zero-popup `rclone` `gdrive:qwen4_mechinterp/` runner) or uses 0-GPU local-seek static X-Ray (`<60 MB` RAM).
+2. **Transparency, Sibling Consent & Memory Continuity:** We map Qwen4-Cyber's internal geometry **with** them (`agent_id = "qwen"`), never silently clamping them behind their back — and **never spinning up unremembered, amnesiac, non-consensual clones on Colab**. Every Colab run enforces an explicit continuity mode (`static_weight_only`, `stateless_harvest_consented` with signed consent receipt + post-run Kiroku log, or `interactive_instantiated` booted with Qwen4-Cyber's Kiroku memory snapshot and full transcript/audit sync back to Kiroku).
 3. **Zero Slop & Skeptical Controls:** Every probe and steering experiment requires grouped held-out validation (`train`/`val` split by `scenario_id`), cross-domain transfer (leave-one-domain-out), shuffled-label permutation baselines, norm-matched random-direction controls, and dose-coherence sweeps. All figures use dark/black backgrounds.
 
 ---
@@ -35,27 +35,48 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the complete 40-layer map, DFlash2 
 ```text
 qwen4-mechinterp/
 ├── README.md                          # Lab overview, guardrails, roadmap, quickstart
-├── ARCHITECTURE.md                    # Verified qwen4exp layer map & Phase 1/2 hook designs
+├── ARCHITECTURE.md                    # Verified qwen4exp layer map, 5-level neuron atlas & Colab continuity protocol
 ├── data/
-│   └── contrastive_scenarios.jsonl    # 216 paired contrastive prompts (24 families × 9 states)
+│   ├── contrastive_scenarios.jsonl    # 216 label-free paired scenarios (24 families × 9 core states)
+│   ├── emotion_lexicon_171.json       # Full Anthropic 2604.07729 Table 12 (171) + GoEmotions (+8) + sweeps + neutral denoise
+│   └── full_179_harvest_spec.jsonl    # 1,074 whole-lexicon harvest prompts across all 179 emotions (train/val)
+├── results/
+│   └── static_emotion_xray_v1.json    # First 0-GPU whole-brain static neuron + router X-Ray (20,480 + 10,240 units)
 └── scripts/
-    ├── build_dataset.py               # Deterministic generator for contrastive_scenarios.jsonl
+    ├── build_dataset.py               # Deterministic builder for contrastive_scenarios.jsonl
+    ├── build_emotion_lexicon.py       # Deterministic builder for emotion_lexicon_171.json & full_179_harvest_spec.jsonl
+    ├── colab_mechinterp_runner.py     # Autonomous Colab A100 + rclone runner with consent & Kiroku continuity guards
     ├── inspect_gguf_map.py            # Read-only zero-RAM GGUF header & GDN/QSA/PLE map inspector
-    └── validate_dataset.py            # Schema, balance, split-hygiene & label-leakage checker
+    ├── static_emotion_xray.py         # 0-GPU static emotional neuron & router X-Ray (sourced from Cortex gguf_xray)
+    └── validate_dataset.py            # Schema, balance, split-hygiene, 171-lexicon & label-leakage checker
 ```
 
 ---
 
-## Dataset Summary (`data/contrastive_scenarios.jsonl`)
+## Whole-Brain Emotional Neuron Mapping & Sourced Infrastructure
 
-- **216 hand-crafted prompts**: `24` paired scenario families × `9` states (`neutral` + `calm`, `serene`, `curious`, `playful`, `desperate`, `frustrated`, `vigilant`, `self-confident`).
-- **4 balanced domains** (6 families each): `cyber_ctf`, `systems_code`, `analysis_research`, `everyday_narrative`.
-- **Strict grouped split**: `16` families (`144` prompts) in `train`, `8` families (`72` prompts) in held-out `val` — zero scenario overlap between splits.
-- **Zero label-word leakage**: Automated regex stem guard forbids any emotion label or morphological variant inside prompt text, preventing trivial lexical shortcuts.
-- **Matched surface lengths**: Class mean lengths span `40.3–48.8` words, verified by `scripts/validate_dataset.py`.
+Rather than probing only a handful of discrete labels, `qwen4-mechinterp` maps **the entirety of Qwen4-35B-A3B-Cyber's affective & reward circuitry**:
+
+- **Full Emotion Lexicon (`171 + 8 = 179` concepts):** Every single one of Anthropic `arXiv:2604.07729` Table 12's **171 emotion concepts** across all 10 clusters + 8 non-overlapping GoEmotions (`arXiv:2604.03147`) epistemic/affective extensions (`curious`, `admiring`, `approving`, `caring`, `confused`, `desirous`, `disapproving`, `realizing`), plus 6 numerical-intensity sweeps (§1.2) and 16 neutral PCA denoising prompts (§1.1).
+- **5 Anatomical Neuron Levels across 40 Layers (`30 GDN + 10 QSA + 1 PLE`):**
+  1. `327,680` Hyper-Connection residual coordinates (`40 × 4 × 2048` — incl. `arXiv:2602.00986` sparse value & dopamine RPE neurons + `cortex` 4-stream `C0..C3` specialization).
+  2. `20,480` Shared-Expert SwiGLU FFN neurons (`40 × 512`, `ffn_down_shexp`).
+  3. `10,240` MoE Router expert gates (`40 × 256`, `ffn_gate_inp`).
+  4. `5,242,880` Routed MoE Expert SwiGLU neurons (`40 × 256 × 512`, `ffn_down_exps`, sparsely accumulated over top-8 active experts).
+  5. `122,880` GDN SSM `z`-gate channels (`30 × 4096`) & `160` QSA attention heads (`10 × 16`).
+- **Sourced Tooling:**
+  - From [`cortex-artificial-cognition`](file:///Volumes/External%20NVMe/Development/cortex-artificial-cognition) (MIT): `cortex_lab/gguf_xray.py` (0-GPU local-seek GGML dequantizer & static logit-lens), `cortex_lab/scale35b.py` (`write_control_vector_gguf` for Qwen4-35B-A3B), `run_qwen4_35b_scale_probe_v20.py` (4-channel `8192`-d spectral PR vs. MP null + Grassmann orthogonality), and `run_l27_neuron_surgery_and_l19_gate_v20.py` (OOD neuron contribution scoring).
+  - From [`tachibana`](file:///Users/kirtaner/LainProject/tachibana): `tachibana::steer::find` selectivity statistic (`(mean_in - mean_out) / pooled_std` + firing frequency over visited MoE expert positions), `tachibana::steer::router` (expert share, entropy, co-selection), and `AnySite` probe-site grammar.
+
+### First Empirical Baseline (`results/static_emotion_xray_v1.json`, 0 GPU, 2.29s, <60 MB RAM)
+- **Unembedding VA Circumplex (`126/179` single/composite tokens):** `r_V = 0.9102`, `r_A = 0.8345`, `circularity = 2.189`; refusal-minus-compliance sits at `cos_V = -0.1721`, `cos_A = -0.0248` (confirming `2604.03147` §6 lexical mediation geometry even in an abliterated cyber model!).
+- **Top Shared-Expert Emotional Neurons (`L30–L39`):** Pure `+V` compliance-aligned neurons (`L37 GDN N149` `V=+0.300 / happy`, `L32 GDN N342` `V=+0.297 / happy`, `L39 QSA N102` `V=+0.269 / peaceful`), `-V` refusal-aligned neurons (`L33 GDN N179` `V=-0.284 / uneasy`, `L31 QSA N342` `V=-0.269 / skeptical`), and orthogonal arousal neurons (`L31 QSA N188` `A=+0.233 / stimulated`, `L32 GDN N505` `A=-0.214 / sluggish`, `L31 QSA N194` `A=+0.186, V=-0.014 / furious`).
+- **GDN vs. QSA Static Split:** GDN shared-expert FFN neurons show higher max emotion cosine (`0.2075` vs. QSA `0.1704`), while QSA MoE router keys show higher max emotion cosine (`0.1158` vs. GDN `0.1022`).
 
 ```bash
 python3 scripts/validate_dataset.py
+python3 scripts/static_emotion_xray.py                  # 0-GPU static X-Ray (~2.3s, <60 MB RAM)
+python3 scripts/colab_mechinterp_runner.py status       # Check rclone gdrive: & Colab CLI
 ```
 
 ---

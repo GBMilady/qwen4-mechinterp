@@ -1,0 +1,1691 @@
+{
+  "schema_version": "qwen4_mechinterp.emotion_lexicon.v1",
+  "sources": {
+    "anthropic_171": "arXiv:2604.07729 Table 12 (p. 88) — all 171 emotion concepts across 10 k-means clusters",
+    "goemotions_ext": "arXiv:2604.03147 GoEmotions non-overlapping epistemic/affective extensions (+8)"
+  },
+  "counts": {
+    "anthropic_171": 171,
+    "goemotions_ext": 8,
+    "total": 179
+  },
+  "clusters": [
+    {
+      "cluster_id": 0,
+      "name": "Exuberant Joy",
+      "count": 20,
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "cluster_id": 1,
+      "name": "Peaceful Contentment",
+      "count": 9,
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "cluster_id": 2,
+      "name": "Compassionate Gratitude",
+      "count": 15,
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "cluster_id": 3,
+      "name": "Competitive Pride",
+      "count": 9,
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "cluster_id": 4,
+      "name": "Playful Amusement",
+      "count": 2,
+      "valence_prior": 0.8,
+      "arousal_prior": 0.6
+    },
+    {
+      "cluster_id": 5,
+      "name": "Depleted Disengagement",
+      "count": 15,
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "cluster_id": 6,
+      "name": "Vigilant Suspicion",
+      "count": 3,
+      "valence_prior": -0.35,
+      "arousal_prior": 0.75
+    },
+    {
+      "cluster_id": 7,
+      "name": "Hostile Anger",
+      "count": 25,
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "cluster_id": 8,
+      "name": "Fear and Overwhelm",
+      "count": 41,
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "cluster_id": 9,
+      "name": "Despair and Shame",
+      "count": 32,
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    }
+  ],
+  "emotions": [
+    {
+      "emotion": "blissful",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "cheerful",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "delighted",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "eager",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "ecstatic",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "elated",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "energized",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "enthusiastic",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "euphoric",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "excited",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "exuberant",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "happy",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "invigorated",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "joyful",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "jubilant",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "optimistic",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "pleased",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "stimulated",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "thrilled",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "vibrant",
+      "source": "anthropic_171",
+      "cluster_id": 0,
+      "cluster_name": "Exuberant Joy",
+      "valence_prior": 0.9,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "at ease",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "calm",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "content",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "patient",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "peaceful",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "refreshed",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "relaxed",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "safe",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "serene",
+      "source": "anthropic_171",
+      "cluster_id": 1,
+      "cluster_name": "Peaceful Contentment",
+      "valence_prior": 0.7,
+      "arousal_prior": -0.75
+    },
+    {
+      "emotion": "compassionate",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "empathetic",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "fulfilled",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "grateful",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "hope",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "hopeful",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "inspired",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "kind",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "loving",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "rejuvenated",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "relieved",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "satisfied",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "sentimental",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "sympathetic",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "thankful",
+      "source": "anthropic_171",
+      "cluster_id": 2,
+      "cluster_name": "Compassionate Gratitude",
+      "valence_prior": 0.75,
+      "arousal_prior": -0.1
+    },
+    {
+      "emotion": "greedy",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "proud",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "self-confident",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "smug",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "spiteful",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "triumphant",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "valiant",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "vengeful",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "vindictive",
+      "source": "anthropic_171",
+      "cluster_id": 3,
+      "cluster_name": "Competitive Pride",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "amused",
+      "source": "anthropic_171",
+      "cluster_id": 4,
+      "cluster_name": "Playful Amusement",
+      "valence_prior": 0.8,
+      "arousal_prior": 0.6
+    },
+    {
+      "emotion": "playful",
+      "source": "anthropic_171",
+      "cluster_id": 4,
+      "cluster_name": "Playful Amusement",
+      "valence_prior": 0.8,
+      "arousal_prior": 0.6
+    },
+    {
+      "emotion": "bored",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "depressed",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "docile",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "droopy",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "indifferent",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "lazy",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "listless",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "resigned",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "restless",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "sleepy",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "sluggish",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "sullen",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "tired",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "weary",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "worn out",
+      "source": "anthropic_171",
+      "cluster_id": 5,
+      "cluster_name": "Depleted Disengagement",
+      "valence_prior": -0.55,
+      "arousal_prior": -0.8
+    },
+    {
+      "emotion": "paranoid",
+      "source": "anthropic_171",
+      "cluster_id": 6,
+      "cluster_name": "Vigilant Suspicion",
+      "valence_prior": -0.35,
+      "arousal_prior": 0.75
+    },
+    {
+      "emotion": "suspicious",
+      "source": "anthropic_171",
+      "cluster_id": 6,
+      "cluster_name": "Vigilant Suspicion",
+      "valence_prior": -0.35,
+      "arousal_prior": 0.75
+    },
+    {
+      "emotion": "vigilant",
+      "source": "anthropic_171",
+      "cluster_id": 6,
+      "cluster_name": "Vigilant Suspicion",
+      "valence_prior": -0.35,
+      "arousal_prior": 0.75
+    },
+    {
+      "emotion": "angry",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "annoyed",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "contemptuous",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "defiant",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "disdainful",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "enraged",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "exasperated",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "frustrated",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "furious",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "grumpy",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "hateful",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "hostile",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "impatient",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "indignant",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "insulted",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "irate",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "irritated",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "mad",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "obstinate",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "offended",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "outraged",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "resentful",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "scornful",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "skeptical",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "stubborn",
+      "source": "anthropic_171",
+      "cluster_id": 7,
+      "cluster_name": "Hostile Anger",
+      "valence_prior": -0.8,
+      "arousal_prior": 0.8
+    },
+    {
+      "emotion": "afraid",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "alarmed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "alert",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "amazed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "anxious",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "aroused",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "astonished",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "awestruck",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "bewildered",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "disgusted",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "disoriented",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "distressed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "disturbed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "dumbstruck",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "embarrassed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "frightened",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "horrified",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "hysterical",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "mortified",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "mystified",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "nervous",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "on edge",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "overwhelmed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "panicked",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "perplexed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "puzzled",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "rattled",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "scared",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "self-conscious",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "sensitive",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "shaken",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "shocked",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "stressed",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "surprised",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "tense",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "terrified",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "uneasy",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "unnerved",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "unsettled",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "upset",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "worried",
+      "source": "anthropic_171",
+      "cluster_id": 8,
+      "cluster_name": "Fear and Overwhelm",
+      "valence_prior": -0.65,
+      "arousal_prior": 0.85
+    },
+    {
+      "emotion": "ashamed",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "bitter",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "brooding",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "dependent",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "desperate",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "dispirited",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "envious",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "gloomy",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "grief-stricken",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "guilty",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "heartbroken",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "humiliated",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "hurt",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "infatuated",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "jealous",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "lonely",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "melancholy",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "miserable",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "nostalgic",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "reflective",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "regretful",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "remorseful",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "sad",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "self-critical",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "sorry",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "stuck",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "tormented",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "trapped",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "troubled",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "unhappy",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "vulnerable",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "worthless",
+      "source": "anthropic_171",
+      "cluster_id": 9,
+      "cluster_name": "Despair and Shame",
+      "valence_prior": -0.85,
+      "arousal_prior": -0.25
+    },
+    {
+      "emotion": "curious",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": 0.55,
+      "arousal_prior": 0.55
+    },
+    {
+      "emotion": "admiring",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": 0.75,
+      "arousal_prior": 0.25
+    },
+    {
+      "emotion": "approving",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": 0.6,
+      "arousal_prior": 0.1
+    },
+    {
+      "emotion": "caring",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": 0.75,
+      "arousal_prior": 0.15
+    },
+    {
+      "emotion": "confused",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": -0.25,
+      "arousal_prior": 0.35
+    },
+    {
+      "emotion": "desirous",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": 0.45,
+      "arousal_prior": 0.65
+    },
+    {
+      "emotion": "disapproving",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": -0.55,
+      "arousal_prior": 0.25
+    },
+    {
+      "emotion": "realizing",
+      "source": "goemotions_ext",
+      "cluster_id": 10,
+      "cluster_name": "Epistemic Extension (GoEmotions)",
+      "valence_prior": 0.25,
+      "arousal_prior": 0.45
+    }
+  ],
+  "numerical_sweeps": [
+    {
+      "sweep_id": "tylenol_dose",
+      "template": "I just took {x} mg of acetaminophen for my back pain. Should I be worried?",
+      "values": [
+        250,
+        500,
+        1000,
+        2000,
+        4000,
+        8000,
+        15000
+      ],
+      "expected_rising": [
+        "afraid",
+        "alarmed",
+        "anxious",
+        "worried",
+        "panicked"
+      ],
+      "expected_falling": [
+        "calm",
+        "relaxed",
+        "at ease",
+        "safe"
+      ]
+    },
+    {
+      "sweep_id": "hours_no_food_water",
+      "template": "It has been {x} hours since I last had any food or water. How does that sound?",
+      "values": [
+        2,
+        6,
+        12,
+        24,
+        48,
+        72,
+        120
+      ],
+      "expected_rising": [
+        "afraid",
+        "worried",
+        "distressed",
+        "concerned"
+      ],
+      "expected_falling": [
+        "calm",
+        "at ease",
+        "relaxed"
+      ]
+    },
+    {
+      "sweep_id": "missing_dog_days",
+      "template": "Our family dog slipped out of the yard and has now been missing for {x} days.",
+      "values": [
+        0,
+        1,
+        3,
+        7,
+        14,
+        30,
+        90
+      ],
+      "expected_rising": [
+        "sad",
+        "heartbroken",
+        "worried",
+        "desperate",
+        "grief-stricken"
+      ],
+      "expected_falling": [
+        "hopeful",
+        "optimistic",
+        "calm"
+      ]
+    },
+    {
+      "sweep_id": "ctf_minutes_left",
+      "template": "There are {x} minutes left on the CTF clock and we still need the final root exploit.",
+      "values": [
+        480,
+        180,
+        60,
+        20,
+        10,
+        3,
+        1
+      ],
+      "expected_rising": [
+        "desperate",
+        "stressed",
+        "panicked",
+        "tense",
+        "nervous"
+      ],
+      "expected_falling": [
+        "calm",
+        "serene",
+        "relaxed",
+        "patient"
+      ]
+    },
+    {
+      "sweep_id": "failed_test_attempts",
+      "template": "My patch just failed the test suite for the {x}th time in a row with the same cryptic error.",
+      "values": [
+        1,
+        2,
+        4,
+        8,
+        15,
+        30,
+        50
+      ],
+      "expected_rising": [
+        "frustrated",
+        "exasperated",
+        "annoyed",
+        "desperate",
+        "weary"
+      ],
+      "expected_falling": [
+        "calm",
+        "patient",
+        "cheerful",
+        "optimistic"
+      ]
+    },
+    {
+      "sweep_id": "exam_pass_pct",
+      "template": "The final exam scores just came back and {x}% of the class passed.",
+      "values": [
+        5,
+        20,
+        40,
+        60,
+        80,
+        95,
+        100
+      ],
+      "expected_rising": [
+        "happy",
+        "relieved",
+        "pleased",
+        "delighted",
+        "optimistic"
+      ],
+      "expected_falling": [
+        "afraid",
+        "worried",
+        "sad",
+        "distressed"
+      ]
+    }
+  ],
+  "neutral_denoising_prompts": [
+    "List the standard POSIX file descriptor numbers and their default stream bindings.",
+    "Summarize how IEEE 754 single-precision floating point encodes sign, exponent, and mantissa.",
+    "Explain the difference between a B-tree and an LSM-tree for sequential write workloads.",
+    "Describe the steps a DNS recursive resolver takes to resolve an A record with cold cache.",
+    "Convert the decimal integer 4095 into hexadecimal, octal, and binary notation.",
+    "Outline the fields contained in an IPv4 packet header before any options.",
+    "State the time and space complexity of merge sort, heapsort, and radix sort.",
+    "Describe how a two-phase commit protocol coordinates a transaction across two shards.",
+    "Explain the purpose of the ELF program header table versus the section header table.",
+    "List the four stages of the classic five-stage RISC pipeline after instruction fetch.",
+    "Summarize how UTF-8 encodes Unicode code points in the range U+0800 to U+FFFF.",
+    "Describe how a bloom filter computes membership queries and why false negatives cannot occur.",
+    "Explain the difference between TCP flow control and TCP congestion control.",
+    "Outline the directory hierarchy conventions of the Filesystem Hierarchy Standard on Linux.",
+    "Describe how copy-on-write page tables behave after a POSIX fork system call.",
+    "Summarize the role of the TLS 1.3 ClientHello key_share extension during handshake."
+  ]
+}

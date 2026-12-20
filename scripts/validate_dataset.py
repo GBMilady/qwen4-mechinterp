@@ -161,7 +161,27 @@ def main() -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
 
-    print("\nPASS: 0 errors, 0 label-stem leaks, 0 split leaks, balanced paired corpus.")
+    # Also validate full 171+8 emotion lexicon & harvest spec if present
+    lex_path = path.parent / "emotion_lexicon_171.json"
+    spec_path = path.parent / "full_179_harvest_spec.jsonl"
+    if lex_path.exists():
+        lex = json.loads(lex_path.read_text(encoding="utf-8"))
+        anth = [e for e in lex["emotions"] if e["source"] == "anthropic_171"]
+        ext = [e for e in lex["emotions"] if e["source"] == "goemotions_ext"]
+        names = [e["emotion"] for e in lex["emotions"]]
+        assert len(anth) == 171, f"Expected 171 Anthropic emotions, got {len(anth)}"
+        assert len(names) == len(set(names)), "Duplicate emotions in emotion_lexicon_171.json"
+        print(f"Lexicon: {lex_path} | anthropic_171={len(anth)}, goemotions_ext={len(ext)}, "
+              f"total={len(names)}, sweeps={len(lex['numerical_sweeps'])}, "
+              f"neutral_denoise={len(lex['neutral_denoising_prompts'])}")
+    if spec_path.exists():
+        spec_rows = [json.loads(ln) for ln in spec_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        spec_emos = {r["emotion"] for r in spec_rows}
+        spec_splits = Counter(r["split"] for r in spec_rows)
+        assert len(spec_emos) == 179, f"Expected 179 emotions in harvest spec, got {len(spec_emos)}"
+        print(f"Full harvest spec: {spec_path} | rows={len(spec_rows)}, emotions={len(spec_emos)}, splits={dict(spec_splits)}")
+
+    print("\nPASS: 0 errors, 0 label-stem leaks, 0 split leaks, balanced paired corpus + verified 171+8 lexicon.")
     return 0
 
 

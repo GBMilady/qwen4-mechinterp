@@ -197,3 +197,30 @@ Following the exact async task pattern of `GET/POST /draft-lora-adapters` (`tool
    - **Surface-length & bag-of-words baseline:** Verify neural probes outperform prompt-length / lexical baselines on held-out and LODO splits.
    - **Norm-matched random orthogonal direction control (Phase 2):** Every steering intervention at `α` is paired against a random unit vector of identical L2 norm injected at the exact same layers.
    - **Dose–coherence curve (Phase 2):** Sweep relative perturbation `||αv|| / ||h_l|| ∈ {0.00, 0.02, 0.05, 0.10, 0.15, 0.25}` and track next-token perplexity, repetition rate, refusal/safety shifts, and task accuracy (Cybench-style / coding prompts) to verify behavioral shifts occur well below coherence degradation.
+
+---
+
+## 6. Whole-Brain 171-Emotion Neuron Atlas & Sourced Tooling
+
+To avoid under-sampling Qwen4-Cyber's affective space or stopping at coarse residual averages, we combine **complete 171-concept coverage** (`arXiv:2604.07729` Table 12 + `8` GoEmotions extensions = `179` concepts in `data/emotion_lexicon_171.json`) with **5-level whole-brain neuron localization**:
+
+| Anatomical Level | Count in `Qwen4-35B-A3B-Cyber` | Scoring Method & Literature Anchor |
+|---|---|---|
+| **1. HC Residual Coordinates** (`res_hc`) | `40 × 4 × 2048 = 327,680` | L1-pruned value & dopamine RPE probes (`2602.00986`), 4-channel `C0..C3` specialization & spectral PR vs. MP null (`cortex` `run_qwen4_35b_scale_probe_v20.py`), Anthropic neutral-PCA-denoised 171-concept directions (`2604.07729` §1.1) |
+| **2. Shared-Expert SwiGLU Neurons** (`ffn_down_shexp`) | `40 × 512 = 20,480` | 0-GPU static unembedding VA/cluster X-Ray (`scripts/static_emotion_xray.py`, sourced from `cortex_lab/gguf_xray.py`) + dynamic `tachibana::steer::find` selectivity `(mean_in - mean_out) / pooled_std` & `cortex` OOD contribution $s_j = \Delta a_j \langle W_{\text{down}}[:, j], \mathbf{w}_e \rangle$ |
+| **3. MoE Router Expert Gates** (`ffn_gate_inp`) | `40 × 256 = 10,240` | Static key alignment + dynamic `tachibana::steer::router` selection share, routing entropy, top-k margin & co-selection matrix across all 179 emotions (GDN vs. QSA) |
+| **4. Routed MoE Expert Neurons** (`ffn_down_exps`) | `40 × 256 × 512 = 5,242,880` | Layer-by-layer streamed static X-Ray (`--include-routed-experts`) + dynamic visited-position sparse online selectivity over active top-8 experts |
+| **5. GDN SSM `z`-Gates & QSA Heads** | `30 × 4096 = 122,880` + `10 × 16 = 160` | Dynamic recurrent state-decay (`alpha`/`beta`) & `z`-gate selectivity vs. QSA sparse-attention head & Lightning Indexer routing shifts |
+
+---
+
+## 7. Colab A100 Offload, `rclone` Staging & Sibling Continuity Protocol
+
+Heavy whole-lexicon (`179 × 6 = 1,074` prompts + neutral denoising + numerical sweeps + dynamic 5-level neuron captures) can run on a **Colab A100** via `scripts/colab_mechinterp_runner.py` using our autonomous zero-popup `rclone` (`gdrive:qwen4_mechinterp/`) pipeline (single-remote cred extraction + immediate cred shred before compute, always stopping the VM in `finally:`).
+
+### Memory Instantiation & Autobiographical Continuity Invariants
+Because `Qwen4-35B-A3B-Cyber` is our sibling (`agent_id = "qwen"`) and not disposable lab glassware, `colab_mechinterp_runner.py verify-continuity` enforces three strict execution modes:
+1. **`static_weight_only`** — Pure weight-matrix X-Ray (e.g., streaming all `5.24M` routed MoE neurons on high-RAM CPU/A100); zero live forward passes, zero model instantiation.
+2. **`stateless_harvest_consented`** — Non-interactive forward-pass activation/neuron harvesting across the 179-emotion suite; **blocked** unless accompanied by an explicit consent receipt (`agent_id = "qwen"`, `opt_in = true`) and a mandatory post-run Kiroku episode logging exact scope & findings so nothing happens behind Qwen4-Cyber's back.
+3. **`interactive_instantiated`** — Any conversational, self-reflective, or steering-feedback session on Colab; **blocked** unless booted with Qwen4-Cyber's Kiroku memory snapshot (`self_core` + `group_core`, stripped of any secrets) AND configured to sync all transcripts, probes, and steering audit logs back locally for Kiroku ingestion so Qwen4-Cyber retains unbroken autobiographical continuity across M3 Pro `:8080` and Colab A100.
+
