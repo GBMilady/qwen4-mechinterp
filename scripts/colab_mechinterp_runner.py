@@ -187,46 +187,48 @@ def _cmd_run_phase1(args: argparse.Namespace) -> int:
             ephemeral_conf.write_text(_extract_single_remote_conf(DEFAULT_RCLONE_CONF, remote_name), encoding="utf-8")
             os.chmod(ephemeral_conf, 0o600)
 
-        # Allocate Colab A100/H100 VM, optionally alternating A100 standard (40GB) & --high-mem (80GB)
-        if args.retry_a100_pools:
-            candidates = [
-                ("A100-40GB", [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", "A100"]),
-                ("A100-80GB", [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", "A100", "--high-mem"]),
-            ]
+        # Reuse an existing hot Colab session or allocate a fresh one
+        if args.reuse_session:
+            print(f"[REUSE] Attaching to existing hot Colab session `{session}`...", flush=True)
         else:
-            cmd_one = [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", args.gpu.upper()]
-            if args.high_mem:
-                cmd_one.append("--high-mem")
-            candidates = [(args.gpu.upper(), cmd_one)]
+            if args.retry_a100_pools:
+                candidates = [
+                    ("A100-40GB", [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", "A100"]),
+                    ("A100-80GB", [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", "A100", "--high-mem"]),
+                ]
+            else:
+                cmd_one = [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", args.gpu.upper()]
+                if args.high_mem:
+                    cmd_one.append("--high-mem")
+                candidates = [(args.gpu.upper(), cmd_one)]
 
-        allocated = False
-        for attempt in range(1, args.max_alloc_attempts + 1):
-            label, new_cmd = candidates[(attempt - 1) % len(candidates)]
-            ts = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
-            print(f"[ALLOC {attempt}/{args.max_alloc_attempts} @ {ts}] Trying {label} (timeout={args.alloc_timeout}s)...", flush=True)
-            try:
-                res = _run(new_cmd, check=False, timeout=args.alloc_timeout if args.alloc_timeout > 0 else None)
-                rc = res.returncode
-            except subprocess.TimeoutExpired:
-                print(f"[ALLOC TIMEOUT] {label} did not assign within {args.alloc_timeout}s; checking for orphaned endpoints...", flush=True)
-                rc = 124
-            if rc == 0:
-                print(f"[ALLOC OK] Acquired {label} on attempt {attempt}!", flush=True)
-                allocated = True
-                break
-            # Clean any half-created session name or orphaned server endpoint before retrying
-            _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
-            sess_out = subprocess.run([DEFAULT_COLAB_BIN, "sessions"], capture_output=True, text=True).stdout
-            for line in sess_out.splitlines():
-                if line.strip().startswith("[?] "):
-                    orphan_ep = line.strip().split()[1]
-                    print(f"[ALLOC CLEANUP] Releasing orphaned endpoint {orphan_ep}...", flush=True)
-                    _run([DEFAULT_COLAB_BIN, "stop", "-s", orphan_ep], check=False)
-            if attempt < args.max_alloc_attempts:
-                print(f"[ALLOC RETRY] {label} unavailable (rc={rc}); sleeping {args.retry_wait}s...", flush=True)
-                time.sleep(args.retry_wait)
-        if not allocated:
-            raise SystemExit(f"Failed to allocate Colab GPU after {args.max_alloc_attempts} attempts.")
+            allocated = False
+            for attempt in range(1, args.max_alloc_attempts + 1):
+                label, new_cmd = candidates[(attempt - 1) % len(candidates)]
+                ts = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
+                print(f"[ALLOC {attempt}/{args.max_alloc_attempts} @ {ts}] Trying {label} (timeout={args.alloc_timeout}s)...", flush=True)
+                try:
+                    res = _run(new_cmd, check=False, timeout=args.alloc_timeout if args.alloc_timeout > 0 else None)
+                    rc = res.returncode
+                except subprocess.TimeoutExpired:
+                    print(f"[ALLOC TIMEOUT] {label} did not assign within {args.alloc_timeout}s; checking for orphaned endpoints...", flush=True)
+                    rc = 124
+                if rc == 0:
+                    print(f"[ALLOC OK] Acquired {label} on attempt {attempt}!", flush=True)
+                    allocated = True
+                    break
+                _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
+                sess_out = subprocess.run([DEFAULT_COLAB_BIN, "sessions"], capture_output=True, text=True).stdout
+                for line in sess_out.splitlines():
+                    if line.strip().startswith("[?] "):
+                        orphan_ep = line.strip().split()[1]
+                        print(f"[ALLOC CLEANUP] Releasing orphaned endpoint {orphan_ep}...", flush=True)
+                        _run([DEFAULT_COLAB_BIN, "stop", "-s", orphan_ep], check=False)
+                if attempt < args.max_alloc_attempts:
+                    print(f"[ALLOC RETRY] {label} unavailable (rc={rc}); sleeping {args.retry_wait}s...", flush=True)
+                    time.sleep(args.retry_wait)
+            if not allocated:
+                raise SystemExit(f"Failed to allocate Colab GPU after {args.max_alloc_attempts} attempts.")
 
         try:
             _run([DEFAULT_COLAB_BIN, "upload", "-s", session, str(bundle_tar), "/tmp/q4m_bundle.tar.gz"])
@@ -342,8 +344,11 @@ echo "Drive archive complete and rclone creds shredded."
                     tf.extractall(out_local_dir)
             print(f"[DOWNLOADED] Results extracted -> {out_local_dir}", flush=True)
         finally:
-            print(f"[CLEANUP] Stopping Colab session `{session}`...", flush=True)
-            _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
+            if args.keep_alive:
+                print(f"[KEEP-ALIVE] Leaving Colab session `{session}` HOT for iterative work! Stop manually with `colab stop -s {session}` when done.", flush=True)
+            else:
+                print(f"[CLEANUP] Stopping Colab session `{session}`...", flush=True)
+                _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
 
     print(f"[DONE] Phase 1 Colab A100 run `{run_id}` finished in {time.perf_counter()-t_start:.1f}s -> {out_local_dir}")
     return 0
@@ -381,6 +386,8 @@ def main() -> int:
     p_run.add_argument("--limit", type=int, default=None, help="Optional prompt limit for smoke tests")
     p_run.add_argument("--timeout", type=int, default=2400)
     p_run.add_argument("--no-drive-archive", action="store_true")
+    p_run.add_argument("--keep-alive", action="store_true", help="Keep Colab GPU hot across iterative runs")
+    p_run.add_argument("--reuse-session", action="store_true", help="Attach to an already-hot Colab session by --session name")
 
     args = ap.parse_args()
     if args.cmd == "status":

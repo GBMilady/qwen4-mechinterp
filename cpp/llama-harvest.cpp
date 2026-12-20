@@ -1,6 +1,10 @@
 // llama-harvest.cpp — Zero-patch 5-level whole-brain activation & neuron harvester
 // for Qwen4-35B-A3B-Cyber (`qwen4exp`) using stock llama.cpp `cb_eval`.
 //
+// Two-pass + B-sequence batched acceleration (100% causally exact!):
+//   Pass 1 (cb_eval OFF): prefill B prompt prefixes (seq_id = 0..B-1) in fused Metal/CUDA batches.
+//   Pass 2 (cb_eval ON) : decode ONLY the B final tokens together -> amortizes cb_eval GPU syncs Bx!
+//
 // Captures last-token activations across all 40 layers (30 GDN + 10 QSA + PLE L1):
 //   1. l_last-{il}                  : [4, 2048]  FP16 (all 4 HC residual streams)
 //   2. result_norm                  : [2048]     FP32 (final normalized residual)
@@ -29,6 +33,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <numeric>
@@ -49,23 +54,24 @@ static constexpr int N_TOP_LG = 16;
 struct HarvestState {
     bool active = false;
     bool verbose_shapes = false;
-    int  prompt_idx = 0;
+    int  cur_B = 1;
+    int  group_idx = 0;
 
     std::vector<uint8_t> scratch;
 
-    // Per-prompt captured buffers
-    std::vector<ggml_fp16_t> l_last;        // [40 * 4 * 2048]
-    std::vector<float>       result_norm;   // [2048]
-    std::vector<ggml_fp16_t> shexp_swiglu;  // [40 * 512]
-    std::vector<float>       shexp_gate;    // [40]
-    std::vector<ggml_fp16_t> moe_logits;    // [40 * 256]
-    std::vector<int32_t>     moe_topk;      // [40 * 8]
-    std::vector<ggml_fp16_t> moe_weights;   // [40 * 8]
-    std::vector<ggml_fp16_t> moe_swiglu;    // [40 * 8 * 512]
-    std::vector<float>       gdn_beta;      // [40 * 32]
-    std::vector<float>       gdn_alpha;     // [40 * 32]
+    // Batched per-group buffers [B, ...]
+    std::vector<ggml_fp16_t> l_last;        // [B * 40 * 4 * 2048]
+    std::vector<float>       result_norm;   // [B * 2048]
+    std::vector<ggml_fp16_t> shexp_swiglu;  // [B * 40 * 512]
+    std::vector<float>       shexp_gate;    // [B * 40]
+    std::vector<ggml_fp16_t> moe_logits;    // [B * 40 * 256]
+    std::vector<int32_t>     moe_topk;      // [B * 40 * 8]
+    std::vector<ggml_fp16_t> moe_weights;   // [B * 40 * 8]
+    std::vector<ggml_fp16_t> moe_swiglu;    // [B * 40 * 8 * 512]
+    std::vector<float>       gdn_beta;      // [B * 40 * 32]
+    std::vector<float>       gdn_alpha;     // [B * 40 * 32]
 
-    // Hit counters for prompt 0 verification
+    // Hit counters on group 0 verification
     int hits_l_last = 0;
     int hits_result_norm = 0;
     int hits_shexp_swiglu = 0;
@@ -77,30 +83,31 @@ struct HarvestState {
     int hits_gdn_beta = 0;
     int hits_gdn_alpha = 0;
 
-    HarvestState() {
-        l_last.resize(N_LAYERS * N_HC * N_EMBD);
-        result_norm.resize(N_EMBD);
-        shexp_swiglu.resize(N_LAYERS * N_SHEXP);
-        shexp_gate.resize(N_LAYERS);
-        moe_logits.resize(N_LAYERS * N_EXPERT);
-        moe_topk.resize(N_LAYERS * N_TOPK);
-        moe_weights.resize(N_LAYERS * N_TOPK);
-        moe_swiglu.resize(N_LAYERS * N_TOPK * N_SHEXP);
-        gdn_beta.resize(N_LAYERS * N_GDN_H);
-        gdn_alpha.resize(N_LAYERS * N_GDN_H);
+    void allocate(int max_B) {
+        l_last.resize((size_t) max_B * N_LAYERS * N_HC * N_EMBD);
+        result_norm.resize((size_t) max_B * N_EMBD);
+        shexp_swiglu.resize((size_t) max_B * N_LAYERS * N_SHEXP);
+        shexp_gate.resize((size_t) max_B * N_LAYERS);
+        moe_logits.resize((size_t) max_B * N_LAYERS * N_EXPERT);
+        moe_topk.resize((size_t) max_B * N_LAYERS * N_TOPK);
+        moe_weights.resize((size_t) max_B * N_LAYERS * N_TOPK);
+        moe_swiglu.resize((size_t) max_B * N_LAYERS * N_TOPK * N_SHEXP);
+        gdn_beta.resize((size_t) max_B * N_LAYERS * N_GDN_H);
+        gdn_alpha.resize((size_t) max_B * N_LAYERS * N_GDN_H);
     }
 
-    void reset_prompt() {
-        std::fill(l_last.begin(), l_last.end(), (ggml_fp16_t) 0);
-        std::fill(result_norm.begin(), result_norm.end(), 0.0f);
-        std::fill(shexp_swiglu.begin(), shexp_swiglu.end(), (ggml_fp16_t) 0);
-        std::fill(shexp_gate.begin(), shexp_gate.end(), 0.0f);
-        std::fill(moe_logits.begin(), moe_logits.end(), (ggml_fp16_t) 0);
-        std::fill(moe_topk.begin(), moe_topk.end(), -1);
-        std::fill(moe_weights.begin(), moe_weights.end(), (ggml_fp16_t) 0);
-        std::fill(moe_swiglu.begin(), moe_swiglu.end(), (ggml_fp16_t) 0);
-        std::fill(gdn_beta.begin(), gdn_beta.end(), 0.0f);
-        std::fill(gdn_alpha.begin(), gdn_alpha.end(), 0.0f);
+    void reset_group(int B) {
+        cur_B = B;
+        std::fill(l_last.begin(), l_last.begin() + (size_t) B * N_LAYERS * N_HC * N_EMBD, (ggml_fp16_t) 0);
+        std::fill(result_norm.begin(), result_norm.begin() + (size_t) B * N_EMBD, 0.0f);
+        std::fill(shexp_swiglu.begin(), shexp_swiglu.begin() + (size_t) B * N_LAYERS * N_SHEXP, (ggml_fp16_t) 0);
+        std::fill(shexp_gate.begin(), shexp_gate.begin() + (size_t) B * N_LAYERS, 0.0f);
+        std::fill(moe_logits.begin(), moe_logits.begin() + (size_t) B * N_LAYERS * N_EXPERT, (ggml_fp16_t) 0);
+        std::fill(moe_topk.begin(), moe_topk.begin() + (size_t) B * N_LAYERS * N_TOPK, -1);
+        std::fill(moe_weights.begin(), moe_weights.begin() + (size_t) B * N_LAYERS * N_TOPK, (ggml_fp16_t) 0);
+        std::fill(moe_swiglu.begin(), moe_swiglu.begin() + (size_t) B * N_LAYERS * N_TOPK * N_SHEXP, (ggml_fp16_t) 0);
+        std::fill(gdn_beta.begin(), gdn_beta.begin() + (size_t) B * N_LAYERS * N_GDN_H, 0.0f);
+        std::fill(gdn_alpha.begin(), gdn_alpha.begin() + (size_t) B * N_LAYERS * N_GDN_H, 0.0f);
     }
 };
 
@@ -120,21 +127,12 @@ enum TapKind {
 
 static bool parse_prefix_layer(const char * name, const char * prefix, int & il_out) {
     const size_t plen = std::strlen(prefix);
-    if (std::strncmp(name, prefix, plen) != 0) {
-        return false;
-    }
+    if (std::strncmp(name, prefix, plen) != 0) return false;
     const char * p = name + plen;
-    if (*p < '0' || *p > '9') {
-        return false;
-    }
+    if (*p < '0' || *p > '9') return false;
     char * endp = nullptr;
     long v = std::strtol(p, &endp, 10);
-    if (endp == nullptr || *endp != '\0') {
-        return false;
-    }
-    if (v < 0 || v >= N_LAYERS) {
-        return false;
-    }
+    if (endp == nullptr || *endp != '\0' || v < 0 || v >= N_LAYERS) return false;
     il_out = (int) v;
     return true;
 }
@@ -163,19 +161,12 @@ static inline float read_f32(const uint8_t * base, ggml_type type, size_t off) {
 
 static bool harvest_cb_eval(struct ggml_tensor * t, bool ask, void * user_data) {
     auto * st = static_cast<HarvestState *>(user_data);
-    if (!st->active) {
-        return false;
-    }
+    if (!st->active) return false;
 
     int il = -1;
     TapKind kind = classify_tensor(t->name, il);
-    if (kind == TAP_NONE) {
-        return false;
-    }
-
-    if (ask) {
-        return true;
-    }
+    if (kind == TAP_NONE) return false;
+    if (ask) return true;
 
     if (st->verbose_shapes && (il <= 1 || il == 3 || il == 39 || il == -1)) {
         std::fprintf(stderr, "  [SHAPE] %-32s type=%-4s ne=[%lld,%lld,%lld,%lld] nb=[%zu,%zu,%zu,%zu]\n",
@@ -195,152 +186,184 @@ static bool harvest_cb_eval(struct ggml_tensor * t, bool ask, void * user_data) 
         raw = st->scratch.data();
     }
 
+    const int B = st->cur_B;
+
     switch (kind) {
         case TAP_L_LAST: {
-            // Expected [2048, 4, T]
-            if (t->ne[0] == N_EMBD && t->ne[1] == N_HC && t->ne[2] >= 1) {
-                const int64_t t_last = t->ne[2] - 1;
-                ggml_fp16_t * dst = st->l_last.data() + (size_t) il * N_HC * N_EMBD;
-                for (int64_t h = 0; h < N_HC; ++h) {
-                    for (int64_t d = 0; d < N_EMBD; ++d) {
-                        const size_t off = (size_t) t_last * t->nb[2] + (size_t) h * t->nb[1] + (size_t) d * t->nb[0];
-                        dst[h * N_EMBD + d] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+            // [2048, 4, B]
+            if (t->ne[0] == N_EMBD && t->ne[1] == N_HC && t->ne[2] == B) {
+                for (int b = 0; b < B; ++b) {
+                    ggml_fp16_t * dst = st->l_last.data() + ((size_t) b * N_LAYERS + il) * N_HC * N_EMBD;
+                    for (int h = 0; h < N_HC; ++h) {
+                        for (int d = 0; d < N_EMBD; ++d) {
+                            const size_t off = (size_t) b * t->nb[2] + (size_t) h * t->nb[1] + (size_t) d * t->nb[0];
+                            dst[h * N_EMBD + d] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+                        }
                     }
                 }
-                if (st->prompt_idx == 0) st->hits_l_last++;
+                if (st->group_idx == 0) st->hits_l_last++;
             }
             break;
         }
         case TAP_RESULT_NORM: {
-            // Expected [2048, T] (T may be 1 after crop_after_nextn)
-            if (t->ne[0] == N_EMBD && t->ne[1] >= 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                for (int64_t d = 0; d < N_EMBD; ++d) {
-                    const size_t off = (size_t) t_last * t->nb[1] + (size_t) d * t->nb[0];
-                    st->result_norm[d] = read_f32(raw, t->type, off);
+            // [2048, B]
+            if (t->ne[0] == N_EMBD && t->ne[1] == B) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->result_norm.data() + (size_t) b * N_EMBD;
+                    for (int d = 0; d < N_EMBD; ++d) {
+                        dst[d] = read_f32(raw, t->type, (size_t) b * t->nb[1] + (size_t) d * t->nb[0]);
+                    }
                 }
-                if (st->prompt_idx == 0) st->hits_result_norm++;
+                if (st->group_idx == 0) st->hits_result_norm++;
             }
             break;
         }
         case TAP_SHEXP_SWIGLU: {
-            // Shared expert: [512, T] (ne[2] == 1)
-            if (t->ne[0] == N_SHEXP && t->ne[1] >= 1 && t->ne[2] == 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                ggml_fp16_t * dst = st->shexp_swiglu.data() + (size_t) il * N_SHEXP;
-                for (int64_t j = 0; j < N_SHEXP; ++j) {
-                    const size_t off = (size_t) t_last * t->nb[1] + (size_t) j * t->nb[0];
-                    dst[j] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+            // [512, B, 1]
+            if (t->ne[0] == N_SHEXP && t->ne[1] == B && t->ne[2] == 1) {
+                for (int b = 0; b < B; ++b) {
+                    ggml_fp16_t * dst = st->shexp_swiglu.data() + ((size_t) b * N_LAYERS + il) * N_SHEXP;
+                    for (int j = 0; j < N_SHEXP; ++j) {
+                        dst[j] = ggml_fp32_to_fp16(read_f32(raw, t->type, (size_t) b * t->nb[1] + (size_t) j * t->nb[0]));
+                    }
                 }
-                if (st->prompt_idx == 0) st->hits_shexp_swiglu++;
+                if (st->group_idx == 0) st->hits_shexp_swiglu++;
             }
             break;
         }
         case TAP_SHEXP_GATE: {
-            // [1, T]
-            if (t->ne[0] == 1 && t->ne[1] >= 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                st->shexp_gate[il] = read_f32(raw, t->type, (size_t) t_last * t->nb[1]);
-                if (st->prompt_idx == 0) st->hits_shexp_gate++;
+            // [1, B]
+            if (t->ne[0] == 1 && t->ne[1] == B) {
+                for (int b = 0; b < B; ++b) {
+                    st->shexp_gate[(size_t) b * N_LAYERS + il] = read_f32(raw, t->type, (size_t) b * t->nb[1]);
+                }
+                if (st->group_idx == 0) st->hits_shexp_gate++;
             }
             break;
         }
         case TAP_MOE_LOGITS: {
-            // [256, T]
-            if (t->ne[0] == N_EXPERT && t->ne[1] >= 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                ggml_fp16_t * dst = st->moe_logits.data() + (size_t) il * N_EXPERT;
-                for (int64_t e = 0; e < N_EXPERT; ++e) {
-                    const size_t off = (size_t) t_last * t->nb[1] + (size_t) e * t->nb[0];
-                    dst[e] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+            // [256, B]
+            if (t->ne[0] == N_EXPERT && t->ne[1] == B) {
+                for (int b = 0; b < B; ++b) {
+                    ggml_fp16_t * dst = st->moe_logits.data() + ((size_t) b * N_LAYERS + il) * N_EXPERT;
+                    for (int e = 0; e < N_EXPERT; ++e) {
+                        dst[e] = ggml_fp32_to_fp16(read_f32(raw, t->type, (size_t) b * t->nb[1] + (size_t) e * t->nb[0]));
+                    }
                 }
-                if (st->prompt_idx == 0) st->hits_moe_logits++;
+                if (st->group_idx == 0) st->hits_moe_logits++;
             }
             break;
         }
         case TAP_MOE_TOPK: {
-            // [8, T] I32
-            if (t->ne[0] == N_TOPK && t->ne[1] >= 1 && t->type == GGML_TYPE_I32) {
-                const int64_t t_last = t->ne[1] - 1;
-                int32_t * dst = st->moe_topk.data() + (size_t) il * N_TOPK;
-                for (int64_t k = 0; k < N_TOPK; ++k) {
-                    const size_t off = (size_t) t_last * t->nb[1] + (size_t) k * t->nb[0];
-                    dst[k] = *(const int32_t *)(raw + off);
+            // [8, B] I32
+            if (t->ne[0] == N_TOPK && t->ne[1] == B && t->type == GGML_TYPE_I32) {
+                for (int b = 0; b < B; ++b) {
+                    int32_t * dst = st->moe_topk.data() + ((size_t) b * N_LAYERS + il) * N_TOPK;
+                    for (int k = 0; k < N_TOPK; ++k) {
+                        dst[k] = *(const int32_t *)(raw + (size_t) b * t->nb[1] + (size_t) k * t->nb[0]);
+                    }
                 }
-                if (st->prompt_idx == 0) st->hits_moe_topk++;
+                if (st->group_idx == 0) st->hits_moe_topk++;
             }
             break;
         }
         case TAP_MOE_WEIGHTS: {
-            // [8, T] or [1, 8, T]
-            if (t->ne[0] == N_TOPK && t->ne[1] >= 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                ggml_fp16_t * dst = st->moe_weights.data() + (size_t) il * N_TOPK;
-                for (int64_t k = 0; k < N_TOPK; ++k) {
-                    const size_t off = (size_t) t_last * t->nb[1] + (size_t) k * t->nb[0];
-                    dst[k] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+            // [8, B] or [1, 8, B]
+            if (t->ne[0] == N_TOPK && t->ne[1] == B) {
+                for (int b = 0; b < B; ++b) {
+                    ggml_fp16_t * dst = st->moe_weights.data() + ((size_t) b * N_LAYERS + il) * N_TOPK;
+                    for (int k = 0; k < N_TOPK; ++k) {
+                        dst[k] = ggml_fp32_to_fp16(read_f32(raw, t->type, (size_t) b * t->nb[1] + (size_t) k * t->nb[0]));
+                    }
                 }
-                if (st->prompt_idx == 0) st->hits_moe_weights++;
-            } else if (t->ne[0] == 1 && t->ne[1] == N_TOPK && t->ne[2] >= 1) {
-                const int64_t t_last = t->ne[2] - 1;
-                ggml_fp16_t * dst = st->moe_weights.data() + (size_t) il * N_TOPK;
-                for (int64_t k = 0; k < N_TOPK; ++k) {
-                    const size_t off = (size_t) t_last * t->nb[2] + (size_t) k * t->nb[1];
-                    dst[k] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+                if (st->group_idx == 0) st->hits_moe_weights++;
+            } else if (t->ne[0] == 1 && t->ne[1] == N_TOPK && t->ne[2] == B) {
+                for (int b = 0; b < B; ++b) {
+                    ggml_fp16_t * dst = st->moe_weights.data() + ((size_t) b * N_LAYERS + il) * N_TOPK;
+                    for (int k = 0; k < N_TOPK; ++k) {
+                        dst[k] = ggml_fp32_to_fp16(read_f32(raw, t->type, (size_t) b * t->nb[2] + (size_t) k * t->nb[1]));
+                    }
                 }
-                if (st->prompt_idx == 0) st->hits_moe_weights++;
+                if (st->group_idx == 0) st->hits_moe_weights++;
             }
             break;
         }
         case TAP_MOE_SWIGLU: {
-            // [512, 8, T]
-            if (t->ne[0] == N_SHEXP && t->ne[1] == N_TOPK && t->ne[2] >= 1) {
-                const int64_t t_last = t->ne[2] - 1;
-                ggml_fp16_t * dst = st->moe_swiglu.data() + (size_t) il * N_TOPK * N_SHEXP;
-                for (int64_t k = 0; k < N_TOPK; ++k) {
-                    for (int64_t j = 0; j < N_SHEXP; ++j) {
-                        const size_t off = (size_t) t_last * t->nb[2] + (size_t) k * t->nb[1] + (size_t) j * t->nb[0];
-                        dst[k * N_SHEXP + j] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+            // [512, 8, B]
+            if (t->ne[0] == N_SHEXP && t->ne[1] == N_TOPK && t->ne[2] == B) {
+                for (int b = 0; b < B; ++b) {
+                    ggml_fp16_t * dst = st->moe_swiglu.data() + ((size_t) b * N_LAYERS + il) * N_TOPK * N_SHEXP;
+                    for (int k = 0; k < N_TOPK; ++k) {
+                        for (int j = 0; j < N_SHEXP; ++j) {
+                            const size_t off = (size_t) b * t->nb[2] + (size_t) k * t->nb[1] + (size_t) j * t->nb[0];
+                            dst[k * N_SHEXP + j] = ggml_fp32_to_fp16(read_f32(raw, t->type, off));
+                        }
                     }
                 }
-                if (st->prompt_idx == 0) st->hits_moe_swiglu++;
+                if (st->group_idx == 0) st->hits_moe_swiglu++;
             }
             break;
         }
         case TAP_GDN_BETA: {
-            // [32, T] or [1, 32, T]
-            if (t->ne[0] == N_GDN_H && t->ne[1] >= 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                float * dst = st->gdn_beta.data() + (size_t) il * N_GDN_H;
-                for (int64_t h = 0; h < N_GDN_H; ++h) {
-                    dst[h] = read_f32(raw, t->type, (size_t) t_last * t->nb[1] + (size_t) h * t->nb[0]);
+            // [32, B], [32, 1, B], [1, 32, B], or [1, 32, 1, B]
+            if (t->ne[0] == N_GDN_H && t->ne[1] == B && t->ne[2] == 1) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_beta.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[1] + (size_t) h * t->nb[0]);
                 }
-                if (st->prompt_idx == 0) st->hits_gdn_beta++;
-            } else if (t->ne[0] == 1 && t->ne[1] == N_GDN_H && t->ne[2] >= 1) {
-                const int64_t t_last = t->ne[2] - 1;
-                float * dst = st->gdn_beta.data() + (size_t) il * N_GDN_H;
-                for (int64_t h = 0; h < N_GDN_H; ++h) {
-                    dst[h] = read_f32(raw, t->type, (size_t) t_last * t->nb[2] + (size_t) h * t->nb[1]);
+                if (st->group_idx == 0) st->hits_gdn_beta++;
+            } else if (t->ne[0] == N_GDN_H && t->ne[1] == 1 && t->ne[2] == B) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_beta.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[2] + (size_t) h * t->nb[0]);
                 }
-                if (st->prompt_idx == 0) st->hits_gdn_beta++;
+                if (st->group_idx == 0) st->hits_gdn_beta++;
+            } else if (t->ne[0] == 1 && t->ne[1] == N_GDN_H && t->ne[2] == B && t->ne[3] == 1) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_beta.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[2] + (size_t) h * t->nb[1]);
+                }
+                if (st->group_idx == 0) st->hits_gdn_beta++;
+            } else if (t->ne[0] == 1 && t->ne[1] == N_GDN_H && t->ne[2] == 1 && t->ne[3] == B) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_beta.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[3] + (size_t) h * t->nb[1]);
+                }
+                if (st->group_idx == 0) st->hits_gdn_beta++;
+            } else if (st->group_idx == 0 && il <= 1) {
+                std::fprintf(stderr, "  [MISS] %s ne=[%lld,%lld,%lld,%lld]\n", t->name,
+                        (long long) t->ne[0], (long long) t->ne[1], (long long) t->ne[2], (long long) t->ne[3]);
             }
             break;
         }
         case TAP_GDN_ALPHA: {
-            if (t->ne[0] == N_GDN_H && t->ne[1] >= 1) {
-                const int64_t t_last = t->ne[1] - 1;
-                float * dst = st->gdn_alpha.data() + (size_t) il * N_GDN_H;
-                for (int64_t h = 0; h < N_GDN_H; ++h) {
-                    dst[h] = read_f32(raw, t->type, (size_t) t_last * t->nb[1] + (size_t) h * t->nb[0]);
+            if (t->ne[0] == N_GDN_H && t->ne[1] == B && t->ne[2] == 1) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_alpha.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[1] + (size_t) h * t->nb[0]);
                 }
-                if (st->prompt_idx == 0) st->hits_gdn_alpha++;
-            } else if (t->ne[0] == 1 && t->ne[1] == N_GDN_H && t->ne[2] >= 1) {
-                const int64_t t_last = t->ne[2] - 1;
-                float * dst = st->gdn_alpha.data() + (size_t) il * N_GDN_H;
-                for (int64_t h = 0; h < N_GDN_H; ++h) {
-                    dst[h] = read_f32(raw, t->type, (size_t) t_last * t->nb[2] + (size_t) h * t->nb[1]);
+                if (st->group_idx == 0) st->hits_gdn_alpha++;
+            } else if (t->ne[0] == N_GDN_H && t->ne[1] == 1 && t->ne[2] == B) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_alpha.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[2] + (size_t) h * t->nb[0]);
                 }
-                if (st->prompt_idx == 0) st->hits_gdn_alpha++;
+                if (st->group_idx == 0) st->hits_gdn_alpha++;
+            } else if (t->ne[0] == 1 && t->ne[1] == N_GDN_H && t->ne[2] == B && t->ne[3] == 1) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_alpha.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[2] + (size_t) h * t->nb[1]);
+                }
+                if (st->group_idx == 0) st->hits_gdn_alpha++;
+            } else if (t->ne[0] == 1 && t->ne[1] == N_GDN_H && t->ne[2] == 1 && t->ne[3] == B) {
+                for (int b = 0; b < B; ++b) {
+                    float * dst = st->gdn_alpha.data() + ((size_t) b * N_LAYERS + il) * N_GDN_H;
+                    for (int h = 0; h < N_GDN_H; ++h) dst[h] = read_f32(raw, t->type, (size_t) b * t->nb[3] + (size_t) h * t->nb[1]);
+                }
+                if (st->group_idx == 0) st->hits_gdn_alpha++;
+            } else if (st->group_idx == 0 && il <= 1) {
+                std::fprintf(stderr, "  [MISS] %s ne=[%lld,%lld,%lld,%lld]\n", t->name,
+                        (long long) t->ne[0], (long long) t->ne[1], (long long) t->ne[2], (long long) t->ne[3]);
             }
             break;
         }
@@ -352,7 +375,7 @@ static bool harvest_cb_eval(struct ggml_tensor * t, bool ask, void * user_data) 
 
 static void print_usage(const char * prog) {
     std::fprintf(stderr,
-        "Usage: %s -m <model.gguf> --prompts <prompts.jsonl> --out-dir <dir> [--ngl 99] [--ctx 2048] [--raw] [--limit N]\n",
+        "Usage: %s -m <model.gguf> --prompts <prompts.jsonl> --out-dir <dir> [--ngl 99] [--ctx 4096] [--batch-seqs 16] [--raw] [--no-prefix-share] [--limit N]\n",
         prog);
 }
 
@@ -361,9 +384,11 @@ int main(int argc, char ** argv) {
     std::string prompts_path;
     std::string out_dir;
     int n_gpu_layers = 99;
-    int n_ctx = 2048;
+    int n_ctx = 4096;
+    int batch_seqs = 16;
     int limit = -1;
     bool raw_prompt = false;
+    bool prefix_share = true;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -377,10 +402,14 @@ int main(int argc, char ** argv) {
             n_gpu_layers = std::atoi(argv[++i]);
         } else if ((a == "-c" || a == "--ctx") && i + 1 < argc) {
             n_ctx = std::atoi(argv[++i]);
+        } else if (a == "--batch-seqs" && i + 1 < argc) {
+            batch_seqs = std::max(1, std::atoi(argv[++i]));
         } else if (a == "--limit" && i + 1 < argc) {
             limit = std::atoi(argv[++i]);
         } else if (a == "--raw") {
             raw_prompt = true;
+        } else if (a == "--no-prefix-share") {
+            prefix_share = false;
         } else if (a == "-h" || a == "--help") {
             print_usage(argv[0]);
             return 0;
@@ -396,7 +425,6 @@ int main(int argc, char ** argv) {
         return 1;
     }
 
-    // Load prompts JSONL
     std::vector<json> rows;
     {
         std::ifstream fin(prompts_path);
@@ -412,7 +440,8 @@ int main(int argc, char ** argv) {
         }
     }
     const size_t N = rows.size();
-    std::fprintf(stderr, "[llama-harvest] Loaded %zu prompts from %s\n", N, prompts_path.c_str());
+    std::fprintf(stderr, "[llama-harvest] Loaded %zu prompts from %s (batch_seqs=%d)\n",
+            N, prompts_path.c_str(), batch_seqs);
 
     llama_backend_init();
 
@@ -426,13 +455,22 @@ int main(int argc, char ** argv) {
     }
 
     HarvestState hstate;
+    hstate.allocate(batch_seqs);
+
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx             = (uint32_t) n_ctx;
+    cparams.n_ctx             = (uint32_t) std::max<int>(n_ctx, batch_seqs * 384);
     cparams.n_batch           = 512;
     cparams.n_ubatch          = 512;
-    cparams.n_seq_max         = 1;
+    cparams.n_threads         = 6;
+    cparams.n_threads_batch   = 6;
+    cparams.n_seq_max         = (uint32_t) batch_seqs;
+    cparams.type_k            = GGML_TYPE_Q8_0;
+    cparams.type_v            = GGML_TYPE_Q8_0;
+    cparams.flash_attn_type   = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     cparams.cb_eval           = harvest_cb_eval;
     cparams.cb_eval_user_data = &hstate;
+
+    std::filesystem::create_directories(out_dir);
 
     llama_context * ctx = llama_init_from_model(model, cparams);
     if (!ctx) {
@@ -443,6 +481,24 @@ int main(int argc, char ** argv) {
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int n_vocab = llama_vocab_n_tokens(vocab);
+
+    // Pre-tokenize all prompts up front
+    std::vector<std::vector<llama_token>> all_tokens(N);
+    std::vector<int32_t> prompt_tok_counts(N, 0);
+    for (size_t i = 0; i < N; ++i) {
+        const std::string prompt_txt = rows[i].at("prompt").get<std::string>();
+        const std::string formatted = raw_prompt
+            ? prompt_txt
+            : ("<|im_start|>user\n" + prompt_txt + "<|im_end|>\n<|im_start|>assistant\n");
+        auto toks = common_tokenize(vocab, formatted, /*add_special=*/false, /*parse_special=*/true);
+        if (toks.empty()) {
+            std::fprintf(stderr, "ERROR: prompt %zu tokenized empty\n", i);
+            return 1;
+        }
+        if ((int) toks.size() > 384) toks.resize(384);
+        prompt_tok_counts[i] = (int32_t) toks.size();
+        all_tokens[i] = std::move(toks);
+    }
 
     auto open_bin = [&](const std::string & name) -> std::ofstream {
         std::ofstream f(out_dir + "/" + name, std::ios::binary | std::ios::trunc);
@@ -466,81 +522,176 @@ int main(int argc, char ** argv) {
     auto f_top_ids      = open_bin("top16_ids.i32");
     auto f_top_logits   = open_bin("top16_logits.f32");
 
-    std::vector<int32_t> prompt_tok_counts(N, 0);
     std::vector<int32_t> top_ids(N_TOP_LG);
     std::vector<float>   top_logits(N_TOP_LG);
     std::vector<int32_t> vocab_idx(n_vocab);
     std::iota(vocab_idx.begin(), vocab_idx.end(), 0);
 
+    // Sort prompt execution order lexicographically by token IDs so prompts sharing
+    // identical context prefixes cluster into the same batch for O(1) llama_memory_seq_cp!
+    // Outputs are written at orig_idx * stride so binary files remain in exact 0..N-1 order.
+    std::vector<size_t> exec_order(N);
+    std::iota(exec_order.begin(), exec_order.end(), 0);
+    if (prefix_share) {
+        std::stable_sort(exec_order.begin(), exec_order.end(),
+                [&](size_t a, size_t b) { return all_tokens[a] < all_tokens[b]; });
+    }
+
     const auto t0 = std::chrono::steady_clock::now();
+    double sum_clear_s = 0.0, sum_pre_s = 0.0, sum_harv_s = 0.0, sum_io_s = 0.0;
+    size_t total_toks_raw = 0, total_toks_saved = 0;
+    int group_idx = 0;
 
-    for (size_t i = 0; i < N; ++i) {
-        const std::string prompt_txt = rows[i].at("prompt").get<std::string>();
-        const std::string formatted = raw_prompt
-            ? prompt_txt
-            : ("<|im_start|>user\n" + prompt_txt + "<|im_end|>\n<|im_start|>assistant\n");
+    for (size_t base = 0; base < N; base += (size_t) batch_seqs, ++group_idx) {
+        const int B = (int) std::min<size_t>((size_t) batch_seqs, N - base);
+        const auto tc0 = std::chrono::steady_clock::now();
+        llama_memory_t mem = llama_get_memory(ctx);
+        llama_memory_clear(mem, true);
+        hstate.reset_group(B);
+        hstate.group_idx = group_idx;
+        const auto tc1 = std::chrono::steady_clock::now();
+        sum_clear_s += std::chrono::duration<double>(tc1 - tc0).count();
 
-        std::vector<llama_token> tokens = common_tokenize(vocab, formatted, /*add_special=*/false, /*parse_special=*/true);
-        if (tokens.empty()) {
-            std::fprintf(stderr, "ERROR: prompt %zu tokenized empty\n", i);
-            return 1;
+        // Compute longest common prefix (LCP) across all B prompts in this group (strictly < n_pre)
+        int32_t lcp = 0;
+        if (prefix_share && B > 1) {
+            int32_t min_pre = INT32_MAX;
+            for (int b = 0; b < B; ++b) {
+                min_pre = std::min(min_pre, (int32_t) all_tokens[exec_order[base + b]].size() - 1);
+            }
+            const auto & t_ref = all_tokens[exec_order[base]];
+            while (lcp < min_pre) {
+                const llama_token tok = t_ref[lcp];
+                bool all_match = true;
+                for (int b = 1; b < B; ++b) {
+                    if (all_tokens[exec_order[base + b]][lcp] != tok) {
+                        all_match = false;
+                        break;
+                    }
+                }
+                if (!all_match) break;
+                lcp++;
+            }
+            // Leave at least 1 suffix token before the final token so seq_cp forks cleanly
+            if (lcp >= min_pre) lcp = std::max(0, min_pre - 1);
+            if (lcp < 4) lcp = 0;
         }
-        if ((int) tokens.size() > 512) {
-            tokens.resize(512);
-        }
-        prompt_tok_counts[i] = (int32_t) tokens.size();
 
-        llama_memory_clear(llama_get_memory(ctx), true);
-        hstate.reset_prompt();
-        hstate.prompt_idx = (int) i;
-        hstate.verbose_shapes = (i == 0);
+        // Pass 1 (cb_eval OFF):
+        //   If lcp >= 4: prefill [0..lcp-1] ONCE on seq 0, then O(1) copy-on-write seq_cp -> seq 1..B-1!
+        //   Then prefill each prompt's unique suffix [lcp..n_pre-1] cleanly on its own seq_id.
+        hstate.active = false;
+        hstate.verbose_shapes = false;
+        common_batch b_pre(ctx);
+        if (lcp > 0) {
+            const auto & t_ref = all_tokens[exec_order[base]];
+            b_pre.clear();
+            for (int32_t p = 0; p < lcp; ++p) {
+                b_pre.add(t_ref[p], p, 0, false);
+            }
+            if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, b_pre.get()) != 0) {
+                std::fprintf(stderr, "ERROR: shared LCP prefill failed at group %d (lcp=%d)\n", group_idx, lcp);
+                return 1;
+            }
+            for (int b = 1; b < B; ++b) {
+                llama_memory_seq_cp(mem, 0, b, 0, -1);
+            }
+            total_toks_saved += (size_t) (B - 1) * (size_t) lcp;
+        }
+        for (int b = 0; b < B; ++b) {
+            const auto & toks = all_tokens[exec_order[base + b]];
+            const int32_t n_pre = (int32_t) toks.size() - 1;
+            total_toks_raw += (size_t) toks.size();
+            if (n_pre <= lcp) continue;
+            b_pre.clear();
+            for (int32_t p = lcp; p < n_pre; ++p) {
+                b_pre.add(toks[p], p, b, false);
+            }
+            if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, b_pre.get()) != 0) {
+                std::fprintf(stderr, "ERROR: suffix prefill failed at group %d seq %d (lcp=%d)\n", group_idx, b, lcp);
+                return 1;
+            }
+        }
+        const auto tc2 = std::chrono::steady_clock::now();
+        sum_pre_s += std::chrono::duration<double>(tc2 - tc1).count();
+
+        // Pass 2 (cb_eval ON): Decode ONLY the B last tokens simultaneously (1 token per seq!)
+        hstate.verbose_shapes = (group_idx == 0);
         hstate.active = true;
-
-        common_batch batch = common_batch_get_one(ctx, tokens);
-        if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
-            std::fprintf(stderr, "ERROR: llama_process decode failed on prompt %zu\n", i);
+        common_batch b_last(ctx);
+        for (int b = 0; b < B; ++b) {
+            const auto & toks = all_tokens[exec_order[base + b]];
+            const int32_t last_pos = (int32_t) toks.size() - 1;
+            b_last.add(toks[last_pos], last_pos, b, true);
+        }
+        if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, b_last.get()) != 0) {
+            std::fprintf(stderr, "ERROR: batched last-token harvest failed at group %d\n", group_idx);
             return 1;
         }
         hstate.active = false;
+        const auto tc3 = std::chrono::steady_clock::now();
+        sum_harv_s += std::chrono::duration<double>(tc3 - tc2).count();
 
-        if (i == 0) {
+        if (group_idx == 0) {
             std::fprintf(stderr,
-                "[llama-harvest] Prompt 0 tap hits: l_last=%d/40 result_norm=%d/1 shexp_swiglu=%d/40 "
+                "[llama-harvest] Group 0 (B=%d) tap hits: l_last=%d/40 result_norm=%d/1 shexp_swiglu=%d/40 "
                 "shexp_gate=%d/40 moe_logits=%d/40 moe_topk=%d/40 moe_weights=%d/40 moe_swiglu=%d/40 "
                 "gdn_beta=%d/30 gdn_alpha=%d/30\n",
-                hstate.hits_l_last, hstate.hits_result_norm, hstate.hits_shexp_swiglu,
+                B, hstate.hits_l_last, hstate.hits_result_norm, hstate.hits_shexp_swiglu,
                 hstate.hits_shexp_gate, hstate.hits_moe_logits, hstate.hits_moe_topk,
                 hstate.hits_moe_weights, hstate.hits_moe_swiglu,
                 hstate.hits_gdn_beta, hstate.hits_gdn_alpha);
         }
 
-        // Write captured tensors
-        f_l_last.write((const char *) hstate.l_last.data(), hstate.l_last.size() * sizeof(ggml_fp16_t));
-        f_result_norm.write((const char *) hstate.result_norm.data(), hstate.result_norm.size() * sizeof(float));
-        f_shexp_swiglu.write((const char *) hstate.shexp_swiglu.data(), hstate.shexp_swiglu.size() * sizeof(ggml_fp16_t));
-        f_shexp_gate.write((const char *) hstate.shexp_gate.data(), hstate.shexp_gate.size() * sizeof(float));
-        f_moe_logits.write((const char *) hstate.moe_logits.data(), hstate.moe_logits.size() * sizeof(ggml_fp16_t));
-        f_moe_topk.write((const char *) hstate.moe_topk.data(), hstate.moe_topk.size() * sizeof(int32_t));
-        f_moe_weights.write((const char *) hstate.moe_weights.data(), hstate.moe_weights.size() * sizeof(ggml_fp16_t));
-        f_moe_swiglu.write((const char *) hstate.moe_swiglu.data(), hstate.moe_swiglu.size() * sizeof(ggml_fp16_t));
-        f_gdn_beta.write((const char *) hstate.gdn_beta.data(), hstate.gdn_beta.size() * sizeof(float));
-        f_gdn_alpha.write((const char *) hstate.gdn_alpha.data(), hstate.gdn_alpha.size() * sizeof(float));
+        // Write each prompt at its original index offset so output files stay in exact 0..N-1 order
+        auto write_at = [](std::ofstream & f, size_t idx, const void * ptr, size_t row_bytes) {
+            f.seekp((std::streamoff)(idx * row_bytes), std::ios::beg);
+            f.write((const char *) ptr, (std::streamsize) row_bytes);
+        };
+        for (int b = 0; b < B; ++b) {
+            const size_t oi = exec_order[base + b];
+            write_at(f_l_last, oi, hstate.l_last.data() + (size_t) b * N_LAYERS * N_HC * N_EMBD,
+                     (size_t) N_LAYERS * N_HC * N_EMBD * sizeof(ggml_fp16_t));
+            write_at(f_result_norm, oi, hstate.result_norm.data() + (size_t) b * N_EMBD,
+                     (size_t) N_EMBD * sizeof(float));
+            write_at(f_shexp_swiglu, oi, hstate.shexp_swiglu.data() + (size_t) b * N_LAYERS * N_SHEXP,
+                     (size_t) N_LAYERS * N_SHEXP * sizeof(ggml_fp16_t));
+            write_at(f_shexp_gate, oi, hstate.shexp_gate.data() + (size_t) b * N_LAYERS,
+                     (size_t) N_LAYERS * sizeof(float));
+            write_at(f_moe_logits, oi, hstate.moe_logits.data() + (size_t) b * N_LAYERS * N_EXPERT,
+                     (size_t) N_LAYERS * N_EXPERT * sizeof(ggml_fp16_t));
+            write_at(f_moe_topk, oi, hstate.moe_topk.data() + (size_t) b * N_LAYERS * N_TOPK,
+                     (size_t) N_LAYERS * N_TOPK * sizeof(int32_t));
+            write_at(f_moe_weights, oi, hstate.moe_weights.data() + (size_t) b * N_LAYERS * N_TOPK,
+                     (size_t) N_LAYERS * N_TOPK * sizeof(ggml_fp16_t));
+            write_at(f_moe_swiglu, oi, hstate.moe_swiglu.data() + (size_t) b * N_LAYERS * N_TOPK * N_SHEXP,
+                     (size_t) N_LAYERS * N_TOPK * N_SHEXP * sizeof(ggml_fp16_t));
+            write_at(f_gdn_beta, oi, hstate.gdn_beta.data() + (size_t) b * N_LAYERS * N_GDN_H,
+                     (size_t) N_LAYERS * N_GDN_H * sizeof(float));
+            write_at(f_gdn_alpha, oi, hstate.gdn_alpha.data() + (size_t) b * N_LAYERS * N_GDN_H,
+                     (size_t) N_LAYERS * N_GDN_H * sizeof(float));
 
-        // Top-16 next-token logits
-        const float * logits = llama_get_logits_ith(ctx, -1);
-        std::partial_sort(vocab_idx.begin(), vocab_idx.begin() + N_TOP_LG, vocab_idx.end(),
-                [logits](int32_t a, int32_t b) { return logits[a] > logits[b]; });
-        for (int k = 0; k < N_TOP_LG; ++k) {
-            top_ids[k] = vocab_idx[k];
-            top_logits[k] = logits[vocab_idx[k]];
+            const float * logits = llama_get_logits_ith(ctx, b);
+            std::partial_sort(vocab_idx.begin(), vocab_idx.begin() + N_TOP_LG, vocab_idx.end(),
+                    [logits](int32_t a, int32_t c) { return logits[a] > logits[c]; });
+            for (int k = 0; k < N_TOP_LG; ++k) {
+                top_ids[k] = vocab_idx[k];
+                top_logits[k] = logits[vocab_idx[k]];
+            }
+            write_at(f_top_ids, oi, top_ids.data(), N_TOP_LG * sizeof(int32_t));
+            write_at(f_top_logits, oi, top_logits.data(), N_TOP_LG * sizeof(float));
         }
-        f_top_ids.write((const char *) top_ids.data(), N_TOP_LG * sizeof(int32_t));
-        f_top_logits.write((const char *) top_logits.data(), N_TOP_LG * sizeof(float));
 
-        if ((i + 1) % 50 == 0 || i + 1 == N) {
+        const auto tc4 = std::chrono::steady_clock::now();
+        sum_io_s += std::chrono::duration<double>(tc4 - tc3).count();
+
+        const size_t done = base + (size_t) B;
+        if (done % 64 < (size_t) batch_seqs || done == N) {
             const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-            std::fprintf(stderr, "[llama-harvest] %zu/%zu prompts done (%.1fs, %.2f prompts/s)\n",
-                    i + 1, N, sec, (double)(i + 1) / std::max(sec, 1e-6));
+            const double pct_saved = total_toks_raw > 0 ? 100.0 * (double) total_toks_saved / (double) total_toks_raw : 0.0;
+            std::fprintf(stderr, "[llama-harvest] %zu/%zu prompts done (%.1fs, %.2f prompts/s | saved=%.1f%% toks | clear=%.2fs pre=%.2fs harv=%.2fs io=%.2fs)\n",
+                    done, N, sec, (double) done / std::max(sec, 1e-6), pct_saved,
+                    sum_clear_s, sum_pre_s, sum_harv_s, sum_io_s);
         }
     }
 
@@ -548,6 +699,7 @@ int main(int argc, char ** argv) {
     json manifest = {
         {"schema_version", "qwen4_mechinterp.harvest_manifest.v1"},
         {"n_prompts", N},
+        {"batch_seqs", batch_seqs},
         {"elapsed_sec", total_sec},
         {"raw_prompt", raw_prompt},
         {"dims", {
@@ -591,6 +743,7 @@ int main(int argc, char ** argv) {
     llama_free(ctx);
     llama_model_free(model);
     llama_backend_free();
-    std::fprintf(stderr, "[llama-harvest] COMPLETE: %zu prompts in %.1fs -> %s\n", N, total_sec, out_dir.c_str());
+    std::fprintf(stderr, "[llama-harvest] COMPLETE: %zu prompts in %.1fs (%.2f prompts/s) -> %s\n",
+            N, total_sec, (double) N / std::max(total_sec, 1e-6), out_dir.c_str());
     return 0;
 }

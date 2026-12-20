@@ -1,0 +1,37 @@
+{
+  "schema_version": "qwen4_mechinterp.steering_export.v1",
+  "concept": "calm",
+  "layers_0based": [
+    23,
+    27,
+    31
+  ],
+  "relative_dose": 0.05,
+  "target_gguf": "results/phase1_v1_m3pro/steering_ggufs/cvec_calm_L23_L27_L31_d050.gguf",
+  "null_gguf": "results/phase1_v1_m3pro/steering_ggufs/cvec_NULL_calm_L23_L27_L31_d050.gguf",
+  "target_bytes": 24896,
+  "null_bytes": 24896,
+  "per_layer": [
+    {
+      "layer": 23,
+      "mean_resid_norm": 9.7251,
+      "target_l2_norm": 0.4863,
+      "null_l2_norm": 0.4863,
+      "target_null_cos": 0.0
+    },
+    {
+      "layer": 27,
+      "mean_resid_norm": 19.2912,
+      "target_l2_norm": 0.9646,
+      "null_l2_norm": 0.9646,
+      "target_null_cos": -0.0
+    },
+    {
+      "layer": 31,
+      "mean_resid_norm": 27.0858,
+      "target_l2_norm": 1.3543,
+      "null_l2_norm": 1.3543,
+      "target_null_cos": 0.0
+    }
+  ]
+}

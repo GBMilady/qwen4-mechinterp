@@ -1,0 +1,45 @@
+{
+  "schema_version": "qwen4_mechinterp.steering_export.v1",
+  "concept": "vigilant_minus_playful",
+  "layers_0based": [
+    27,
+    28,
+    29,
+    30
+  ],
+  "relative_dose": 0.05,
+  "target_gguf": "results/phase1_v1_m3pro/steering_ggufs/cvec_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
+  "null_gguf": "results/phase1_v1_m3pro/steering_ggufs/cvec_NULL_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
+  "target_bytes": 33120,
+  "null_bytes": 33120,
+  "per_layer": [
+    {
+      "layer": 27,
+      "mean_resid_norm": 19.2912,
+      "target_l2_norm": 0.9646,
+      "null_l2_norm": 0.9646,
+      "target_null_cos": -0.0
+    },
+    {
+      "layer": 28,
+      "mean_resid_norm": 20.5109,
+      "target_l2_norm": 1.0255,
+      "null_l2_norm": 1.0255,
+      "target_null_cos": 0.0
+    },
+    {
+      "layer": 29,
+      "mean_resid_norm": 26.1657,
+      "target_l2_norm": 1.3083,
+      "null_l2_norm": 1.3083,
+      "target_null_cos": -0.0
+    },
+    {
+      "layer": 30,
+      "mean_resid_norm": 26.446,
+      "target_l2_norm": 1.3223,
+      "null_l2_norm": 1.3223,
+      "target_null_cos": 0.0
+    }
+  ]
+}

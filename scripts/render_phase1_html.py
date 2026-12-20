@@ -117,10 +117,10 @@ def build_html(data: dict) -> str:
             continue
         x = cx + c["proj_v_val"] * sx
         y = cy - c["proj_a_val"] * sy
-        w_est = len(emo) * 5.8 + 6.0
-        for lx, ly, anc in ((x+6, y+3, "start"), (x-6, y+3, "end"), (x+6, y-7, "start"), (x-6, y-7, "end"), (x+6, y+13, "start"), (x-6, y+13, "end")):
+        w_est = len(emo) * 6.6 + 8.0
+        for lx, ly, anc in ((x+6, y+3, "start"), (x-6, y+3, "end"), (x+6, y-9, "start"), (x-6, y-9, "end"), (x+6, y+14, "start"), (x-6, y+14, "end")):
             x0 = lx if anc == "start" else lx - w_est
-            x1, y0, y1 = x0 + w_est, ly - 10, ly + 2
+            x1, y0, y1 = x0 + w_est, ly - 11, ly + 3
             if x0 < 10 or x1 > W2 - 10 or y0 < 34 or y1 > H2 - 10:
                 continue
             if not any(not (x1 < px0 or x0 > px1 or y1 < py0 or y0 > py1) for px0, py0, px1, py1 in placed):
@@ -167,10 +167,12 @@ def build_html(data: dict) -> str:
         f"<td>N{r['neuron']:03d}</td><td><b>{r['sel_v']:+.3f}</b></td><td>{r['sel_a']:+.3f}</td></tr>"
         for r in dyn["top_shared_valence"][:6]
     )
+    rt_active = [r for r in dyn["top_router_valence"] if (r["topk_rate_pos_v"] + r["topk_rate_neg_v"]) > 0.02]
+    rt_show = (rt_active + [r for r in dyn["top_router_valence"] if r not in rt_active])[:6]
     rt_rows = "".join(
         f"<tr><td>L{r['layer']:02d} <span class='tag' style='background:{'#be185d' if r['kind']=='QSA' else '#0369a1'}'>{r['kind']}</span></td>"
         f"<td>E{r['expert']:03d}</td><td><b>{r['sel_v']:+.3f}</b></td><td>{r['topk_rate_pos_v']:.2f} vs {r['topk_rate_neg_v']:.2f}</td></tr>"
-        for r in dyn["top_router_valence"][:6]
+        for r in rt_show
     )
 
     pk_c_rec = c216[pk_c]
@@ -197,7 +199,7 @@ def build_html(data: dict) -> str:
   .tag {{ display:inline-block; padding:1px 4px; border-radius:3px; font-size:8.5px; color:#fff; }}
 </style></head><body>
 <div class="wrap">
-<div class="sub"><b>Qwen4-35B-A3B-Cyber Phase 1 Dynamic Atlas</b> (Colab A100 · {manifest['n_prompts']} prompts · {manifest['elapsed_sec']:.1f}s · 179 emotions + 216 label-free pairs + 6 sweeps · 0 touch on :8080)</div>
+<div class="sub"><b>Qwen4-35B-A3B-Cyber Phase 1 Dynamic Atlas</b> (M3 Pro Metal · {manifest['n_prompts']} prompts · {manifest['elapsed_sec']:.1f}s · 179 emotions + 216 label-free pairs + 6 sweeps · 0 touch on :18440)</div>
 <div class="kpis">
   <div class="kpi"><div class="lbl">Label-Free Val AUROC (Peak L{pk_c:02d} {pk_c_rec['kind']})</div><div class="val" style="color:#38bdf8">{pk_c_rec['macro_val_auc']:.4f}</div><div class="note">LODO→Cyber: <b>{pk_c_rec['macro_lodo_cyber_auc']:.4f}</b> · Perm null p99={pk_c_rec['null_p99_auc']:.3f} (p={pk_c_rec['perm_p']})</div></div>
   <div class="kpi"><div class="lbl">179-Emotion Held-Out Retrieval (Peak L{pk_179:02d} {pk_179_rec['kind']})</div><div class="val" style="color:#fbbf24">{pk_179_rec['val_179_top5']*100:.1f}% Top-5</div><div class="note">Top-1: <b>{pk_179_rec['val_179_top1']*100:.1f}%</b> · Mean rank: <b>{pk_179_rec['val_179_mean_rank']:.1f}/179</b> (chance 90) · val r_V={pk_179_rec['va_val_r_v']} r_A={pk_179_rec['va_val_r_a']}</div></div>

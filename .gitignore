@@ -13,6 +13,9 @@ activations/
 *.bin
 *.gguf
 
+# Build artifacts
+build/
+
 # Runtime logs & OS noise
 logs/
 .DS_Store
