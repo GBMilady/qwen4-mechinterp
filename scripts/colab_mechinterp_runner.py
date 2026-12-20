@@ -187,12 +187,35 @@ def _cmd_run_phase1(args: argparse.Namespace) -> int:
             ephemeral_conf.write_text(_extract_single_remote_conf(DEFAULT_RCLONE_CONF, remote_name), encoding="utf-8")
             os.chmod(ephemeral_conf, 0o600)
 
-        # Allocate Colab A100/H100 VM (standard A100-40GB has 40 GiB HBM2e + 83 GiB RAM,
-        # plenty for 21 GiB Qwen4-Cyber Q4_K_M at ctx=2048; pass --high-mem only if 80GB needed)
-        new_cmd = [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", args.gpu.upper()]
-        if args.high_mem:
-            new_cmd.append("--high-mem")
-        _run(new_cmd)
+        # Allocate Colab A100/H100 VM, optionally alternating A100 standard (40GB) & --high-mem (80GB)
+        if args.retry_a100_pools:
+            candidates = [
+                ("A100-40GB", [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", "A100"]),
+                ("A100-80GB", [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", "A100", "--high-mem"]),
+            ]
+        else:
+            cmd_one = [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", args.gpu.upper()]
+            if args.high_mem:
+                cmd_one.append("--high-mem")
+            candidates = [(args.gpu.upper(), cmd_one)]
+
+        allocated = False
+        for attempt in range(1, args.max_alloc_attempts + 1):
+            label, new_cmd = candidates[(attempt - 1) % len(candidates)]
+            ts = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
+            print(f"[ALLOC {attempt}/{args.max_alloc_attempts} @ {ts}] Trying {label}...", flush=True)
+            res = _run(new_cmd, check=False)
+            if res.returncode == 0:
+                print(f"[ALLOC OK] Acquired {label} on attempt {attempt}!", flush=True)
+                allocated = True
+                break
+            # Clean any half-created session name before retrying
+            _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
+            if attempt < args.max_alloc_attempts:
+                print(f"[ALLOC RETRY] {label} unavailable (rc={res.returncode}); sleeping {args.retry_wait}s...", flush=True)
+                time.sleep(args.retry_wait)
+        if not allocated:
+            raise SystemExit(f"Failed to allocate Colab GPU after {args.max_alloc_attempts} attempts.")
 
         try:
             _run([DEFAULT_COLAB_BIN, "upload", "-s", session, str(bundle_tar), "/tmp/q4m_bundle.tar.gz"])
@@ -338,6 +361,9 @@ def main() -> int:
     p_run.add_argument("--consent-receipt", default=str(DEFAULT_CONSENT))
     p_run.add_argument("--gpu", default="a100", choices=["a100", "h100"])
     p_run.add_argument("--high-mem", action="store_true", help="Request high-RAM shape (e.g. A100-80GB)")
+    p_run.add_argument("--retry-a100-pools", action="store_true", help="Alternate A100 (40GB) and A100 --high-mem (80GB) until allocated")
+    p_run.add_argument("--max-alloc-attempts", type=int, default=20)
+    p_run.add_argument("--retry-wait", type=int, default=20)
     p_run.add_argument("--session", default=None)
     p_run.add_argument("--run-id", default=None)
     p_run.add_argument("--limit", type=int, default=None, help="Optional prompt limit for smoke tests")
