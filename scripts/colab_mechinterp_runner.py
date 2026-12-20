@@ -39,9 +39,9 @@ DEFAULT_RCLONE_CONF = Path(os.environ.get("RCLONE_CONFIG", str(Path.home() / ".c
 DEFAULT_CONSENT = REPO_ROOT / "consent/phase1_qwen_consent_receipt.json"
 
 
-def _run(cmd: list[str], *, check: bool = True, input_text: str | None = None) -> subprocess.CompletedProcess:
+def _run(cmd: list[str], *, check: bool = True, input_text: str | None = None, timeout: int | None = None) -> subprocess.CompletedProcess:
     print(f"+ {' '.join(cmd)}", flush=True)
-    return subprocess.run(cmd, input=input_text, text=True if input_text is not None else False, check=check)
+    return subprocess.run(cmd, input=input_text, text=True if input_text is not None else False, check=check, timeout=timeout)
 
 
 def _extract_single_remote_conf(conf_path: Path, remote_name: str) -> str:
@@ -203,16 +203,21 @@ def _cmd_run_phase1(args: argparse.Namespace) -> int:
         for attempt in range(1, args.max_alloc_attempts + 1):
             label, new_cmd = candidates[(attempt - 1) % len(candidates)]
             ts = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
-            print(f"[ALLOC {attempt}/{args.max_alloc_attempts} @ {ts}] Trying {label}...", flush=True)
-            res = _run(new_cmd, check=False)
-            if res.returncode == 0:
+            print(f"[ALLOC {attempt}/{args.max_alloc_attempts} @ {ts}] Trying {label} (timeout={args.alloc_timeout}s)...", flush=True)
+            try:
+                res = _run(new_cmd, check=False, timeout=args.alloc_timeout)
+                rc = res.returncode
+            except subprocess.TimeoutExpired:
+                print(f"[ALLOC TIMEOUT] {label} did not assign within {args.alloc_timeout}s (likely 503 retry loop).", flush=True)
+                rc = 124
+            if rc == 0:
                 print(f"[ALLOC OK] Acquired {label} on attempt {attempt}!", flush=True)
                 allocated = True
                 break
             # Clean any half-created session name before retrying
             _run([DEFAULT_COLAB_BIN, "stop", "-s", session], check=False)
             if attempt < args.max_alloc_attempts:
-                print(f"[ALLOC RETRY] {label} unavailable (rc={res.returncode}); sleeping {args.retry_wait}s...", flush=True)
+                print(f"[ALLOC RETRY] {label} unavailable (rc={rc}); sleeping {args.retry_wait}s...", flush=True)
                 time.sleep(args.retry_wait)
         if not allocated:
             raise SystemExit(f"Failed to allocate Colab GPU after {args.max_alloc_attempts} attempts.")
@@ -362,8 +367,9 @@ def main() -> int:
     p_run.add_argument("--gpu", default="a100", choices=["a100", "h100"])
     p_run.add_argument("--high-mem", action="store_true", help="Request high-RAM shape (e.g. A100-80GB)")
     p_run.add_argument("--retry-a100-pools", action="store_true", help="Alternate A100 (40GB) and A100 --high-mem (80GB) until allocated")
-    p_run.add_argument("--max-alloc-attempts", type=int, default=20)
-    p_run.add_argument("--retry-wait", type=int, default=20)
+    p_run.add_argument("--max-alloc-attempts", type=int, default=60)
+    p_run.add_argument("--alloc-timeout", type=int, default=55, help="Per-attempt timeout in seconds before switching A100 pool")
+    p_run.add_argument("--retry-wait", type=int, default=5)
     p_run.add_argument("--session", default=None)
     p_run.add_argument("--run-id", default=None)
     p_run.add_argument("--limit", type=int, default=None, help="Optional prompt limit for smoke tests")
