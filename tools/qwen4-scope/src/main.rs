@@ -1,325 +1,276 @@
+mod net;
+mod types;
+mod ui;
+mod web;
+
+use crate::net::spawn_telemetry_worker;
+use crate::types::{
+    scan_gguf_pairs, AtlasData, ChampionsData, EmotionScore, ExpertSample, NeuralState,
+    NeuronSample, ScopeState, SteeringCompact, TelemetryEvent, TurbulenceMetrics,
+};
+use crate::ui::Qwen4ScopeApp;
+use crate::web::{spawn_web_mirror, WebConfig};
+use eframe::egui;
 use std::env;
-use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-const UI_HTML: &str = include_str!("../ui.html");
-
-struct Config {
-    port: u16,
-    upstream: String,
-    atlas_path: PathBuf,
-    audit_path: PathBuf,
-    sweep_log: Option<PathBuf>,
-    gguf_dir: PathBuf,
+fn resolve_default_path(rel: &str) -> PathBuf {
+    let local = PathBuf::from(rel);
+    if local.exists() {
+        return local;
+    }
+    PathBuf::from("/Volumes/External NVMe/Development/qwen4-mechinterp").join(rel)
 }
 
-fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 8);
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
+fn spawn_demo_worker(
+    state: Arc<Mutex<ScopeState>>,
+    stop: Arc<AtomicBool>,
+    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
+) {
+    thread::spawn(move || {
+        if let Ok(mut g) = state.lock() {
+            g.upstream_connected = true;
+            g.status_msg = "DEMO SYNTHESIS MODE".to_string();
+            g.basis_loaded = true;
+            g.n_emotions = 179;
+            g.subscribers = 1;
         }
-    }
-    out
-}
+        let demo_words = [
+            "Isolating", " the", " crash", " trace", " now.", " First,", " I'll", " check",
+            " the", " stack", " offset", " —", " wait,", " that's", " clean!", " Gratitude",
+            " to", " the", " clean", " guard", " rails.", " Patching", " safely", " and",
+            " shipping", " with", " calm", " precision.",
+        ];
+        let mut step = 0usize;
+        let mut prev_v = 0.0_f32;
+        let mut prev_a = 0.0_f32;
+        while !stop.load(Ordering::Relaxed) {
+            let t = step as f32 * 0.22;
+            let v27 = (t * 0.7).sin() * 0.34 + (t * 1.9).cos() * 0.08;
+            let a27 = (t * 0.5).cos() * 0.28 + (t * 1.4).sin() * 0.09;
+            let vel = ((v27 - prev_v).powi(2) + (a27 - prev_a).powi(2)).sqrt();
+            prev_v = v27;
+            prev_a = a27;
 
-fn http_upstream(upstream: &str, method: &str, path: &str, body: Option<&[u8]>) -> Result<(u16, String), String> {
-    let mut stream = TcpStream::connect(upstream).map_err(|e| format!("connect {upstream}: {e}"))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(90)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-
-    let b = body.unwrap_or(&[]);
-    let mut req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {upstream}\r\nConnection: close\r\nContent-Length: {}\r\n",
-        b.len()
-    );
-    if !b.is_empty() {
-        req.push_str("Content-Type: application/json\r\n");
-    }
-    req.push_str("\r\n");
-    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    if !b.is_empty() {
-        stream.write_all(b).map_err(|e| e.to_string())?;
-    }
-
-    let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&raw);
-    let (head, body_part) = match text.find("\r\n\r\n") {
-        Some(idx) => (&text[..idx], &text[idx + 4..]),
-        None => return Err("malformed upstream HTTP response".into()),
-    };
-    let status = head
-        .lines()
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|c| c.parse::<u16>().ok())
-        .unwrap_or(502);
-
-    // Handle chunked transfer encoding if upstream uses it
-    let is_chunked = head.to_ascii_lowercase().contains("transfer-encoding: chunked");
-    let decoded = if is_chunked {
-        decode_chunked(body_part)
-    } else {
-        body_part.to_string()
-    };
-    Ok((status, decoded))
-}
-
-fn decode_chunked(s: &str) -> String {
-    let mut out = String::new();
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let Some(crlf) = s[i..].find("\r\n") else { break; };
-        let size_str = s[i..i + crlf].trim().split(';').next().unwrap_or("0");
-        let Ok(sz) = usize::from_str_radix(size_str, 16) else { break; };
-        i += crlf + 2;
-        if sz == 0 || i + sz > bytes.len() {
-            break;
+            let e190_on = v27 > 0.05;
+            let e069_on = v27 > 0.14;
+            let e041_on = v27 < -0.12;
+            let ent = 1.1 + (t * 1.3).sin().abs() * 2.2;
+            let ev = TelemetryEvent {
+                ts_ms: step as i64 * 120,
+                slot_id: 0,
+                n_gen: (step as i32) + 1,
+                token_id: 1000 + step as i32,
+                token: demo_words[step % demo_words.len()].to_string(),
+                logprob: -0.22 - (step % 5) as f32 * 0.14,
+                prob: (-0.22_f32 - (step % 5) as f32 * 0.14).exp(),
+                tok_per_s: 36.4 + (t * 0.8).sin() * 2.1,
+                state: NeuralState {
+                    v_10: v27 * 0.85,
+                    a_10: a27 * 0.9,
+                    resid_norm_10: 0.96,
+                    v_27: v27,
+                    a_27: a27,
+                    resid_norm_27: 19.3,
+                    top5_l27: vec![
+                        EmotionScore {
+                            emotion: if v27 > 0.15 {
+                                "grateful"
+                            } else if v27 > -0.05 {
+                                "calm"
+                            } else if a27 > 0.08 {
+                                "vigilant"
+                            } else {
+                                "frustrated"
+                            }
+                            .into(),
+                            score: 0.42 + v27.abs() * 0.3,
+                        },
+                        EmotionScore { emotion: "focused".into(), score: 0.31 },
+                        EmotionScore { emotion: "composed".into(), score: 0.26 },
+                        EmotionScore { emotion: "curious".into(), score: 0.21 },
+                        EmotionScore { emotion: "determined".into(), score: 0.18 },
+                    ],
+                    top5_l10: vec![],
+                },
+                turbulence: TurbulenceMetrics {
+                    index: (vel * 4.0 + ent * 0.12).min(4.0),
+                    vel_va: vel,
+                    accel_va: (t * 1.7).sin() * 0.04,
+                    jerk_va: (t * 2.3).cos().abs() * 0.03,
+                    rolling_var_va: 0.018,
+                    entropy_bits: ent,
+                    e190_flip_rate: if e190_on { 0.18 } else { 0.36 },
+                },
+                champions: ChampionsData {
+                    L21_E190: ExpertSample {
+                        logit: -4.6 + v27 * 2.2,
+                        z: v27 * 5.2,
+                        in_top8: e190_on,
+                        weight: if e190_on { 0.19 } else { 0.0 },
+                    },
+                    L16_E069: ExpertSample {
+                        logit: -4.7 + v27 * 1.8,
+                        z: v27 * 4.4,
+                        in_top8: e069_on,
+                        weight: if e069_on { 0.15 } else { 0.0 },
+                    },
+                    L21_E041: ExpertSample {
+                        logit: -4.8 - v27 * 1.9,
+                        z: -v27 * 4.1,
+                        in_top8: e041_on,
+                        weight: if e041_on { 0.14 } else { 0.0 },
+                    },
+                    L14_N403: NeuronSample { val: -0.05 + v27 * 0.25, z: v27 * 3.8 },
+                    L14_N490: NeuronSample { val: -0.18 + v27 * 0.32, z: v27 * 3.2 },
+                    L15_N071: NeuronSample { val: 0.004 - v27 * 0.18, z: -v27 * 3.5 },
+                    L30_N128: NeuronSample { val: 0.24 + a27 * 1.4, z: a27 * 4.2 },
+                    L28_H26: NeuronSample { val: 0.895 + v27 * 0.07, z: v27 * 2.5 },
+                    L14_H09: NeuronSample { val: 0.0062 + a27 * 0.006, z: a27 * 2.4 },
+                },
+                steering: SteeringCompact::default(),
+            };
+            if let Ok(mut g) = state.lock() {
+                g.push_event(ev);
+            }
+            if let Ok(g) = repaint_ctx.lock() {
+                if let Some(c) = g.as_ref() {
+                    c.request_repaint();
+                }
+            }
+            step += 1;
+            thread::sleep(Duration::from_millis(140));
         }
-        out.push_str(&s[i..i + sz]);
-        i += sz + 2;
-    }
-    out
-}
-
-fn send_response(stream: &mut TcpStream, status: u16, ctype: &str, body: &[u8]) {
-    let reason = match status {
-        200 => "OK",
-        400 => "Bad Request",
-        403 => "Forbidden",
-        404 => "Not Found",
-        502 => "Bad Gateway",
-        _ => "Status",
-    };
-    let hdr = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    let _ = stream.write_all(hdr.as_bytes());
-    let _ = stream.write_all(body);
-}
-
-fn read_tail_lines(path: &PathBuf, max_lines: usize) -> Vec<String> {
-    let Ok(txt) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let lines: Vec<String> = txt.lines().map(|l| l.to_string()).collect();
-    if lines.len() <= max_lines {
-        lines
-    } else {
-        lines[lines.len() - max_lines..].to_vec()
-    }
-}
-
-fn handle_client(mut stream: TcpStream, cfg: Arc<Config>) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let mut reader = BufReader::new(match stream.try_clone() {
-        Ok(s) => s,
-        Err(_) => return,
     });
-
-    let mut req_line = String::new();
-    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
-        return;
-    }
-    let parts: Vec<&str> = req_line.split_whitespace().collect();
-    if parts.len() < 2 {
-        return;
-    }
-    let method = parts[0];
-    let path = parts[1].split('?').next().unwrap_or("/");
-
-    let mut content_len: usize = 0;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-            break;
-        }
-        let t = line.trim();
-        if t.is_empty() {
-            break;
-        }
-        if let Some(rest) = t.to_ascii_lowercase().strip_prefix("content-length:") {
-            content_len = rest.trim().parse().unwrap_or(0);
-        }
-    }
-
-    let mut body = vec![0u8; content_len.min(4 * 1024 * 1024)];
-    if !body.is_empty() {
-        let _ = reader.read_exact(&mut body);
-    }
-
-    match (method, path) {
-        ("GET", "/") | ("GET", "/index.html") => {
-            send_response(&mut stream, 200, "text/html; charset=utf-8", UI_HTML.as_bytes());
-        }
-        ("GET", "/api/atlas") => {
-            match fs::read(&cfg.atlas_path) {
-                Ok(bytes) => send_response(&mut stream, 200, "application/json", &bytes),
-                Err(e) => send_response(
-                    &mut stream,
-                    404,
-                    "application/json",
-                    format!("{{\"error\":\"{}\"}}", json_escape(&e.to_string())).as_bytes(),
-                ),
-            }
-        }
-        ("GET", "/api/ggufs") => {
-            let mut items = Vec::new();
-            if let Ok(rd) = fs::read_dir(&cfg.gguf_dir) {
-                for ent in rd.flatten() {
-                    let p = ent.path();
-                    if p.extension().and_then(|s| s.to_str()) == Some("gguf") {
-                        if let (Some(name), Some(full)) = (p.file_name().and_then(|s| s.to_str()), p.to_str()) {
-                            items.push((name.to_string(), full.to_string()));
-                        }
-                    }
-                }
-            }
-            items.sort_by(|a, b| a.0.cmp(&b.0));
-            let mut j = String::from("[");
-            for (i, (n, f)) in items.iter().enumerate() {
-                if i > 0 { j.push(','); }
-                j.push_str(&format!(
-                    "{{\"name\":\"{}\",\"path\":\"{}\"}}",
-                    json_escape(n),
-                    json_escape(f)
-                ));
-            }
-            j.push(']');
-            send_response(&mut stream, 200, "application/json", j.as_bytes());
-        }
-        ("GET", "/api/state") => {
-            let (up_ok, steer_json) = match http_upstream(&cfg.upstream, "GET", "/steering-vector", None) {
-                Ok((200, s)) => (true, s),
-                Ok((c, s)) => (false, format!("{{\"error\":\"HTTP {c}\",\"raw\":\"{}\"}}", json_escape(&s))),
-                Err(e) => (false, format!("{{\"error\":\"{}\"}}", json_escape(&e))),
-            };
-            let slots_json = match http_upstream(&cfg.upstream, "GET", "/slots", None) {
-                Ok((200, s)) => s,
-                _ => "[]".to_string(),
-            };
-            let audit_lines = read_tail_lines(&cfg.audit_path, 16);
-            let mut audit_arr = String::from("[");
-            for (i, l) in audit_lines.iter().enumerate() {
-                if i > 0 { audit_arr.push(','); }
-                let trimmed = l.trim();
-                if trimmed.starts_with('{') && trimmed.ends_with('}') {
-                    audit_arr.push_str(trimmed);
-                } else {
-                    audit_arr.push_str(&format!("\"{}\"", json_escape(trimmed)));
-                }
-            }
-            audit_arr.push(']');
-
-            let sweep_lines = cfg
-                .sweep_log
-                .as_ref()
-                .map(|p| read_tail_lines(p, 24))
-                .unwrap_or_default();
-            let mut sweep_arr = String::from("[");
-            for (i, l) in sweep_lines.iter().enumerate() {
-                if i > 0 { sweep_arr.push(','); }
-                sweep_arr.push_str(&format!("\"{}\"", json_escape(l)));
-            }
-            sweep_arr.push(']');
-
-            let payload = format!(
-                "{{\"upstream\":\"{}\",\"upstream_ok\":{},\"steering\":{},\"slots\":{},\"audit\":{},\"sweep_log\":{}}}",
-                json_escape(&cfg.upstream),
-                up_ok,
-                steer_json,
-                slots_json,
-                audit_arr,
-                sweep_arr
-            );
-            send_response(&mut stream, 200, "application/json", payload.as_bytes());
-        }
-        ("POST", "/api/steering-vector") => {
-            match http_upstream(&cfg.upstream, "POST", "/steering-vector", Some(&body)) {
-                Ok((code, s)) => send_response(&mut stream, code, "application/json", s.as_bytes()),
-                Err(e) => send_response(
-                    &mut stream,
-                    502,
-                    "application/json",
-                    format!("{{\"error\":\"{}\"}}", json_escape(&e)).as_bytes(),
-                ),
-            }
-        }
-        ("POST", "/api/chat") => {
-            match http_upstream(&cfg.upstream, "POST", "/v1/chat/completions", Some(&body)) {
-                Ok((code, s)) => send_response(&mut stream, code, "application/json", s.as_bytes()),
-                Err(e) => send_response(
-                    &mut stream,
-                    502,
-                    "application/json",
-                    format!("{{\"error\":\"{}\"}}", json_escape(&e)).as_bytes(),
-                ),
-            }
-        }
-        _ => {
-            send_response(&mut stream, 404, "application/json", b"{\"error\":\"not found\"}");
-        }
-    }
 }
 
-fn main() {
+fn main() -> eframe::Result<()> {
     let args: Vec<String> = env::args().collect();
-    let mut port: u16 = 18499;
     let mut upstream = "127.0.0.1:18449".to_string();
-    let mut atlas_path = PathBuf::from("results/phase1_v1_m3pro/phase1_dynamic_atlas.json");
-    let mut audit_path = PathBuf::from("logs/phase2_cotest1_audit.jsonl");
-    let mut sweep_log: Option<PathBuf> = None;
-    let mut gguf_dir = PathBuf::from("results/phase1_v1_m3pro/steering_ggufs");
+    let mut atlas_path = resolve_default_path("results/phase1_v1_m3pro/phase1_dynamic_atlas.json");
+    let mut audit_path = resolve_default_path("logs/phase2_cotest1_audit.jsonl");
+    let mut gguf_dir = resolve_default_path("results/phase1_v1_m3pro/steering_ggufs");
+    let mut web_port: Option<u16> = None;
+    let mut headless = false;
+    let mut demo = false;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--port" if i + 1 < args.len() => { i += 1; port = args[i].parse().unwrap_or(18499); }
-            "--upstream" if i + 1 < args.len() => { i += 1; upstream = args[i].clone(); }
-            "--atlas" if i + 1 < args.len() => { i += 1; atlas_path = PathBuf::from(&args[i]); }
-            "--audit" if i + 1 < args.len() => { i += 1; audit_path = PathBuf::from(&args[i]); }
-            "--sweep-log" if i + 1 < args.len() => { i += 1; sweep_log = Some(PathBuf::from(&args[i])); }
-            "--gguf-dir" if i + 1 < args.len() => { i += 1; gguf_dir = PathBuf::from(&args[i]); }
+            "--upstream" if i + 1 < args.len() => {
+                i += 1;
+                upstream = args[i].clone();
+            }
+            "--atlas" if i + 1 < args.len() => {
+                i += 1;
+                atlas_path = PathBuf::from(&args[i]);
+            }
+            "--audit" if i + 1 < args.len() => {
+                i += 1;
+                audit_path = PathBuf::from(&args[i]);
+            }
+            "--gguf-dir" if i + 1 < args.len() => {
+                i += 1;
+                gguf_dir = PathBuf::from(&args[i]);
+            }
+            "--web-port" | "--port" if i + 1 < args.len() => {
+                i += 1;
+                web_port = args[i].parse().ok();
+            }
+            "--headless" => {
+                headless = true;
+                if web_port.is_none() {
+                    web_port = Some(18499);
+                }
+            }
+            "--demo" => {
+                demo = true;
+            }
             _ => {}
         }
         i += 1;
     }
 
-    let cfg = Arc::new(Config {
-        port,
-        upstream,
-        atlas_path,
-        audit_path,
-        sweep_log,
-        gguf_dir,
-    });
+    let web_url = if let Some(port) = web_port {
+        match spawn_web_mirror(WebConfig {
+            port,
+            upstream: upstream.clone(),
+            atlas_path: atlas_path.clone(),
+            audit_path: audit_path.clone(),
+            gguf_dir: gguf_dir.clone(),
+        }) {
+            Ok(url) => {
+                eprintln!("[qwen4-scope] Web mirror live at {url} (upstream={upstream})");
+                Some(url)
+            }
+            Err(e) => {
+                eprintln!("[qwen4-scope] Web mirror skipped: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
 
-    let addr = format!("127.0.0.1:{}", cfg.port);
-    let listener = TcpListener::bind(&addr).expect("bind qwen4-scope port");
-    eprintln!(
-        "[qwen4-scope] LIVE Neural Oscilloscope at http://{addr} (upstream={}, atlas={})",
-        cfg.upstream,
-        cfg.atlas_path.display()
-    );
-
-    for incoming in listener.incoming() {
-        if let Ok(stream) = incoming {
-            let c = Arc::clone(&cfg);
-            thread::spawn(move || handle_client(stream, c));
+    if headless {
+        eprintln!("[qwen4-scope] Headless web mirror running (Ctrl+C to stop).");
+        loop {
+            thread::sleep(Duration::from_secs(60));
         }
     }
+
+    let atlas = AtlasData::load_from_path(&atlas_path);
+    let gguf_pairs = scan_gguf_pairs(&gguf_dir);
+    eprintln!(
+        "[qwen4-scope] Native Rust oscilloscope launching (upstream={upstream}, atlas_emotions={}, gguf_pairs={})",
+        atlas.l27_coords.len(),
+        gguf_pairs.len()
+    );
+
+    let state = Arc::new(Mutex::new(ScopeState {
+        status_msg: format!("connecting to {upstream}..."),
+        ..ScopeState::default()
+    }));
+    let repaint_ctx: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
+    let stop_flag = Arc::new(AtomicBool::new(false));
+
+    if demo {
+        spawn_demo_worker(Arc::clone(&state), Arc::clone(&stop_flag), Arc::clone(&repaint_ctx));
+    } else {
+        spawn_telemetry_worker(
+            upstream.clone(),
+            Arc::clone(&state),
+            Arc::clone(&stop_flag),
+            Arc::clone(&repaint_ctx),
+        );
+    }
+
+    let native_opts = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Qwen4-Scope — Qwen4-35B-A3B-Cyber Live Neural Oscilloscope")
+            .with_inner_size([1520.0, 960.0])
+            .with_min_inner_size([1120.0, 720.0]),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Qwen4-Scope",
+        native_opts,
+        Box::new(move |cc| {
+            Ok(Box::new(Qwen4ScopeApp::new(
+                cc,
+                upstream,
+                atlas,
+                gguf_pairs,
+                state,
+                repaint_ctx,
+                stop_flag,
+                web_url,
+            )))
+        }),
+    )
 }

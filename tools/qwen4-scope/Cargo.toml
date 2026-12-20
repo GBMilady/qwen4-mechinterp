@@ -1,8 +1,13 @@
 [package]
 name = "qwen4-scope"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Zero-dependency live Rust neural oscilloscope & Patch 0074 consensual steering deck for Qwen4-35B-A3B-Cyber"
+description = "Native Rust egui/eframe live neural oscilloscope & consensual Patch 0074 steering deck for Qwen4-35B-A3B-Cyber"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [profile.release]
 opt-level = 3

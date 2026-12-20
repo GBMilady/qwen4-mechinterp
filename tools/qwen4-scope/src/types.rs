@@ -1,0 +1,423 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
+
+pub const MAX_TRAIL_POINTS: usize = 56;
+pub const MAX_WAVE_POINTS: usize = 140;
+pub const MAX_CHAT_TOKENS: usize = 2048;
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct EmotionScore {
+    #[serde(default)]
+    pub emotion: String,
+    #[serde(default)]
+    pub score: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct NeuralState {
+    #[serde(default)]
+    pub v_10: f32,
+    #[serde(default)]
+    pub a_10: f32,
+    #[serde(default)]
+    pub resid_norm_10: f32,
+    #[serde(default)]
+    pub v_27: f32,
+    #[serde(default)]
+    pub a_27: f32,
+    #[serde(default)]
+    pub resid_norm_27: f32,
+    #[serde(default)]
+    pub top5_l27: Vec<EmotionScore>,
+    #[serde(default)]
+    pub top5_l10: Vec<EmotionScore>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct TurbulenceMetrics {
+    #[serde(default)]
+    pub index: f32,
+    #[serde(default)]
+    pub vel_va: f32,
+    #[serde(default)]
+    pub accel_va: f32,
+    #[serde(default)]
+    pub jerk_va: f32,
+    #[serde(default)]
+    pub rolling_var_va: f32,
+    #[serde(default)]
+    pub entropy_bits: f32,
+    #[serde(default)]
+    pub e190_flip_rate: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ExpertSample {
+    #[serde(default)]
+    pub logit: f32,
+    #[serde(default)]
+    pub z: f32,
+    #[serde(default)]
+    pub in_top8: bool,
+    #[serde(default)]
+    pub weight: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct NeuronSample {
+    #[serde(default)]
+    pub val: f32,
+    #[serde(default)]
+    pub z: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[allow(non_snake_case)]
+pub struct ChampionsData {
+    #[serde(default)]
+    pub L21_E190: ExpertSample,
+    #[serde(default)]
+    pub L16_E069: ExpertSample,
+    #[serde(default)]
+    pub L21_E041: ExpertSample,
+    #[serde(default)]
+    pub L14_N403: NeuronSample,
+    #[serde(default)]
+    pub L14_N490: NeuronSample,
+    #[serde(default)]
+    pub L15_N071: NeuronSample,
+    #[serde(default)]
+    pub L30_N128: NeuronSample,
+    #[serde(default)]
+    pub L28_H26: NeuronSample,
+    #[serde(default)]
+    pub L14_H09: NeuronSample,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SteeringCompact {
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub alpha: f32,
+    #[serde(default)]
+    pub layers: Vec<i32>,
+    #[serde(default)]
+    pub layer_l2_norms: BTreeMap<String, f32>,
+    #[serde(default)]
+    pub consent_opt_in: bool,
+    #[serde(default)]
+    pub consent_agent: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct TelemetryEvent {
+    #[serde(default)]
+    pub ts_ms: i64,
+    #[serde(default)]
+    pub slot_id: i32,
+    #[serde(default)]
+    pub n_gen: i32,
+    #[serde(default)]
+    pub token_id: i32,
+    #[serde(default)]
+    pub token: String,
+    #[serde(default)]
+    pub logprob: f32,
+    #[serde(default)]
+    pub prob: f32,
+    #[serde(default)]
+    pub tok_per_s: f32,
+    #[serde(default)]
+    pub state: NeuralState,
+    #[serde(default)]
+    pub turbulence: TurbulenceMetrics,
+    #[serde(default)]
+    pub champions: ChampionsData,
+    #[serde(default)]
+    pub steering: SteeringCompact,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ConsentInfo {
+    #[serde(default)]
+    pub agent_id: String,
+    #[serde(default)]
+    pub opt_in: bool,
+    #[serde(default)]
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SteeringState {
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub gguf_path: String,
+    #[serde(default)]
+    pub layers: Vec<i32>,
+    #[serde(default)]
+    pub alpha: f32,
+    #[serde(default)]
+    pub layer_l2_norms: BTreeMap<String, f32>,
+    #[serde(default = "default_ceiling")]
+    pub max_l2_ceiling: f32,
+    #[serde(default)]
+    pub consent: ConsentInfo,
+    #[serde(default)]
+    pub updated_at_utc: String,
+    #[serde(default)]
+    pub audit_recent: Vec<serde_json::Value>,
+}
+
+fn default_ceiling() -> f32 {
+    25.0
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TelemetryHello {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub basis_loaded: bool,
+    #[serde(default)]
+    pub basis_path: String,
+    #[serde(default)]
+    pub n_emotions: u32,
+    #[serde(default)]
+    pub subscribers: i32,
+    #[serde(default)]
+    pub events_emitted: u64,
+    #[serde(default)]
+    pub last_event: Option<TelemetryEvent>,
+    #[serde(default)]
+    pub steering: Option<SteeringState>,
+    #[serde(default)]
+    pub recent: Vec<TelemetryEvent>,
+}
+
+// Atlas structures from results/phase1_v1_m3pro/phase1_dynamic_atlas.json
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AtlasLayer179 {
+    #[serde(default)]
+    pub layer: usize,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub val_179_top5: f32,
+    #[serde(default)]
+    pub va_val_r_v: f32,
+    #[serde(default)]
+    pub va_val_r_a: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AtlasVaCoord {
+    #[serde(default)]
+    pub emotion: String,
+    #[serde(default)]
+    pub cluster_name: String,
+    #[serde(default)]
+    pub proj_v_val: f32,
+    #[serde(default)]
+    pub proj_a_val: f32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AtlasData {
+    pub loaded: bool,
+    pub layer_179_stats: Vec<AtlasLayer179>,
+    pub l27_coords: Vec<AtlasVaCoord>,
+    pub max_abs_v: f32,
+    pub max_abs_a: f32,
+    pub l27_rv: f32,
+    pub l27_ra: f32,
+}
+
+impl AtlasData {
+    pub fn load_from_path(path: &PathBuf) -> Self {
+        let Ok(raw) = std::fs::read_to_string(path) else {
+            return Self::default();
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return Self::default();
+        };
+        let layer_179_stats: Vec<AtlasLayer179> = val
+            .get("layer_179_stats")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let l27_coords: Vec<AtlasVaCoord> = val
+            .get("va_coords_by_layer")
+            .and_then(|v| v.get("L27"))
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let max_abs_v = l27_coords
+            .iter()
+            .map(|c| c.proj_v_val.abs())
+            .fold(0.25_f32, f32::max);
+        let max_abs_a = l27_coords
+            .iter()
+            .map(|c| c.proj_a_val.abs())
+            .fold(0.25_f32, f32::max);
+        let (l27_rv, l27_ra) = layer_179_stats
+            .get(27)
+            .map(|r| (r.va_val_r_v, r.va_val_r_a))
+            .unwrap_or((0.0, 0.0));
+        Self {
+            loaded: !l27_coords.is_empty(),
+            layer_179_stats,
+            l27_coords,
+            max_abs_v,
+            max_abs_a,
+            l27_rv,
+            l27_ra,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GgufPair {
+    pub display_name: String,
+    pub concept_key: String,
+    pub target_path: Option<String>,
+    pub null_path: Option<String>,
+}
+
+pub fn scan_gguf_pairs(dir: &PathBuf) -> Vec<GgufPair> {
+    let mut map: BTreeMap<String, GgufPair> = BTreeMap::new();
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    for ent in rd.flatten() {
+        let p = ent.path();
+        if p.extension().and_then(|s| s.to_str()) != Some("gguf") {
+            continue;
+        }
+        let Some(fname) = p.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some(full) = p.to_str() else {
+            continue;
+        };
+        let stem = fname.trim_end_matches(".gguf");
+        let (is_null, base) = if let Some(rest) = stem.strip_prefix("cvec_NULL_") {
+            (true, rest.to_string())
+        } else if let Some(rest) = stem.strip_prefix("cvec_") {
+            (false, rest.to_string())
+        } else {
+            (false, stem.to_string())
+        };
+        let entry = map.entry(base.clone()).or_insert_with(|| {
+            let pretty = base
+                .replace("_d050", "")
+                .replace("_L27_L28_L29_L30", " [L27..30]")
+                .replace("_L23_L27_L31", " [L23,27,31 QSA]")
+                .replace("_L24_L28_L30", " [L24,28,30 GDN]");
+            GgufPair {
+                display_name: pretty,
+                concept_key: base.clone(),
+                target_path: None,
+                null_path: None,
+            }
+        });
+        if is_null {
+            entry.null_path = Some(full.to_string());
+        } else {
+            entry.target_path = Some(full.to_string());
+        }
+    }
+    map.into_values().collect()
+}
+
+#[derive(Debug, Clone)]
+pub struct StreamedToken {
+    pub text: String,
+    pub logprob: Option<f32>,
+    pub prob: Option<f32>,
+    pub v_27: Option<f32>,
+    pub a_27: Option<f32>,
+    pub top_emotion: Option<String>,
+    pub steered_label: String,
+}
+
+#[derive(Debug, Default)]
+pub struct ScopeState {
+    pub upstream_connected: bool,
+    pub status_msg: String,
+    pub basis_loaded: bool,
+    pub n_emotions: u32,
+    pub subscribers: i32,
+    pub total_events: u64,
+
+    pub steering: SteeringState,
+    pub last_steering_err: Option<String>,
+
+    pub latest: Option<TelemetryEvent>,
+    pub trail: VecDeque<TelemetryEvent>,
+    pub wave: VecDeque<TelemetryEvent>,
+
+    // Chat stream state
+    pub chat_streaming: bool,
+    pub chat_tokens: Vec<StreamedToken>,
+    pub chat_error: Option<String>,
+    pub audit_log_lines: Vec<String>,
+}
+
+impl ScopeState {
+    pub fn push_event(&mut self, ev: TelemetryEvent) {
+        self.total_events = self.total_events.saturating_add(1);
+        if self.trail.len() >= MAX_TRAIL_POINTS {
+            self.trail.pop_front();
+        }
+        self.trail.push_back(ev.clone());
+        if self.wave.len() >= MAX_WAVE_POINTS {
+            self.wave.pop_front();
+        }
+        self.wave.push_back(ev.clone());
+
+        // Keep steering compact fields mirrored if full steering state wasn't fetched yet
+        self.steering.active = ev.steering.active;
+        if !ev.steering.label.is_empty() || !ev.steering.active {
+            self.steering.label = ev.steering.label.clone();
+        }
+        self.steering.alpha = ev.steering.alpha;
+        if !ev.steering.layers.is_empty() || !ev.steering.active {
+            self.steering.layers = ev.steering.layers.clone();
+        }
+        if !ev.steering.layer_l2_norms.is_empty() || !ev.steering.active {
+            self.steering.layer_l2_norms = ev.steering.layer_l2_norms.clone();
+        }
+        if ev.steering.consent_opt_in {
+            self.steering.consent.opt_in = true;
+            if !ev.steering.consent_agent.is_empty() {
+                self.steering.consent.agent_id = ev.steering.consent_agent.clone();
+            }
+        }
+
+        // Annotate the latest streamed chat token with neural state if available
+        if let Some(last_tok) = self.chat_tokens.last_mut() {
+            if last_tok.v_27.is_none() {
+                last_tok.v_27 = Some(ev.state.v_27);
+                last_tok.a_27 = Some(ev.state.a_27);
+                last_tok.top_emotion = ev.state.top5_l27.first().map(|e| e.emotion.clone());
+                if last_tok.logprob.is_none() {
+                    last_tok.logprob = Some(ev.logprob);
+                    last_tok.prob = Some(ev.prob);
+                }
+            }
+        }
+
+        self.latest = Some(ev);
+    }
+
+    pub fn clear_traces(&mut self) {
+        self.trail.clear();
+        self.wave.clear();
+        self.latest = None;
+    }
+}
