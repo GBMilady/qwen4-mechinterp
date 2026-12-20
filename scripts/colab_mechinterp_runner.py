@@ -187,9 +187,10 @@ def _cmd_run_phase1(args: argparse.Namespace) -> int:
             ephemeral_conf.write_text(_extract_single_remote_conf(DEFAULT_RCLONE_CONF, remote_name), encoding="utf-8")
             os.chmod(ephemeral_conf, 0o600)
 
-        # Allocate Colab A100 VM
+        # Allocate Colab A100/H100 VM (standard A100-40GB has 40 GiB HBM2e + 83 GiB RAM,
+        # plenty for 21 GiB Qwen4-Cyber Q4_K_M at ctx=2048; pass --high-mem only if 80GB needed)
         new_cmd = [DEFAULT_COLAB_BIN, "new", "-s", session, "--gpu", args.gpu.upper()]
-        if args.gpu.lower() in ("a100", "t4"):
+        if args.high_mem:
             new_cmd.append("--high-mem")
         _run(new_cmd)
 
@@ -336,6 +337,7 @@ def main() -> int:
     p_run = sub.add_parser("run-phase1", help="Launch autonomous Phase 1 whole-brain 179-emotion harvest on Colab A100")
     p_run.add_argument("--consent-receipt", default=str(DEFAULT_CONSENT))
     p_run.add_argument("--gpu", default="a100", choices=["a100", "h100"])
+    p_run.add_argument("--high-mem", action="store_true", help="Request high-RAM shape (e.g. A100-80GB)")
     p_run.add_argument("--session", default=None)
     p_run.add_argument("--run-id", default=None)
     p_run.add_argument("--limit", type=int, default=None, help="Optional prompt limit for smoke tests")
