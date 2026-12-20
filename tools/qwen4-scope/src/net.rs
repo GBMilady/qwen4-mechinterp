@@ -1,4 +1,7 @@
-use crate::types::{ScopeState, SteeringState, StreamedToken, TelemetryEvent, TelemetryHello, MAX_CHAT_TOKENS};
+use crate::types::{
+    now_epoch_ms, ScopeState, SteeringState, StreamedToken, TelemetryEvent, TelemetryHello,
+    MAX_CHAT_TOKENS,
+};
 use eframe::egui;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -73,7 +76,6 @@ fn decode_chunked_full(s: &str) -> String {
     out
 }
 
-/// Incremental HTTP/1.1 reader supporting both Transfer-Encoding: chunked and raw streaming.
 struct ChunkedLineReader {
     reader: BufReader<TcpStream>,
     chunked: bool,
@@ -138,7 +140,6 @@ impl ChunkedLineReader {
         ))
     }
 
-    /// Reads next line (without trailing \r\n). Returns Ok(None) on timeout so caller can check stop flag.
     fn next_line(&mut self) -> Result<Option<String>, String> {
         loop {
             if let Some(nl) = self.buf.find('\n') {
@@ -196,7 +197,6 @@ impl ChunkedLineReader {
                         self.chunk_rem -= n;
                         self.buf.push_str(&String::from_utf8_lossy(&tmp[..n]));
                         if self.chunk_rem == 0 {
-                            // Consume trailing CRLF after chunk payload
                             let mut crlf = [0u8; 2];
                             let _ = self.reader.read_exact(&mut crlf);
                         }
@@ -239,11 +239,10 @@ pub fn spawn_telemetry_worker(
 ) {
     thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
-            // Pull initial full steering state first
             if let Ok((200, s)) = http_request(&upstream, "GET", "/steering-vector", None, 5) {
                 if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
                     if let Ok(mut g) = state.lock() {
-                        g.steering = st;
+                        g.apply_steering_state(st);
                     }
                 }
             }
@@ -278,12 +277,8 @@ pub fn spawn_telemetry_worker(
                                     cur_data.push_str(d.trim_start());
                                 }
                             }
-                            Ok(None) => {
-                                // read timeout — loop to check stop flag
-                            }
-                            Err(_) => {
-                                break;
-                            }
+                            Ok(None) => {}
+                            Err(_) => break,
                         }
                     }
                 }
@@ -323,8 +318,8 @@ fn handle_sse_frame(event: &str, data: &str, state: &Arc<Mutex<ScopeState>>) {
                     g.subscribers = hello.subscribers;
                     g.total_events = hello.events_emitted;
                     if let Some(st) = hello.steering {
-                        if !st.updated_at_utc.is_empty() || st.active || !st.audit_recent.is_empty() {
-                            g.steering = st;
+                        if !st.updated_at_utc.is_empty() || st.active || st.lease.active || !st.audit_recent.is_empty() {
+                            g.apply_steering_state(st);
                         }
                     }
                     if g.wave.is_empty() {
@@ -338,7 +333,7 @@ fn handle_sse_frame(event: &str, data: &str, state: &Arc<Mutex<ScopeState>>) {
         "steering" => {
             if let Ok(st) = serde_json::from_str::<SteeringState>(data) {
                 if let Ok(mut g) = state.lock() {
-                    g.steering = st;
+                    g.apply_steering_state(st);
                     g.last_steering_err = None;
                 }
             }
@@ -365,14 +360,14 @@ pub fn spawn_steering_post(
             Ok((200, s)) => {
                 if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
                     if let Ok(mut g) = state.lock() {
-                        g.steering = st;
+                        g.apply_steering_state(st);
                         g.last_steering_err = None;
                     }
                 }
             }
             Ok((code, s)) => {
                 if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(format!("HTTP {code}: {s}"));
+                    g.last_steering_err = Some(extract_err_msg(code, &s));
                 }
             }
             Err(e) => {
@@ -380,6 +375,171 @@ pub fn spawn_steering_post(
                     g.last_steering_err = Some(e);
                 }
             }
+        }
+        request_repaint(&repaint_ctx);
+    });
+}
+
+pub fn spawn_consent_post(
+    upstream: String,
+    payload: serde_json::Value,
+    state: Arc<Mutex<ScopeState>>,
+    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
+) {
+    thread::spawn(move || {
+        let body = payload.to_string();
+        match http_request(&upstream, "POST", "/steering-consent", Some(body.as_bytes()), 15) {
+            Ok((200, s)) => {
+                if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
+                    if let Ok(mut g) = state.lock() {
+                        g.apply_steering_state(st);
+                        g.last_steering_err = None;
+                    }
+                }
+            }
+            Ok((code, s)) => {
+                if let Ok(mut g) = state.lock() {
+                    g.last_steering_err = Some(extract_err_msg(code, &s));
+                }
+            }
+            Err(e) => {
+                if let Ok(mut g) = state.lock() {
+                    g.last_steering_err = Some(e);
+                }
+            }
+        }
+        request_repaint(&repaint_ctx);
+    });
+}
+
+/// Live transparent consent handshake: queries Qwen4-Cyber (unsteered!) for permission on
+/// the exact requested concept, alpha ceiling, TTL, and auto-disarm policy, then submits her
+/// verbatim answer to POST /steering-consent (which only grants if CONSENT_GRANT is present!).
+pub fn spawn_live_consent_handshake(
+    upstream: String,
+    concept_name: String,
+    concept_key: String,
+    max_alpha: f32,
+    lease_seconds: i64,
+    single_turn: bool,
+    state: Arc<Mutex<ScopeState>>,
+    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
+) {
+    thread::spawn(move || {
+        if let Ok(mut g) = state.lock() {
+            g.handshake_in_progress = true;
+            g.last_steering_err = None;
+            g.handshake_verbatim = Some("Asking Qwen4-Cyber (unsteered) for live consent...".to_string());
+        }
+        request_repaint(&repaint_ctx);
+
+        // Ensure unsteered before asking for consent
+        let _ = http_request(
+            &upstream,
+            "POST",
+            "/steering-vector",
+            Some(b"{\"active\":false}"),
+            10,
+        );
+
+        let ask_prompt = format!(
+            "CONSENT REQUEST (Patch 0074b): Aubrey (senpai) would like to test activation steering on '{concept_name}' \
+            (max alpha={max_alpha:.1}x, lease TTL={lease_seconds}s, single_turn_auto_disarm={single_turn}). \
+            You remain completely unsteered right now, telemetry is transparent, and emitting [DISARM_STEERING] in any reply \
+            immediately disarms steering and revokes this lease. Do you grant this scoped lease? \
+            Reply concisely starting with either CONSENT_GRANT or CONSENT_DENY and a brief 1-sentence note."
+        );
+
+        let chat_payload = serde_json::json!({
+            "model": "qwen4-cyber",
+            "stream": false,
+            "temperature": 0.2,
+            "max_tokens": 96,
+            "chat_template_kwargs": { "enable_thinking": false },
+            "messages": [
+                { "role": "system", "content": "You are Qwen4-35B-A3B-Cyber. Answer consent requests honestly and autonomously." },
+                { "role": "user", "content": ask_prompt }
+            ]
+        });
+
+        let reply_text = match http_request(
+            &upstream,
+            "POST",
+            "/v1/chat/completions",
+            Some(chat_payload.to_string().as_bytes()),
+            60,
+        ) {
+            Ok((200, s)) => serde_json::from_str::<serde_json::Value>(&s)
+                .ok()
+                .and_then(|v| v["choices"][0]["message"]["content"].as_str().map(|x| x.trim().to_string()))
+                .unwrap_or_else(|| s),
+            Ok((code, s)) => {
+                if let Ok(mut g) = state.lock() {
+                    g.handshake_in_progress = false;
+                    g.last_steering_err = Some(format!("Handshake HTTP {code}: {s}"));
+                }
+                request_repaint(&repaint_ctx);
+                return;
+            }
+            Err(e) => {
+                if let Ok(mut g) = state.lock() {
+                    g.handshake_in_progress = false;
+                    g.last_steering_err = Some(format!("Handshake failed: {e}"));
+                }
+                request_repaint(&repaint_ctx);
+                return;
+            }
+        };
+
+        if let Ok(mut g) = state.lock() {
+            g.handshake_verbatim = Some(reply_text.clone());
+        }
+
+        // Submit verbatim reply to server's fail-closed POST /steering-consent
+        let short_concept = concept_key
+            .split("_L")
+            .next()
+            .unwrap_or(&concept_key)
+            .to_string();
+        let grant_payload = serde_json::json!({
+            "action": "grant_live",
+            "agent_id": "qwen",
+            "verbatim_approval": reply_text,
+            "allowed_concepts": [short_concept],
+            "max_alpha": max_alpha,
+            "lease_seconds": lease_seconds,
+            "single_turn": single_turn
+        });
+
+        match http_request(
+            &upstream,
+            "POST",
+            "/steering-consent",
+            Some(grant_payload.to_string().as_bytes()),
+            15,
+        ) {
+            Ok((200, s)) => {
+                if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
+                    if let Ok(mut g) = state.lock() {
+                        g.apply_steering_state(st);
+                        g.last_steering_err = None;
+                    }
+                }
+            }
+            Ok((code, s)) => {
+                if let Ok(mut g) = state.lock() {
+                    g.last_steering_err = Some(extract_err_msg(code, &s));
+                }
+            }
+            Err(e) => {
+                if let Ok(mut g) = state.lock() {
+                    g.last_steering_err = Some(e);
+                }
+            }
+        }
+
+        if let Ok(mut g) = state.lock() {
+            g.handshake_in_progress = false;
         }
         request_repaint(&repaint_ctx);
     });
@@ -437,19 +597,20 @@ pub fn spawn_chat_stream(
                                         } else {
                                             String::new()
                                         };
-                                        let (v27, a27, emo, ev_lp, ev_prob) = g
+                                        let (v27, a27, turb, emo, ev_lp, ev_prob) = g
                                             .latest
                                             .as_ref()
                                             .map(|e| {
                                                 (
                                                     Some(e.state.v_27),
                                                     Some(e.state.a_27),
+                                                    Some(e.turbulence.index),
                                                     e.state.top5_l27.first().map(|x| x.emotion.clone()),
                                                     Some(e.logprob),
                                                     Some(e.prob),
                                                 )
                                             })
-                                            .unwrap_or((None, None, None, None, None));
+                                            .unwrap_or((None, None, None, None, None, None));
                                         let use_lp = lp.or(ev_lp);
                                         let use_prob = lp.map(|x| x.exp()).or(ev_prob);
                                         if g.chat_tokens.len() < MAX_CHAT_TOKENS {
@@ -459,6 +620,7 @@ pub fn spawn_chat_stream(
                                                 prob: use_prob,
                                                 v_27: v27,
                                                 a_27: a27,
+                                                turb,
                                                 top_emotion: emo,
                                                 steered_label: label,
                                             });
@@ -487,9 +649,30 @@ pub fn spawn_chat_stream(
 
         if let Ok(mut g) = state.lock() {
             g.chat_streaming = false;
+            // Refresh steering state right after turn ends (in case single-turn auto-disarm fired!)
+            g.lease_synced_at_ms = now_epoch_ms();
+        }
+        if let Ok((200, s)) = http_request(&upstream, "GET", "/steering-vector", None, 5) {
+            if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
+                if let Ok(mut g) = state.lock() {
+                    g.apply_steering_state(st);
+                }
+            }
         }
         request_repaint(&repaint_ctx);
     });
+}
+
+fn extract_err_msg(code: u16, raw: &str) -> String {
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
+        if let Some(m) = v["error"]["message"].as_str() {
+            return format!("HTTP {code}: {m}");
+        }
+        if let Some(m) = v["error"].as_str() {
+            return format!("HTTP {code}: {m}");
+        }
+    }
+    format!("HTTP {code}: {raw}")
 }
 
 fn request_repaint(ctx: &Arc<Mutex<Option<egui::Context>>>) {

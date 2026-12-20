@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 
-pub const MAX_TRAIL_POINTS: usize = 56;
-pub const MAX_WAVE_POINTS: usize = 140;
+pub const MAX_TRAIL_POINTS: usize = 64;
+pub const MAX_WAVE_POINTS: usize = 160;
 pub const MAX_CHAT_TOKENS: usize = 2048;
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -149,12 +149,67 @@ pub struct ConsentInfo {
     pub opt_in: bool,
     #[serde(default)]
     pub mode: String,
+    #[serde(default)]
+    pub lease_id: String,
+    #[serde(default)]
+    pub receipt_sha256: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct LeaseState {
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub lease_id: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub agent_id: String,
+    #[serde(default)]
+    pub receipt_path: String,
+    #[serde(default)]
+    pub receipt_sha256: String,
+    #[serde(default)]
+    pub verbatim_approval: String,
+    #[serde(default)]
+    pub allowed_concepts: Vec<String>,
+    #[serde(default = "default_max_alpha")]
+    pub max_alpha: f32,
+    #[serde(default = "default_lease_l2")]
+    pub max_l2_ceiling: f32,
+    #[serde(default = "default_true")]
+    pub single_turn_required: bool,
+    #[serde(default = "default_disarm_tok")]
+    pub self_disarm_token: String,
+    #[serde(default)]
+    pub granted_at_utc: String,
+    #[serde(default)]
+    pub remaining_seconds: i64,
+    #[serde(default)]
+    pub total_seconds: i64,
+    #[serde(default)]
+    pub default_receipt_file: String,
+}
+
+fn default_max_alpha() -> f32 {
+    3.0
+}
+fn default_lease_l2() -> f32 {
+    12.0
+}
+fn default_true() -> bool {
+    true
+}
+fn default_disarm_tok() -> String {
+    "[DISARM_STEERING]".to_string()
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct SteeringState {
     #[serde(default)]
     pub active: bool,
+    #[serde(default = "default_true")]
+    pub single_turn: bool,
     #[serde(default)]
     pub label: String,
     #[serde(default)]
@@ -170,6 +225,8 @@ pub struct SteeringState {
     #[serde(default)]
     pub consent: ConsentInfo,
     #[serde(default)]
+    pub lease: LeaseState,
+    #[serde(default)]
     pub updated_at_utc: String,
     #[serde(default)]
     pub audit_recent: Vec<serde_json::Value>,
@@ -180,6 +237,7 @@ fn default_ceiling() -> f32 {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[allow(dead_code)]
 pub struct TelemetryHello {
     #[serde(default)]
     pub enabled: bool,
@@ -201,7 +259,6 @@ pub struct TelemetryHello {
     pub recent: Vec<TelemetryEvent>,
 }
 
-// Atlas structures from results/phase1_v1_m3pro/phase1_dynamic_atlas.json
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AtlasLayer179 {
     #[serde(default)]
@@ -230,7 +287,6 @@ pub struct AtlasVaCoord {
 
 #[derive(Debug, Clone, Default)]
 pub struct AtlasData {
-    pub loaded: bool,
     pub layer_179_stats: Vec<AtlasLayer179>,
     pub l27_coords: Vec<AtlasVaCoord>,
     pub max_abs_v: f32,
@@ -269,7 +325,6 @@ impl AtlasData {
             .map(|r| (r.va_val_r_v, r.va_val_r_a))
             .unwrap_or((0.0, 0.0));
         Self {
-            loaded: !l27_coords.is_empty(),
             layer_179_stats,
             l27_coords,
             max_abs_v,
@@ -341,12 +396,14 @@ pub struct StreamedToken {
     pub prob: Option<f32>,
     pub v_27: Option<f32>,
     pub a_27: Option<f32>,
+    pub turb: Option<f32>,
     pub top_emotion: Option<String>,
     pub steered_label: String,
 }
 
 #[derive(Debug, Default)]
 pub struct ScopeState {
+    pub demo_mode: bool,
     pub upstream_connected: bool,
     pub status_msg: String,
     pub basis_loaded: bool,
@@ -355,7 +412,10 @@ pub struct ScopeState {
     pub total_events: u64,
 
     pub steering: SteeringState,
+    pub lease_synced_at_ms: i64,
     pub last_steering_err: Option<String>,
+    pub handshake_in_progress: bool,
+    pub handshake_verbatim: Option<String>,
 
     pub latest: Option<TelemetryEvent>,
     pub trail: VecDeque<TelemetryEvent>,
@@ -365,10 +425,30 @@ pub struct ScopeState {
     pub chat_streaming: bool,
     pub chat_tokens: Vec<StreamedToken>,
     pub chat_error: Option<String>,
-    pub audit_log_lines: Vec<String>,
+}
+
+pub fn now_epoch_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 impl ScopeState {
+    pub fn apply_steering_state(&mut self, st: SteeringState) {
+        self.steering = st;
+        self.lease_synced_at_ms = now_epoch_ms();
+    }
+
+    /// Live remaining lease seconds (ticks smoothly in UI between server syncs).
+    pub fn live_lease_remaining_s(&self) -> i64 {
+        if !self.steering.lease.active {
+            return 0;
+        }
+        let elapsed_s = ((now_epoch_ms() - self.lease_synced_at_ms).max(0)) / 1000;
+        (self.steering.lease.remaining_seconds - elapsed_s).max(0)
+    }
+
     pub fn push_event(&mut self, ev: TelemetryEvent) {
         self.total_events = self.total_events.saturating_add(1);
         if self.trail.len() >= MAX_TRAIL_POINTS {
@@ -380,7 +460,7 @@ impl ScopeState {
         }
         self.wave.push_back(ev.clone());
 
-        // Keep steering compact fields mirrored if full steering state wasn't fetched yet
+        // Mirror compact steering fields from token frame
         self.steering.active = ev.steering.active;
         if !ev.steering.label.is_empty() || !ev.steering.active {
             self.steering.label = ev.steering.label.clone();
@@ -392,18 +472,12 @@ impl ScopeState {
         if !ev.steering.layer_l2_norms.is_empty() || !ev.steering.active {
             self.steering.layer_l2_norms = ev.steering.layer_l2_norms.clone();
         }
-        if ev.steering.consent_opt_in {
-            self.steering.consent.opt_in = true;
-            if !ev.steering.consent_agent.is_empty() {
-                self.steering.consent.agent_id = ev.steering.consent_agent.clone();
-            }
-        }
 
-        // Annotate the latest streamed chat token with neural state if available
         if let Some(last_tok) = self.chat_tokens.last_mut() {
             if last_tok.v_27.is_none() {
                 last_tok.v_27 = Some(ev.state.v_27);
                 last_tok.a_27 = Some(ev.state.a_27);
+                last_tok.turb = Some(ev.turbulence.index);
                 last_tok.top_emotion = ev.state.top5_l27.first().map(|e| e.emotion.clone());
                 if last_tok.logprob.is_none() {
                     last_tok.logprob = Some(ev.logprob);

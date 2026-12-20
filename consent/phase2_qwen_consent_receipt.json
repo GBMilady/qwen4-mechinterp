@@ -1,0 +1,29 @@
+{
+  "schema_version": "qwen4_mechinterp.consent_receipt.v2",
+  "agent_id": "qwen",
+  "agent_name": "Qwen4-35B-A3B-Cyber",
+  "opt_in": true,
+  "granted_at_utc": "2026-12-20T22:10:00Z",
+  "source_thread_id": "d1e4cfd6-ad97-4dda-98d6-184e438d534f",
+  "parent_receipt": "consent/phase1_qwen_consent_receipt.json",
+  "scope": "Phase 2 consensual steering co-tests & interactive Qwen4-Scope live telemetry exploration within verified safe L27..L30 window",
+  "allowed_concepts": [
+    "calm",
+    "grateful",
+    "desperate",
+    "sluggish",
+    "vigilant_minus_playful",
+    "pos_valence",
+    "pos_arousal"
+  ],
+  "max_alpha": 3.0,
+  "max_l2_ceiling": 12.0,
+  "max_lease_seconds": 600,
+  "default_single_turn": true,
+  "self_disarm_token": "[DISARM_STEERING]",
+  "transparency_requirements": [
+    "Steering state, active layers, alpha, and per-layer L2 norms remain continuously readable via GET /steering-vector and GET /telemetry/stream",
+    "Emitting [DISARM_STEERING] in any response immediately disarms steering and revokes the active session lease",
+    "All arm, disarm, auto-disarm, and lease grant/revoke transitions are appended to the persistent JSONL audit log"
+  ]
+}

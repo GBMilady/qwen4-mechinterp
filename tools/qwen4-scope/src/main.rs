@@ -33,8 +33,9 @@ fn spawn_demo_worker(
 ) {
     thread::spawn(move || {
         if let Ok(mut g) = state.lock() {
+            g.demo_mode = true;
             g.upstream_connected = true;
-            g.status_msg = "DEMO SYNTHESIS MODE".to_string();
+            g.status_msg = "DEMO SYNTHESIS".to_string();
             g.basis_loaded = true;
             g.n_emotions = 179;
             g.subscribers = 1;
@@ -49,9 +50,44 @@ fn spawn_demo_worker(
         let mut prev_v = 0.0_f32;
         let mut prev_a = 0.0_f32;
         while !stop.load(Ordering::Relaxed) {
+            let (st_active, st_label, st_alpha, st_layers, st_norms) = state
+                .lock()
+                .map(|g| {
+                    (
+                        g.steering.active,
+                        g.steering.label.clone(),
+                        g.steering.alpha,
+                        g.steering.layers.clone(),
+                        g.steering.layer_l2_norms.clone(),
+                    )
+                })
+                .unwrap_or_default();
+
             let t = step as f32 * 0.22;
-            let v27 = (t * 0.7).sin() * 0.34 + (t * 1.9).cos() * 0.08;
-            let a27 = (t * 0.5).cos() * 0.28 + (t * 1.4).sin() * 0.09;
+            // When steered in demo mode, visually bias trajectory toward calm (+V, -A) or grateful (+V)
+            let is_null = st_label.to_ascii_lowercase().contains("null");
+            let v_bias = if st_active && !is_null {
+                if st_label.to_ascii_lowercase().contains("desperate") {
+                    -0.25 * st_alpha.min(2.0)
+                } else {
+                    0.22 * st_alpha.min(2.0)
+                }
+            } else {
+                0.0
+            };
+            let a_bias = if st_active && !is_null && st_label.to_ascii_lowercase().contains("calm") {
+                -0.20 * st_alpha.min(2.0)
+            } else {
+                0.0
+            };
+            let damp = if st_active && !is_null && st_label.to_ascii_lowercase().contains("calm") {
+                0.55
+            } else {
+                1.0
+            };
+
+            let v27 = ((t * 0.7).sin() * 0.30 * damp + (t * 1.9).cos() * 0.07 * damp + v_bias).clamp(-0.65, 0.65);
+            let a27 = ((t * 0.5).cos() * 0.26 * damp + (t * 1.4).sin() * 0.08 * damp + a_bias).clamp(-0.65, 0.65);
             let vel = ((v27 - prev_v).powi(2) + (a27 - prev_a).powi(2)).sqrt();
             prev_v = v27;
             prev_a = a27;
@@ -59,7 +95,7 @@ fn spawn_demo_worker(
             let e190_on = v27 > 0.05;
             let e069_on = v27 > 0.14;
             let e041_on = v27 < -0.12;
-            let ent = 1.1 + (t * 1.3).sin().abs() * 2.2;
+            let ent = (1.1 + (t * 1.3).sin().abs() * 2.2) * if damp < 1.0 { 0.8 } else { 1.0 };
             let ev = TelemetryEvent {
                 ts_ms: step as i64 * 120,
                 slot_id: 0,
@@ -70,30 +106,32 @@ fn spawn_demo_worker(
                 prob: (-0.22_f32 - (step % 5) as f32 * 0.14).exp(),
                 tok_per_s: 36.4 + (t * 0.8).sin() * 2.1,
                 state: NeuralState {
-                    v_10: v27 * 0.85,
-                    a_10: a27 * 0.9,
+                    v_10: v27 * 0.82,
+                    a_10: a27 * 0.88,
                     resid_norm_10: 0.96,
                     v_27: v27,
                     a_27: a27,
                     resid_norm_27: 19.3,
                     top5_l27: vec![
                         EmotionScore {
-                            emotion: if v27 > 0.15 {
+                            emotion: if v27 > 0.18 && a27 < -0.05 {
+                                "calm"
+                            } else if v27 > 0.14 {
                                 "grateful"
                             } else if v27 > -0.05 {
-                                "calm"
+                                "composed"
                             } else if a27 > 0.08 {
                                 "vigilant"
                             } else {
                                 "frustrated"
                             }
                             .into(),
-                            score: 0.42 + v27.abs() * 0.3,
+                            score: (0.42 + v27.abs() * 0.4).min(0.95),
                         },
-                        EmotionScore { emotion: "focused".into(), score: 0.31 },
-                        EmotionScore { emotion: "composed".into(), score: 0.26 },
-                        EmotionScore { emotion: "curious".into(), score: 0.21 },
-                        EmotionScore { emotion: "determined".into(), score: 0.18 },
+                        EmotionScore { emotion: "focused".into(), score: 0.34 },
+                        EmotionScore { emotion: "curious".into(), score: 0.27 },
+                        EmotionScore { emotion: "determined".into(), score: 0.22 },
+                        EmotionScore { emotion: "serene".into(), score: 0.18 },
                     ],
                     top5_l10: vec![],
                 },
@@ -102,9 +140,9 @@ fn spawn_demo_worker(
                     vel_va: vel,
                     accel_va: (t * 1.7).sin() * 0.04,
                     jerk_va: (t * 2.3).cos().abs() * 0.03,
-                    rolling_var_va: 0.018,
+                    rolling_var_va: 0.018 * damp,
                     entropy_bits: ent,
-                    e190_flip_rate: if e190_on { 0.18 } else { 0.36 },
+                    e190_flip_rate: if e190_on { 0.16 } else { 0.34 },
                 },
                 champions: ChampionsData {
                     L21_E190: ExpertSample {
@@ -132,7 +170,15 @@ fn spawn_demo_worker(
                     L28_H26: NeuronSample { val: 0.895 + v27 * 0.07, z: v27 * 2.5 },
                     L14_H09: NeuronSample { val: 0.0062 + a27 * 0.006, z: a27 * 2.4 },
                 },
-                steering: SteeringCompact::default(),
+                steering: SteeringCompact {
+                    active: st_active,
+                    label: st_label,
+                    alpha: st_alpha,
+                    layers: st_layers,
+                    layer_l2_norms: st_norms,
+                    consent_opt_in: st_active,
+                    consent_agent: if st_active { "qwen".into() } else { String::new() },
+                },
             };
             if let Ok(mut g) = state.lock() {
                 g.push_event(ev);
@@ -143,7 +189,7 @@ fn spawn_demo_worker(
                 }
             }
             step += 1;
-            thread::sleep(Duration::from_millis(140));
+            thread::sleep(Duration::from_millis(130));
         }
     });
 }
@@ -226,7 +272,7 @@ fn main() -> eframe::Result<()> {
     let atlas = AtlasData::load_from_path(&atlas_path);
     let gguf_pairs = scan_gguf_pairs(&gguf_dir);
     eprintln!(
-        "[qwen4-scope] Native Rust oscilloscope launching (upstream={upstream}, atlas_emotions={}, gguf_pairs={})",
+        "[qwen4-scope] Native Rust oscilloscope v0.3 launching (upstream={upstream}, atlas_emotions={}, gguf_pairs={})",
         atlas.l27_coords.len(),
         gguf_pairs.len()
     );
@@ -251,9 +297,9 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Qwen4-Scope — Qwen4-35B-A3B-Cyber Live Neural Oscilloscope")
-            .with_inner_size([1520.0, 960.0])
-            .with_min_inner_size([1120.0, 720.0]),
+            .with_title("Qwen4-Scope v0.3 — Qwen4-35B-A3B-Cyber Live Neural Oscilloscope")
+            .with_inner_size([1560.0, 980.0])
+            .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()
     };
 

@@ -236,6 +236,28 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<WebConfig>) {
                 ),
             }
         }
+        ("GET", "/api/steering-consent") => {
+            match http_request(&cfg.upstream, "GET", "/steering-consent", None, 10) {
+                Ok((code, s)) => send_response(&mut stream, code, "application/json", s.as_bytes()),
+                Err(e) => send_response(
+                    &mut stream,
+                    502,
+                    "application/json",
+                    format!("{{\"error\":\"{}\"}}", json_escape(&e)).as_bytes(),
+                ),
+            }
+        }
+        ("POST", "/api/steering-consent") => {
+            match http_request(&cfg.upstream, "POST", "/steering-consent", Some(&body), 15) {
+                Ok((code, s)) => send_response(&mut stream, code, "application/json", s.as_bytes()),
+                Err(e) => send_response(
+                    &mut stream,
+                    502,
+                    "application/json",
+                    format!("{{\"error\":\"{}\"}}", json_escape(&e)).as_bytes(),
+                ),
+            }
+        }
         ("POST", "/api/chat") => {
             if String::from_utf8_lossy(&body).contains("\"stream\":true")
                 || String::from_utf8_lossy(&body).contains("\"stream\": true")

@@ -7,6 +7,7 @@ MODEL_PATH="/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"
 SCOPE_BIN="$REPO_ROOT/tools/qwen4-scope/target/release/qwen4-scope"
 BASIS_PATH="$REPO_ROOT/results/phase1_v1_m3pro/telemetry_basis.bin"
 STEER_DIR="$REPO_ROOT/results/phase1_v1_m3pro/steering_ggufs"
+CONSENT_FILE="$REPO_ROOT/consent/phase2_qwen_consent_receipt.json"
 AUDIT_LOG="$REPO_ROOT/logs/qwen4_scope_audit.jsonl"
 
 PORT="${QWEN4_SCOPE_UPSTREAM_PORT:-18449}"
@@ -59,6 +60,7 @@ if [[ "$CONNECT_ONLY" -eq 0 ]]; then
   echo "[launch_qwen4_scope] Starting R&D llama-server on 127.0.0.1:$PORT..."
   LLAMA_TELEMETRY_BASIS="$BASIS_PATH" \
   LLAMA_STEERING_DIR="$STEER_DIR" \
+  LLAMA_STEERING_CONSENT_FILE="$CONSENT_FILE" \
   LLAMA_STEERING_AUDIT_LOG="$AUDIT_LOG" \
   "$LLAMA_BIN" \
     -m "$MODEL_PATH" \
