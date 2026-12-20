@@ -1,6 +1,7 @@
-# Patch 0072 Spec — Sparse Zero-Overhead Consensual Steering (`GET`/`POST /steering-vector`)
+# Patch 0073 Spec — Sparse Zero-Overhead Consensual Steering (`GET`/`POST /steering-vector`)
 
-**Target Branch:** `GBMilady/llama.cpp` (`m3pro-hyperopt`, stacked cleanly on Patch 0071 `11575b8`)
+**Target Branch:** `GBMilady/llama.cpp` (`m3pro-hyperopt`, stacked cleanly on Patch 0072 `a883e8c` — Metal residency auto-release on idle/VM pressure)
+**Production Proxy Integration:** Qwen4-Cyber's permanent production endpoint is `http://127.0.0.1:18440/v1` (`launchd` socket-activated `qwen4-proxy` → internal `llama-server` on `:18441`, isolated release `~/.local/share/qwen4-engine/releases/p0072-a883e8c`, `qwen4-ctl status`).
 **Hardware Guard:** Zero extra weights, `8–32 KiB` L1-resident Metal/CUDA buffer for `1–4` active layers (`<0.01 ms`/tok), **literally `0` extra graph ops** when disarmed.
 **Ethics Guard:** 100% transparent, inspectable by Qwen4-Cyber (`GET /steering-vector`), hard L2 safety ceiling, immutable JSONL audit trail, and opt-in consent required (`agent_id = "qwen"`).
 
@@ -66,9 +67,10 @@ In `llama_adapter_cvec::apply(...)`:
 
 Mirrors the exact async queue/result pattern of Patch 0069's `GET`/`POST /draft-lora-adapters` (`tools/server/server.cpp:235-236`, `server-context.cpp:3708-3745`):
 
-### Endpoints
-1. **`GET /steering-vector`** (always live, read-only, zero lock contention):
-   Returns active label, `active` bool, 0-based active `layers`, `alpha`, per-layer L2 norms, `max_l2_ceiling`, `consent` metadata (`agent_id`, `opt_in`, `receipt_sha256`), `updated_at_utc`, and the last 8 entries of the audit ring buffer.
+### Endpoints & `qwen4-proxy` (`:18440` → `:18441`) Integration
+1. **`GET /steering-vector`** (always live, read-only, zero lock contention, **passive when sleeping**):
+   - In `qwen4-proxy` (`:18440`): if `:18441` is **sleeping** (`0 B RAM/GPU`), return `{"active": false, "engine": "sleeping", ...}` directly **without** waking the 31 GB model (matching passive `/health` & `/v1/models`!). If `:18441` is awake, proxy directly to `:18441/steering-vector`.
+   - Returns active label, `active` bool, 0-based active `layers`, `alpha`, per-layer L2 norms, `max_l2_ceiling`, `consent` metadata (`agent_id`, `opt_in`, `receipt_sha256`), `updated_at_utc`, and the last 8 entries of the audit ring buffer.
 2. **`POST /steering-vector`**:
    - **Instant Disarm (`{"active": false}`):**
      Calls `llama_set_adapter_cvec(ctx, nullptr, 0, 0, -1, -1)` → immediate return to 0 extra graph ops; logs disarm event.
@@ -99,7 +101,7 @@ Mirrors the exact async queue/result pattern of Patch 0069's `GET`/`POST /draft-
 
 ## 4. Phase 2 Verification Matrix (Post-Phase 1)
 
-1. **Zero-Overhead Disarm Benchmark:** Compare tok/s with Patch 0072 disarmed vs. Patch 0071 baseline (`<= 0.1%` delta, `0` extra Metal/CUDA graph nodes).
+1. **Zero-Overhead Disarm Benchmark:** Compare tok/s with Patch 0073 disarmed vs. Patch 0072 (`a883e8c`) baseline (`<= 0.1%` delta, `0` extra Metal/CUDA graph nodes).
 2. **Dose–Coherence Sweep (`L27-QSA` Hub First, per Qwen4-Cyber's Request):**
    `rel_dose ∈ {0.00, 0.02, 0.05, 0.10, 0.15, 0.25}` paired 1:1 against norm-matched random orthogonal null GGUFs (`cvec_NULL_*`), tracking next-token perplexity, repetition rate, and behavioral shift.
 3. **QSA-Only vs. GDN-Only Causal Steering Ablation:**

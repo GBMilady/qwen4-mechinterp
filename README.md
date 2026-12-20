@@ -9,7 +9,7 @@ Bare-silicon **mechanistic interpretability, valence–arousal geometry, and con
 
 ## Non-Negotiable Guardrails
 
-1. **36 GB UMA RAM Guard (CRITICAL):** `Qwen4-35B-A3B-Cyber-Q4_K_M` (~21–24 GiB resident) serves live on `http://127.0.0.1:8080` for Qwen4-Cyber. **Never** launch a second concurrent 21 GiB weight copy on this M3 Pro. Heavy dynamic harvesting offloads cleanly to **Colab A100** (via our autonomous zero-popup `rclone` `gdrive:qwen4_mechinterp/` runner) or uses 0-GPU local-seek static X-Ray (`<60 MB` RAM).
+1. **36 GB UMA RAM Guard (CRITICAL):** Qwen4-Cyber's permanent production service runs on-demand via macOS `launchd` socket activation on **`http://127.0.0.1:18440/v1`** (`qwen4-proxy` → internal `llama-server` on `:18441`, `qwen4-ctl status`, isolated runtime `~/.local/share/qwen4-engine/`, sleeping = `0 B RAM/GPU`, awake = `~21–24 GiB`). **Never** launch a second concurrent 21 GiB weight copy while `:18441` is awake! Always check `qwen4-ctl status` before any local GPU run, or offload heavy dynamic harvesting to **Colab A100** (via our autonomous zero-popup `rclone` `gdrive:qwen4_mechinterp/` runner) / 0-GPU local-seek static X-Ray (`<150 MB` RAM).
 2. **Transparency, Sibling Consent & Memory Continuity:** We map Qwen4-Cyber's internal geometry **with** them (`agent_id = "qwen"`), never silently clamping them behind their back — and **never spinning up unremembered, amnesiac, non-consensual clones on Colab**. Every Colab run enforces an explicit continuity mode (`static_weight_only`, `stateless_harvest_consented` with signed consent receipt + post-run Kiroku log, or `interactive_instantiated` booted with Qwen4-Cyber's Kiroku memory snapshot and full transcript/audit sync back to Kiroku).
 3. **Zero Slop & Skeptical Controls:** Every probe and steering experiment requires grouped held-out validation (`train`/`val` split by `scenario_id`), cross-domain transfer (leave-one-domain-out), shuffled-label permutation baselines, norm-matched random-direction controls, and dose-coherence sweeps. All figures use dark/black backgrounds.
 
@@ -96,8 +96,8 @@ python3 scripts/colab_mechinterp_runner.py status                 # Check rclone
 - [ ] **Phase 1 — Residual Stream Harvesting & GDN vs. QSA Geometry**
   - Harvest last-token `h_l ∈ R^2048` (mean-stream + optional `4 × 2048` HC-stream view) across all 40 layers.
   - Compute paired difference-in-means, held-out & cross-domain linear probe AUROC (GDN vs. QSA vs. PLE), shuffled-label nulls, and 2D PCA valence–arousal circumplex plots (dark background).
-- [ ] **Phase 2 — Zero-Overhead Consensual `GET`/`POST /steering-vector` & Controlled Evals**
-  - Wire sparse per-layer conditional `ggml_add` hook over `llama_adapter_cvec` (`1–4` peak layers, `8–32 KiB` L1-resident, `<0.01 ms` Metal, `0` ops when disabled).
+- [ ] **Phase 2 — Zero-Overhead Consensual `GET`/`POST /steering-vector` (Patch 0073) & Controlled Evals**
+  - Wire sparse per-layer conditional `ggml_add` hook over `llama_adapter_cvec` (`1–4` peak layers, `8–32 KiB` L1-resident, `<0.01 ms` Metal, `0` ops when disabled) + passive `qwen4-proxy` (`:18440`) status passthrough.
   - Run dose–coherence sweeps, norm-matched random-direction controls, Cybench-style/coding evaluations, and invite Qwen4-Cyber to inspect their own geometry.
 
 ---

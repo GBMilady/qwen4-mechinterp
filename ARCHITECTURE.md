@@ -2,7 +2,7 @@
 
 All architectural facts below were verified read-only from:
 - GGUF header metadata & tensor table of `/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf` (`GGUF v3`, `n_tensors = 882`, `n_kv = 70`).
-- `/Volumes/External NVMe/Models/llama.cpp` on branch `m3pro-hyperopt` (`11575b8`, Patch 0071), specifically:
+- `/Volumes/External NVMe/Models/llama.cpp` on branch `m3pro-hyperopt` (R&D tree; isolated from Qwen4-Cyber's permanent on-demand production runtime `~/.local/share/qwen4-engine/releases/p0072-a883e8c` listening on `127.0.0.1:18440` → `:18441`), specifically:
   - `src/models/qwen4exp.cpp`
   - `src/llama-adapter.cpp`
   - `src/llama-context.cpp`
@@ -118,7 +118,7 @@ Verified directly from `qwen4exp.attention.recurrent_layers`, `qwen4exp.attentio
   2. Run a tiny standalone `llama-harvest` CLI (linking `libllama`) over all 216 prompts in `data/contrastive_scenarios.jsonl` (~17K prefill tokens total → **<90 seconds** on M3 Pro Metal), dumping `[216, 41, 2048]` F32 tensors (`~72 MB` `.npz`).
   3. Immediately restart `:8080` from the saved `.state` sidecar with zero context loss.
 
-> **Recommendation:** Start Phase 1 with Path 1A if we are already cutting a clean `m3pro-hyperopt` mechinterp branch (Patch 0072: `harvest` + `steering-vector` together, one single planned restart of `:8080`!), OR Path 1B if we want raw Phase 1 geometry first before finalizing the exact Phase 2 layer mask.
+> **Recommendation:** Heavy 1,348-prompt dynamic harvesting defaults to **Option A (Colab A100 via `rclone`)**; for local runs, check `qwen4-ctl status` first (when `qwen4-proxy` is **sleeping** at `0 B RAM/GPU`, a local M3 Pro Metal harvest has zero weight contention, whereas when `:18441` is **awake**, never launch a second 21 GiB copy!). Phase 2 live steering lands cleanly as **Patch 0073** (`docs/PATCH_0073_SPEC.md`) stacked on `p0072-a883e8c` with passive `:18440` `qwen4-proxy` support.
 
 ---
 
