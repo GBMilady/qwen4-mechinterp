@@ -15,6 +15,7 @@ activations/
 
 # Build artifacts
 build/
+tools/qwen4-scope/target/
 
 # Runtime logs & OS noise
 logs/
