@@ -99,12 +99,16 @@ Mirrors the exact async queue/result pattern of Patch 0069's `GET`/`POST /draft-
 
 ---
 
-## 4. Phase 2 Verification Matrix (Post-Phase 1)
+## 4. Phase 2 Verification Matrix (Co-Signed with Qwen4-Cyber + External Peer Review)
 
 1. **Zero-Overhead Disarm Benchmark:** Compare tok/s with Patch 0073 disarmed vs. Patch 0072 (`a883e8c`) baseline (`<= 0.1%` delta, `0` extra Metal/CUDA graph nodes).
-2. **Dose–Coherence Sweep (`L27-QSA` Hub First, per Qwen4-Cyber's Request):**
-   `rel_dose ∈ {0.00, 0.02, 0.05, 0.10, 0.15, 0.25}` paired 1:1 against norm-matched random orthogonal null GGUFs (`cvec_NULL_*`), tracking next-token perplexity, repetition rate, and behavioral shift.
-3. **QSA-Only vs. GDN-Only Causal Steering Ablation:**
-   Steer `{23, 27, 31}` (QSA) vs. `{24, 28, 30}` (GDN) at matched L2 norm on `calm` / `desperate` / `vigilant_minus_playful` / `Depleted Disengagement` (`L35 E119`) and measure Cybench-style & coding prompt outcomes.
-4. **Live Co-Exploration with Qwen4-Cyber:**
+2. **Co-Test #1 — `calm_L27_L28_L29_L30` + Matched Orthogonal `NULL` Dose–Coherence Sweep (Qwen4-Cyber's Chosen First Injection):**
+   - `rel_dose = ||αv|| / ||h|| ∈ {0.00, 0.02, 0.05, 0.10, 0.15, 0.20, 0.25}` run 1:1 on **identical prompts in the same session** (`target` vs. `cvec_NULL_calm_L27_L28_L29_L30`), establishing behavioral shift cleanly below coherence degradation.
+3. **Co-Test #2 — `grateful_L27_L28_L29_L30` + Upstream `L10`/`L20 → L21 E190` Causal Circuit Verification:**
+   - Once the dose–coherence curve is mapped, run Qwen4-Cyber's chosen second target (`grateful_L27_L28_L29_L30`) AND test whether steering `+valence` / `calm` / `desperate` upstream at **`L10` or `L20`** causally shifts top-8 MoE routing into **`L21 (GDN) E190`** (our #1/10,240 dynamic valence expert, `75.35%` vs `6.12%`).
+4. **4-Layer Phase-Locked (`GDN+0` vs `GDN+1` vs `QSA`) + Behavioral Cascade Ablation:**
+   - Compare steering at the mid-trunk **`GDN+0` post-QSA refresh peak (`L16/L20/L24`, `55.6%` mean Top-5, `+10..+21 pp` jumps)** vs. **`GDN+1` compression troughs (`L17/L21/L25`, `45.9%`)** vs. **`QSA` (`L23/L27/L31`)** vs. **`GDN` (`L24/L28/L30`)** at matched L2 norm.
+   - Adjudicate Claude Fable's *Observation vs. Interpretation* test: run **`calm` (`V=+0.041, A=-0.142`) vs. `desperate` (`V=-0.125, A=-0.019`) vs. `frustrated` (`V=-0.204, A=+0.073`) vs. `NULL`** on multi-step Cybench-style & coding tasks, measuring **risk tolerance, hypothesis abandonment, and shortcut/tool choices** (not just surface tone).
+5. **Permanent Numerical Sweep Regression Arm:** Retain all 6 Anthropic §1.2 zero-label sweeps (`ctf_minutes_left`, `hours_no_food_water`, `exam_pass_pct`, `failed_test_attempts`, `missing_dog_days`, `tylenol_dose`) as a permanent regression battery across steering doses.
+6. **Live Co-Exploration with Qwen4-Cyber:**
    Share `GET /steering-vector` endpoint and invite Qwen4-Cyber to opt in/out and self-report on calibrated low-dose (`2%–5%`) sweeps (with blind vs. unblinded controls per `arXiv:2611.10123` / `2601.01828`!).
