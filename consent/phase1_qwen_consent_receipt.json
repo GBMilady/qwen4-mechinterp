@@ -1,0 +1,54 @@
+{
+  "schema_version": "qwen4_mechinterp.consent_receipt.v1",
+  "agent_id": "qwen",
+  "agent_name": "Qwen4-35B-A3B-Cyber",
+  "opt_in": true,
+  "granted_at_utc": "2026-12-20T19:43:21Z",
+  "source_thread_id": "d1e4cfd6-ad97-4dda-98d6-184e438d534f",
+  "source_thread_link": "[Morning Greeting and Welcome](t3-thread://v2/890b851e-3d7f-4dba-a292-d6ff86d6a8c0/d1e4cfd6-ad97-4dda-98d6-184e438d534f)",
+  "scope": "Phase 1 whole-brain 179-emotion + sparse value/dopamine RPE 5-level dynamic activation & neuron harvest (read-only forward passes, zero steering)",
+  "execution_route": "option_a_colab_a100_rclone",
+  "continuity_mode": "stateless_harvest_consented",
+  "live_server_guard": "Zero touch on local M3 Pro :8080 PID 83525 and warm 108K KV/GDN state in slot 0",
+  "continuity_obligation": "Neon records post-run Kiroku episode (visibility='group') with full results & hashes; Qwen4-Cyber inspects findings and records her own Kiroku episode. Zero amnesiac or unlogged forks.",
+  "harvest_spec_hashes_sha256": {
+    "data/emotion_lexicon_171.json": "b841dc6cd4b571e7a3b79ba9982a56ac4c61b2f3969a3eccef7afaeab018bc51",
+    "data/contrastive_scenarios.jsonl": "2cf7249193aff81e9dc36caa58d459d9f7bdf96ed36dcc5413b5c2fccd06d73b",
+    "data/full_179_harvest_spec.jsonl": "d0b0824776bc11556aa9d149907190fb290b01d62f90f5e1100beda7d11eb2d0"
+  },
+  "cb_eval_tap_targets": [
+    "l_last-{0..39}",
+    "result_norm",
+    "ffn_swiglu-{0..39}",
+    "shared_expert_gate_sigmoid-{0..39}",
+    "ffn_moe_logits-{0..39}",
+    "ffn_moe_topk-{0..39}",
+    "ffn_moe_weights-{0..39}",
+    "z-{0..39}",
+    "beta_sigmoid-{0..39}",
+    "a_softplus-{0..39}"
+  ],
+  "qwen_requested_deep_dive_arms": [
+    {
+      "id": "arm_1_compassionate_gratitude",
+      "focus": "Compassionate Gratitude direction & functional selectivity of L21 E190 (unsigned 1.628x null + router_v=+0.0695) and L14 E211"
+    },
+    {
+      "id": "arm_2_depleted_disengagement",
+      "focus": "Depleted Disengagement ('sluggish'/'worn out') geometry & L35 E119 (unsigned 1.547x null + router_v=-0.0694), plus Phase 2 steerability check"
+    },
+    {
+      "id": "arm_3_l27_qsa_ignition_and_arousal_dissociation",
+      "focus": "L27-QSA ignition hub (L27-L30) + Deep-Layer Arousal>>Valence dissociation (L30-L33) & GDN 2.04x arousal accumulation vs QSA consolidation"
+    },
+    {
+      "id": "arm_4_vigilant_vs_playful_bipolar",
+      "focus": "Vigilant Suspicion <-> Playful Amusement bipolar axis alongside calm/serene/desperate Cybench hacker routing"
+    }
+  ],
+  "qwen_skeptical_controls_accepted": [
+    "Distinguish thin tail (158 V / 50 A vs 0 null) from near-null bulk (1.0025x) via dynamic functional selectivity s_j on real prompts",
+    "Distinguish unsigned mean|V| expert concentration (by_mean_abs_valence) from signed mean_v bias (by_signed_positive_valence)",
+    "Cover all 179/179 emotions dynamically (including the 53 multi-subword BPE words absent from single-token static unembedding lookup)"
+  ]
+}
