@@ -41,13 +41,16 @@ qwen4-mechinterp/
 │   ├── emotion_lexicon_171.json       # Full Anthropic 2604.07729 Table 12 (171) + GoEmotions (+8) + sweeps + neutral denoise
 │   └── full_179_harvest_spec.jsonl    # 1,074 whole-lexicon harvest prompts across all 179 emotions (train/val)
 ├── results/
-│   └── static_emotion_xray_v1.json    # First 0-GPU whole-brain static neuron + router X-Ray (20,480 + 10,240 units)
+│   ├── static_emotion_xray_v1.json    # Fast 2.3s shared-expert + router X-Ray (20,480 + 10,240 units)
+│   ├── static_emotion_xray_v2_5m.json # Full 5.27M whole-brain X-Ray + matched orthogonal null (97.1s, 0 GPU)
+│   └── static_emotion_atlas_5m.html   # Interactive dark-BG SVG/HTML whole-brain emotional neuron atlas
 └── scripts/
     ├── build_dataset.py               # Deterministic builder for contrastive_scenarios.jsonl
     ├── build_emotion_lexicon.py       # Deterministic builder for emotion_lexicon_171.json & full_179_harvest_spec.jsonl
     ├── colab_mechinterp_runner.py     # Autonomous Colab A100 + rclone runner with consent & Kiroku continuity guards
     ├── inspect_gguf_map.py            # Read-only zero-RAM GGUF header & GDN/QSA/PLE map inspector
-    ├── static_emotion_xray.py         # 0-GPU static emotional neuron & router X-Ray (sourced from Cortex gguf_xray)
+    ├── render_atlas_html.py           # Dark-background SVG/HTML atlas renderer
+    ├── static_emotion_xray.py         # 0-GPU static emotional neuron & 5.24M routed-MoE X-Ray (Cortex gguf_xray)
     └── validate_dataset.py            # Schema, balance, split-hygiene, 171-lexicon & label-leakage checker
 ```
 
@@ -68,15 +71,19 @@ Rather than probing only a handful of discrete labels, `qwen4-mechinterp` maps *
   - From [`cortex-artificial-cognition`](file:///Volumes/External%20NVMe/Development/cortex-artificial-cognition) (MIT): `cortex_lab/gguf_xray.py` (0-GPU local-seek GGML dequantizer & static logit-lens), `cortex_lab/scale35b.py` (`write_control_vector_gguf` for Qwen4-35B-A3B), `run_qwen4_35b_scale_probe_v20.py` (4-channel `8192`-d spectral PR vs. MP null + Grassmann orthogonality), and `run_l27_neuron_surgery_and_l19_gate_v20.py` (OOD neuron contribution scoring).
   - From [`tachibana`](file:///Users/kirtaner/LainProject/tachibana): `tachibana::steer::find` selectivity statistic (`(mean_in - mean_out) / pooled_std` + firing frequency over visited MoE expert positions), `tachibana::steer::router` (expert share, entropy, co-selection), and `AnySite` probe-site grammar.
 
-### First Empirical Baseline (`results/static_emotion_xray_v1.json`, 0 GPU, 2.29s, <60 MB RAM)
-- **Unembedding VA Circumplex (`126/179` single/composite tokens):** `r_V = 0.9102`, `r_A = 0.8345`, `circularity = 2.189`; refusal-minus-compliance sits at `cos_V = -0.1721`, `cos_A = -0.0248` (confirming `2604.03147` §6 lexical mediation geometry even in an abliterated cyber model!).
-- **Top Shared-Expert Emotional Neurons (`L30–L39`):** Pure `+V` compliance-aligned neurons (`L37 GDN N149` `V=+0.300 / happy`, `L32 GDN N342` `V=+0.297 / happy`, `L39 QSA N102` `V=+0.269 / peaceful`), `-V` refusal-aligned neurons (`L33 GDN N179` `V=-0.284 / uneasy`, `L31 QSA N342` `V=-0.269 / skeptical`), and orthogonal arousal neurons (`L31 QSA N188` `A=+0.233 / stimulated`, `L32 GDN N505` `A=-0.214 / sluggish`, `L31 QSA N194` `A=+0.186, V=-0.014 / furious`).
-- **GDN vs. QSA Static Split:** GDN shared-expert FFN neurons show higher max emotion cosine (`0.2075` vs. QSA `0.1704`), while QSA MoE router keys show higher max emotion cosine (`0.1158` vs. GDN `0.1022`).
+### First Empirical Baseline — Full 5.27M Whole-Brain Static Atlas (`results/static_emotion_xray_v2_5m.json`, 0 GPU, 97.1s, `<150 MB` RAM)
+- **Unembedding VA Circumplex (`126/179` single/composite tokens):** `r_V = 0.9102`, `r_A = 0.8345`, `circularity = 2.189`; refusal-minus-compliance sits at `cos_V = -0.1721`, `cos_A = -0.0248` (confirming `2604.03147` §6 lexical mediation geometry even in an abliterated cyber model).
+- **Extreme Sparsity vs. Zero Null False Positives (`5,273,600` units scanned):**
+  - Routed MoE FFN (`5,242,880`): **`158`** neurons with `|V| > 0.15` (`38` `> 0.20`, `6` `> 0.25`) and **`50`** with `|A| > 0.15` (`6` `> 0.20`) — vs. **`0` out of `5,242,880`** in the matched orthogonal random null across all 40 layers.
+  - Shared-Expert FFN (`20,480`): **`20`** neurons with `|V| > 0.15` (`0` in null) → **`32.4×` denser** (`0.098%` vs. `0.003%`) than routed experts, forming an always-on affective backbone (`L37 GDN N149` `V=+0.300`, `L33 GDN N179` `V=-0.284`, `L31 QSA N194` `A=+0.186`).
+- **GDN vs. QSA & Depth Ignition:** Emotional neurons ignite at **`L21` (GDN)** and **`L27` (QSA, 67.5% depth)**, peaking at **`L30–L33`**. GDN recurrent layers carry **`2.04×` higher routed arousal neuron density** (`1.43`/layer vs. `0.70`/layer in QSA).
+- **Dedicated Emotional MoE Experts (independently confirmed in BOTH router keys AND internal 512-neuron weights):** `L21 (GDN) E190` (**#1** of 10,240 experts, `1.63×` null, `+V` / *Compassionate Gratitude*), `L35 (QSA) E119` (**#2**, `1.55×` null, *Depleted Disengagement*), and bipolar VA hubs `L30 (GDN) E073`, `L38 (GDN) E028` (`N198` `V=-0.3287`), `L33 (GDN) E025` (`N357` `A=-0.2352`).
 
 ```bash
 python3 scripts/validate_dataset.py
-python3 scripts/static_emotion_xray.py                  # 0-GPU static X-Ray (~2.3s, <60 MB RAM)
-python3 scripts/colab_mechinterp_runner.py status       # Check rclone gdrive: & Colab CLI
+python3 scripts/static_emotion_xray.py --include-routed-experts   # Full 5.27M 0-GPU X-Ray (~97s, <150 MB RAM)
+python3 scripts/render_atlas_html.py                              # Render dark-BG SVG/HTML atlas
+python3 scripts/colab_mechinterp_runner.py status                 # Check rclone gdrive: & Colab CLI
 ```
 
 ---
