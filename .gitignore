@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Harvested activations & large experiment outputs
+activations/
+*.npz
+*.npy
+*.pt
+*.bin
+*.gguf
+
+# Runtime logs & OS noise
+logs/
+.DS_Store
+._*
