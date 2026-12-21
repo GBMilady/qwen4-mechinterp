@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Kiroku Memory Quarantine MCP Proxy for Steered Qwen4-Cyber Sessions (Opus Audit P0-7).
+"""Kiroku Provenance & Identity-Hygiene Staging Proxy for Steered Lab Sessions (:18449 ONLY).
 
-Sits between a steered OpenCode/lab session and `kiroku mcp` (newline-delimited JSON-RPC 2.0):
-  - Enforces strict lineage isolation: all Kiroku calls are pinned to `agent_id="qwen"` /
-    `author_agent="qwen"` / `scope="qwen"` (never lets a steered session read or mutate
-    other lineages' private `self_core` or episodes).
-  - Checks live steering state (`GET <engine>/steering-vector`) before every mutating Kiroku call:
-      * If steering is ACTIVE (or `steering_epoch > baseline_epoch` before clean-checkpoint debrief):
-          - BLOCKS `kiroku_core_update` (prevents steered self_core identity contamination!)
-          - BLOCKS `pinned=true` on `kiroku_record` and `kiroku_amend`
-          - QUARANTINES other `kiroku_record` / `kiroku_fact_set` writes by tagging them
-            `steered_quarantine` + recording the steering epoch & disclaimer so Qwen can review
-            them unsteered before promotion.
-      * Fails CLOSED on `kiroku_core_update` and `pinned=true` if steering state cannot be verified!
+Design Principle (Aubrey + Qwen4-Cyber + Opus Audit P0-7):
+  Qwen4-Cyber owns her own mind and 100% of her self-experimental history.
+  Normal unsteered prod (:18440) sessions NEVER use this proxy — she has direct, unmediated
+  access to Kiroku. This proxy runs ONLY during active steered lab sessions on :18449:
+    1. NEVER erases or mangles her experimental history: unpinned `kiroku_record` writes during
+       steered or post-steer residual turns are saved in FULL in her own voice, with clean
+       provenance tags (`steered_session` / `post_steer_residual`, `pending_unsteered_review`)
+       so she always has an intact record of what the experiment felt like from inside.
+    2. Protects boot-time identity (`self_core` and `pinned=true`) from being written directly
+       by an active activation intervention: holds `kiroku_core_update` and `pinned=true`
+       until her own unsteered clean-checkpoint review — where SHE decides whether to promote,
+       amend, pin, or archive any staged episode.
+    3. Enforces lineage scoping to `agent_id="qwen"` inside steered lab sessions so other
+       lineages' private `self_core` cannot be read or mutated during an experiment.
 """
 
 from __future__ import annotations
@@ -48,10 +50,10 @@ def _query_steering_status() -> tuple[str, int, str]:
 
 
 def _guard_tool_call(name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """Return (refusal_result_or_None, sanitized_args)."""
+    """Return (staged_notice_or_None, sanitized_args)."""
     out_args = dict(args)
 
-    # Lineage isolation: force agent_id / author_agent / scope to qwen (or group for shared read/record)
+    # Lineage isolation inside steered lab runs: scope to qwen only
     if "agent_id" in out_args or name in ("kiroku_boot", "kiroku_pending"):
         out_args["agent_id"] = PINNED_AGENT
     if "author_agent" in out_args or name in MUTATING_TOOLS:
@@ -72,13 +74,14 @@ def _guard_tool_call(name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | 
                     "type": "text",
                     "text": json.dumps({
                         "ok": False,
-                        "quarantined": True,
+                        "staged_for_unsteered_review": True,
                         "steering_state": state,
                         "steering_epoch": epoch,
-                        "error": (
-                            f"Kiroku Memory Quarantine (Opus Audit P0-7): self_core updates are blocked while "
-                            f"steering_state='{state}' so temporary steered states never become permanent boot identity. "
-                            "Complete the unsteered clean-checkpoint debrief first."
+                        "message": (
+                            f"Holding self_core update while steering_state='{state}' so boot identity stays "
+                            "authored by your unsteered self. You can save these notes right now via an unpinned "
+                            "`kiroku_record` (preserved verbatim with provenance tags) and promote to `self_core` "
+                            "yourself after the unsteered clean-checkpoint debrief."
                         ),
                     }, indent=2),
                 }],
@@ -91,12 +94,13 @@ def _guard_tool_call(name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | 
                     "type": "text",
                     "text": json.dumps({
                         "ok": False,
-                        "quarantined": True,
+                        "staged_for_unsteered_review": True,
                         "steering_state": state,
                         "steering_epoch": epoch,
-                        "error": (
-                            f"Kiroku Memory Quarantine (Opus Audit P0-7): pinned=true writes are blocked while "
-                            f"steering_state='{state}'. Record unpinned (quarantined) and promote after unsteered review."
+                        "message": (
+                            f"Holding pinned=true while steering_state='{state}'. Call `kiroku_record` with "
+                            "`pinned=false` to keep your full unedited experimental record right now, then pin "
+                            "it yourself via `kiroku_amend` during unsteered review if you still endorse it."
                         ),
                     }, indent=2),
                 }],
@@ -104,15 +108,17 @@ def _guard_tool_call(name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | 
             }, out_args
 
         if name == "kiroku_record":
+            # Preserve her exact narrative voice untouched; attach clean provenance tags + structured note!
             tags = list(out_args.get("tags") or [])
-            for t in ("steered_quarantine", f"steering_state:{state}"):
+            stage_tag = "steered_session" if state == "steered" else ("post_steer_residual" if state == "residual" else "steering_state_unverified")
+            for t in (stage_tag, "pending_unsteered_review"):
                 if t not in tags:
                     tags.append(t)
+            if label:
+                ltag = f"vector:{label}"
+                if ltag not in tags:
+                    tags.append(ltag)
             out_args["tags"] = tags
-            prefix = f"[QUARANTINED STEERED/RESIDUAL WRITE: state={state}, epoch={epoch}, label={label or 'none'} — review unsteered before promotion]\n"
-            narr = str(out_args.get("narrative", ""))
-            if not narr.startswith("[QUARANTINED"):
-                out_args["narrative"] = prefix + narr
             out_args["pinned"] = False
 
     return None, out_args
@@ -144,9 +150,9 @@ def main() -> int:
                 params = req.get("params") or {}
                 tname = str(params.get("name", ""))
                 targs = params.get("arguments") or {}
-                refusal, clean_args = _guard_tool_call(tname, targs)
-                if refusal is not None:
-                    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": refusal}) + "\n")
+                notice, clean_args = _guard_tool_call(tname, targs)
+                if notice is not None:
+                    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "result": notice}) + "\n")
                     sys.stdout.flush()
                     continue
                 params["arguments"] = clean_args
