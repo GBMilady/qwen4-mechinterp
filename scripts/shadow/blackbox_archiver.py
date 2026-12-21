@@ -30,6 +30,8 @@ from typing import Any
 
 LACIE_ROOT = Path(os.environ.get("QWEN4_BLACKBOX_ROOT", "/Volumes/LaCie/qwen4-mechinterp-logs/sessions"))
 SPOOL_ROOT = Path(os.environ.get("QWEN4_SPOOL_ROOT", "/Volumes/External NVMe/Development/qwen4-mechinterp/logs/spool"))
+ACTIVE_POINTER_NVME = Path(os.environ.get("QWEN4_ACTIVE_SESSION_FILE", "/Volumes/External NVMe/Development/qwen4-mechinterp/logs/active_session.json"))
+ACTIVE_POINTER_LACIE = Path("/Volumes/LaCie/qwen4-mechinterp-logs/active_session.json")
 
 _SECRET_PATTERNS = [
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]{12,}", re.I), r"\1[REDACTED]"),
@@ -110,6 +112,67 @@ class BlackBoxSession:
             if not p.exists():
                 p.touch()
 
+        self.started_utc = utc_iso()
+        self.shadow_proxy_url: str | None = None
+        self._subscribers: list[Any] = []
+        self._sub_lock = threading.Lock()
+        self._publish_active_pointer(status="active")
+
+    def subscribe(self, q: Any) -> None:
+        with self._sub_lock:
+            self._subscribers.append(q)
+
+    def unsubscribe(self, q: Any) -> None:
+        with self._sub_lock:
+            if q in self._subscribers:
+                self._subscribers.remove(q)
+
+    def active_pointer_payload(self, status: str = "active", extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "schema_version": "qwen4_mechinterp.active_session.v1",
+            "session_id": self.session_id,
+            "status": status,
+            "storage_tier": self.storage_tier,
+            "archive_dir": str(self.dir),
+            "started_utc": self.started_utc,
+            "updated_utc": utc_iso(),
+            "base_url": self.base_url,
+            "shadow_proxy_url": self.shadow_proxy_url,
+            "files": {
+                "http_wire": str(self.dir / "http_wire.jsonl"),
+                "tool_shell_shadow": str(self.dir / "tool_shell_shadow.jsonl"),
+                "neural_telemetry": str(self.dir / "neural_telemetry.jsonl"),
+                "steering_audit": str(self.dir / "steering_audit.jsonl"),
+                "sandbox_manifest": str(self.dir / "sandbox_manifest.json"),
+                "debrief_and_kiroku": str(self.dir / "debrief_and_kiroku.json"),
+            },
+        }
+        if extra:
+            payload.update(extra)
+        return payload
+
+    def _publish_active_pointer(self, status: str = "active", extra: dict[str, Any] | None = None) -> None:
+        raw = json.dumps(self.active_pointer_payload(status=status, extra=extra), indent=2, ensure_ascii=False) + "\n"
+        targets = [ACTIVE_POINTER_NVME]
+        if lacie_available():
+            targets.append(ACTIVE_POINTER_LACIE)
+        for ptr in targets:
+            try:
+                ptr.parent.mkdir(parents=True, exist_ok=True)
+                tmp = ptr.with_suffix(".json.tmp")
+                tmp.write_text(raw, encoding="utf-8")
+                os.replace(tmp, ptr)
+            except Exception:
+                pass
+
+    def set_proxy_url(self, url: str) -> None:
+        self.shadow_proxy_url = url
+        self._publish_active_pointer(status="active")
+
+    def close(self) -> None:
+        self.stop_neural_telemetry_tap()
+        self._publish_active_pointer(status="closed", extra={"ended_utc": utc_iso()})
+
     def _append_jsonl(self, fname: str, payload: dict[str, Any], redact: bool = True) -> None:
         rec = {
             "ts_utc": utc_iso(),
@@ -121,6 +184,14 @@ class BlackBoxSession:
         with self._lock:
             with (self.dir / fname).open("a", encoding="utf-8") as f:
                 f.write(line)
+        stream_name = fname[:-6] if fname.endswith(".jsonl") else fname
+        with self._sub_lock:
+            subs = list(self._subscribers)
+        for q in subs:
+            try:
+                q.put_nowait((stream_name, rec))
+            except Exception:
+                pass
 
     def log_http_wire(self, turn_id: str, direction: str, path: str, status: int, body: Any, meta: dict[str, Any] | None = None) -> None:
         self._append_jsonl("http_wire.jsonl", {

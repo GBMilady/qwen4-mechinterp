@@ -232,6 +232,7 @@ def run_stage2_narrow_sandbox(
             sess.stop_neural_telemetry_tap()
         result_info["elapsed_sec"] = round(time.perf_counter() - t0, 3)
         sess.write_sandbox_manifest(result_info)
+        sess.close()
 
     return result_info
 
@@ -297,6 +298,7 @@ def run_stage1_docker_ephemeral(
             sess.stop_neural_telemetry_tap()
         info["elapsed_sec"] = round(time.perf_counter() - t0, 3)
         sess.write_sandbox_manifest(info)
+        sess.close()
 
     return info
 

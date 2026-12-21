@@ -18,6 +18,8 @@ import argparse
 import hashlib
 import http.server
 import json
+import queue
+import signal
 import socketserver
 import sys
 import threading
@@ -168,6 +170,40 @@ def make_handler(upstream: str, sess: BlackBoxSession):
                 self.wfile.write(err_b)
 
         def do_GET(self) -> None:
+            if self.path == "/shadow/status":
+                body = json.dumps(sess.active_pointer_payload(status="active"), ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/shadow/stream":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                q: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue(maxsize=512)
+                sess.subscribe(q)
+                try:
+                    init_ev = f"event: shadow_session\ndata: {json.dumps(sess.active_pointer_payload(status='active'), ensure_ascii=False)}\n\n".encode("utf-8")
+                    self.wfile.write(init_ev)
+                    self.wfile.flush()
+                    while True:
+                        try:
+                            stream_name, rec = q.get(timeout=5.0)
+                            msg = f"event: {stream_name}\ndata: {json.dumps(rec, ensure_ascii=False)}\n\n".encode("utf-8")
+                            self.wfile.write(msg)
+                            self.wfile.flush()
+                        except queue.Empty:
+                            self.wfile.write(b": keepalive\n\n")
+                            self.wfile.flush()
+                except Exception:
+                    pass
+                finally:
+                    sess.unsubscribe(q)
+                return
             self._forward("GET")
 
         def do_POST(self) -> None:
@@ -185,13 +221,19 @@ def main() -> int:
     args = ap.parse_args()
 
     sess = BlackBoxSession(session_id=args.session_id, base_url=args.upstream)
+    sess.set_proxy_url(f"http://127.0.0.1:{args.listen_port}")
     if not args.no_sse_tap:
         sess.start_neural_telemetry_tap()
 
     srv = ThreadedHTTPServer(("127.0.0.1", args.listen_port), make_handler(args.upstream.rstrip("/"), sess))
+    def _on_sigterm(_signum: int, _frame: Any) -> None:
+        raise KeyboardInterrupt()
+    signal.signal(signal.SIGTERM, _on_sigterm)
     print(json.dumps({
         "status": "listening",
         "listen": f"http://127.0.0.1:{args.listen_port}",
+        "shadow_status": f"http://127.0.0.1:{args.listen_port}/shadow/status",
+        "shadow_stream": f"http://127.0.0.1:{args.listen_port}/shadow/stream",
         "upstream": args.upstream,
         "session_id": sess.session_id,
         "archive_dir": str(sess.dir),
@@ -202,7 +244,7 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        sess.stop_neural_telemetry_tap()
+        sess.close()
         srv.server_close()
     return 0
 
