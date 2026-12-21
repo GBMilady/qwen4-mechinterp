@@ -113,18 +113,18 @@ pub struct WorkspaceTab {
 }
 
 impl WorkspaceTab {
-    pub fn from_preset(id: u64, name: impl Into<String>, preset: WorkspacePreset, closeable: bool) -> Self {
+    pub fn from_preset(id: u64, name: impl Into<String>, preset: WorkspacePreset, closeable: bool, read_only: bool) -> Self {
         Self {
             id,
             name: name.into(),
             preset,
-            dock: build_preset_dock(preset),
+            dock: build_preset_dock(preset, read_only),
             closeable,
         }
     }
 
-    pub fn reset_layout(&mut self) {
-        self.dock = build_preset_dock(self.preset);
+    pub fn reset_layout(&mut self, read_only: bool) {
+        self.dock = build_preset_dock(self.preset, read_only);
     }
 
     pub fn contains_pane(&self, pane: ScopePane) -> bool {
@@ -140,11 +140,16 @@ impl WorkspaceTab {
     }
 }
 
-pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
+pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<ScopePane> {
+    let session_tabs = if read_only {
+        vec![ScopePane::LiveStream]
+    } else {
+        vec![ScopePane::LiveStream, ScopePane::SteeringDeck]
+    };
     match preset {
         WorkspacePreset::CoreLab => {
             // Left: 3D Manifold (top) / Cortex Tabs (bottom)
-            // Right: Oscilloscope (top) / Self-Steering (mid) / Live Stream + Consent Deck (bottom)
+            // Right: Oscilloscope (top) / Self-Steering (mid) / Live Stream (+ Consent Deck in lab mode)
             let mut dock = DockState::new(vec![ScopePane::Manifold3D]);
             let surface = dock.main_surface_mut();
             let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Oscilloscope]);
@@ -164,7 +169,7 @@ pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
             let [_steer, _session] = surface.split_below(
                 right_lower,
                 0.38,
-                vec![ScopePane::LiveStream, ScopePane::SteeringDeck],
+                session_tabs,
             );
             dock
         }
@@ -174,7 +179,7 @@ pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
             let surface = dock.main_surface_mut();
             let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Manifold3D]);
             let [_it, _ws] = surface.split_below(left, 0.54, vec![ScopePane::MoodInertia, ScopePane::WorkspaceRpe]);
-            let [_man, _stream] = surface.split_below(right, 0.54, vec![ScopePane::LiveStream, ScopePane::SteeringDeck]);
+            let [_man, _stream] = surface.split_below(right, 0.54, session_tabs);
             dock
         }
         WorkspacePreset::Circuitry => {

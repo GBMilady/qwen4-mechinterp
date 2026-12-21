@@ -434,9 +434,10 @@ fn print_usage() {
            qwen4-scope [OPTIONS]\n\n\
          OPTIONS:\n  \
            --upstream <HOST:PORT>   llama-server upstream (default: 127.0.0.1:18449)\n  \
+           --port <PORT>            Shorthand for --upstream 127.0.0.1:<PORT>\n  \
+           --connect-only           Strict read-only observer mode (alias: --read-only; auto on :18440)\n  \
            --atlas <PATH>           Phase 1 dynamic atlas JSON path\n  \
            --gguf-dir <PATH>        Steering GGUF directory\n  \
-           --read-only              Strict read-only observer mode (auto-enabled on :18440)\n  \
            --demo                   Run offline synthetic telemetry preview\n  \
            -h, --help               Show this help message",
         env!("CARGO_PKG_VERSION")
@@ -453,33 +454,44 @@ fn main() -> eframe::Result<()> {
 
     let mut i = 1;
     while i < args.len() {
-        match args[i].as_str() {
-            "-h" | "--help" => {
-                print_usage();
-                return Ok(());
-            }
-            "--upstream" if i + 1 < args.len() => {
-                i += 1;
-                upstream = args[i].clone();
-            }
-            "--atlas" if i + 1 < args.len() => {
-                i += 1;
-                atlas_path = PathBuf::from(&args[i]);
-            }
-            "--gguf-dir" if i + 1 < args.len() => {
-                i += 1;
-                gguf_dir = PathBuf::from(&args[i]);
-            }
-            "--read-only" => {
-                read_only = true;
-            }
-            "--demo" => {
-                demo = true;
-            }
-            unknown => {
-                eprintln!("[qwen4-scope] Unknown or incomplete argument: {unknown}");
-                print_usage();
-                std::process::exit(2);
+        let arg = args[i].as_str();
+        if let Some(port) = arg.strip_prefix("--port=") {
+            upstream = format!("127.0.0.1:{port}");
+        } else if let Some(up) = arg.strip_prefix("--upstream=") {
+            upstream = up.to_string();
+        } else {
+            match arg {
+                "-h" | "--help" => {
+                    print_usage();
+                    return Ok(());
+                }
+                "--upstream" if i + 1 < args.len() => {
+                    i += 1;
+                    upstream = args[i].clone();
+                }
+                "--port" if i + 1 < args.len() => {
+                    i += 1;
+                    upstream = format!("127.0.0.1:{}", args[i]);
+                }
+                "--atlas" if i + 1 < args.len() => {
+                    i += 1;
+                    atlas_path = PathBuf::from(&args[i]);
+                }
+                "--gguf-dir" if i + 1 < args.len() => {
+                    i += 1;
+                    gguf_dir = PathBuf::from(&args[i]);
+                }
+                "--read-only" | "--connect-only" => {
+                    read_only = true;
+                }
+                "--demo" => {
+                    demo = true;
+                }
+                unknown => {
+                    eprintln!("[qwen4-scope] Unknown or incomplete argument: {unknown}");
+                    print_usage();
+                    std::process::exit(2);
+                }
             }
         }
         i += 1;

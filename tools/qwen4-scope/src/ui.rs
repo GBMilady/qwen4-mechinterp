@@ -521,9 +521,9 @@ impl Qwen4ScopeApp {
             thoughts_tray_open: true,
             token_log_open: true,
             workspaces: vec![
-                WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false),
-                WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false),
-                WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false),
+                WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false, read_only),
+                WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false, read_only),
+                WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false, read_only),
             ],
             active_workspace: 0,
             next_workspace_id: 4,
@@ -1324,8 +1324,8 @@ impl Qwen4ScopeApp {
     }
 
     fn render_live_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
-        // Reserve bottom space for presets + prompt input so SEND is NEVER clipped even at 1080x680!
-        let controls_h = 68.0_f32;
+        // Reserve bottom space for presets + prompt input (or compact observer strip in read-only mode)
+        let controls_h = if self.read_only { 28.0_f32 } else { 68.0_f32 };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
             ui.label(RichText::new("COLOR:").font(mono_font(11.0)).color(TEXT_DIM));
@@ -1446,6 +1446,23 @@ impl Qwen4ScopeApp {
                         }
                     });
             });
+
+        if self.read_only {
+            Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(COL_LEASE.r(), COL_LEASE.g(), COL_LEASE.b(), 18))
+                .stroke(Stroke::new(0.85_f32, COL_LEASE))
+                .corner_radius(CornerRadius::ZERO)
+                .inner_margin(Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(
+                        RichText::new(format!("◆ PASSIVE READ-ONLY OBSERVER ({}) — Watching Qwen4-Cyber live tokens, self-steering & relief events", self.upstream))
+                            .font(mono_font(10.5))
+                            .color(COL_LEASE),
+                    );
+                });
+            return;
+        }
 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(5.0, 0.0);
@@ -2099,6 +2116,7 @@ impl Qwen4ScopeApp {
                             format!("CUSTOM {id}"),
                             WorkspacePreset::Custom,
                             true,
+                            self.read_only,
                         ));
                         self.active_workspace = self.workspaces.len() - 1;
                     }
@@ -2109,7 +2127,7 @@ impl Qwen4ScopeApp {
                             .on_hover_text("Reset the active workspace tab back to its default pane arrangement.")
                             .clicked()
                         {
-                            self.workspaces[self.active_workspace].reset_layout();
+                            self.workspaces[self.active_workspace].reset_layout(self.read_only);
                         }
                         if tactical_btn(ui, "+ ADD PANE", COL_VALENCE, self.add_pane_menu_open, None)
                             .on_hover_text("Add or focus any of the 11 telemetry panes inside the active workspace tab.")
@@ -2164,6 +2182,9 @@ impl Qwen4ScopeApp {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
                                 ui.label(RichText::new("ADD / FOCUS PANE IN TAB:").font(display_font(12.0)).color(COL_VALENCE));
                                 for pane in ScopePane::ALL {
+                                    if self.read_only && pane == ScopePane::SteeringDeck {
+                                        continue;
+                                    }
                                     let present = self.workspaces[self.active_workspace].contains_pane(pane);
                                     let txt = if present { format!("● {}", pane.tab_title()) } else { format!("+ {}", pane.tab_title()) };
                                     if tactical_btn(ui, &txt, pane.accent(), present, None).clicked() {
@@ -2188,6 +2209,9 @@ impl Qwen4ScopeApp {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
                                 ui.label(RichText::new("EXTERNAL OS WINDOWS:").font(display_font(12.0)).color(COL_AROUSAL));
                                 for pane in ScopePane::ALL {
+                                    if self.read_only && pane == ScopePane::SteeringDeck {
+                                        continue;
+                                    }
                                     let is_ext = self.detached_panes.contains(&pane);
                                     let txt = if is_ext {
                                         format!("↙ {} [EXT]", pane.tab_title())
@@ -5899,9 +5923,9 @@ mod tests {
             thoughts_tray_open: true,
             token_log_open: true,
             workspaces: vec![
-                WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false),
-                WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false),
-                WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false),
+                WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false, false),
+                WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false, false),
+                WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false, false),
             ],
             active_workspace: 0,
             next_workspace_id: 4,
