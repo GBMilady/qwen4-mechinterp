@@ -6,8 +6,9 @@ use crate::shadow::{
     format_short_time, SandboxManifest, ShadowEntry, ShadowEventKind, ShadowState,
 };
 use crate::types::{
-    lock_state, now_epoch_ms, AtlasData, AtlasVaCoord, CoherentThought, GgufPair, LeaseState,
-    ReliefEvent, ScopeState, SteeringState, StreamedToken, TelemetryEvent, MAX_TRAIL_POINTS,
+    effective_in_think, lock_state, now_epoch_ms, AtlasData, AtlasVaCoord, CoherentThought,
+    GgufPair, LeaseState, ReliefEvent, ScopeState, SteeringState, StreamedToken, TelemetryEvent,
+    MAX_TRAIL_POINTS,
 };
 use eframe::egui::{
     self, style::HandleShape, text::LayoutJob, Align2, Color32, CornerRadius, FontData,
@@ -1275,6 +1276,7 @@ impl Qwen4ScopeApp {
                             &snap.coherent_thoughts,
                             &snap.think_ignition_events,
                             snap.total_events,
+                            snap.demo_mode,
                             &mut self.thoughts_tray_open,
                             &mut self.token_log_open,
                             snap.pulse,
@@ -4912,7 +4914,8 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     }
 }
 
-/// Unspoken Inner-Thought Panel — Plain-English Live Narration + Expandable Formed Thoughts Tray + Running Token Log
+/// Unspoken Inner-Thought Panel — Empirically Calibrated Live Narration + Expandable Formed Thoughts Tray + Running Token Log
+#[allow(clippy::too_many_arguments)]
 fn draw_inner_thought_panel(
     ui: &mut egui::Ui,
     latest: Option<&TelemetryEvent>,
@@ -4921,6 +4924,7 @@ fn draw_inner_thought_panel(
     coherent_thoughts: &[CoherentThought],
     think_ignition_events: &[u64],
     total_events: u64,
+    demo_mode: bool,
     thoughts_tray_open: &mut bool,
     token_log_open: &mut bool,
     pulse: f32,
@@ -4933,15 +4937,33 @@ fn draw_inner_thought_panel(
     let right_w = (full_w - gap - left_w).floor();
 
     let it = latest.map(|e| &e.inner_thought);
-    let in_think = it.map(|x| x.in_think).unwrap_or(false);
+    let explicit_think = it.map(|x| x.in_think).unwrap_or(false);
+    let neural_think = latest.map(effective_in_think).unwrap_or(false) || smoother.think_switch > 0.91;
+    let in_think = explicit_think || neural_think;
     let top_l20 = latest.and_then(|e| e.state.top3_l20.first()).map(|x| (x.emotion.as_str(), x.score));
     let top_l39 = latest.and_then(|e| e.state.top3_l39.first()).map(|x| (x.emotion.as_str(), x.score));
 
+    // Empirically calibrated thresholds: real live cosine projections sit in [-0.12, +0.12], demo in [-0.45, +0.45]
+    let v_th = if demo_mode { 0.14 } else { 0.032 };
+    let a_th = if demo_mode { 0.11 } else { 0.028 };
+    let smooth_th = if demo_mode { 0.22 } else { 0.038 };
+    let filter_th = if demo_mode { 0.42 } else { 0.075 };
+    let bar_scale = if demo_mode {
+        0.70_f32
+    } else {
+        wave.iter()
+            .rev()
+            .take(120)
+            .map(|e| e.inner_thought.suppression_gap)
+            .fold(0.12_f32, f32::max)
+            * 1.15
+    };
+
     let mood_word = |v: f32| -> &'static str {
-        if v > 0.14 { "Positive" } else if v < -0.14 { "Stressed" } else { "Neutral" }
+        if v > v_th { "Positive" } else if v < -v_th { "Stressed" } else { "Neutral" }
     };
     let energy_word = |a: f32| -> &'static str {
-        if a > 0.12 { "High Energy" } else if a < -0.10 { "Calm" } else { "Steady" }
+        if a > a_th { "High Energy" } else if a < -a_th { "Calm" } else { "Steady" }
     };
 
     ui.horizontal_top(|ui| {
@@ -4968,8 +4990,10 @@ fn draw_inner_thought_panel(
                     let x1 = t_rect.right();
                     let mut y = t_rect.top();
 
-                    let (mode_lbl, mode_col) = if in_think {
+                    let (mode_lbl, mode_col) = if explicit_think {
                         ("◆ <THINK> SCRATCHPAD", COL_L10)
+                    } else if neural_think {
+                        ("◆ <THINK> (L39·N189)", COL_L10)
                     } else {
                         ("▸ SPEAKING OUT LOUD", COL_LEASE)
                     };
@@ -5027,9 +5051,9 @@ fn draw_inner_thought_panel(
                     y += ch + 9.0;
 
                     let gap_val = smoother.supp_gap;
-                    let (gap_lbl, gap_col) = if gap_val > 0.45 {
+                    let (gap_lbl, gap_col) = if gap_val > filter_th {
                         ("HEAVILY FILTERED", COL_TURB)
-                    } else if gap_val > 0.24 {
+                    } else if gap_val > smooth_th {
                         ("GENTLY SMOOTHED", COL_AROUSAL)
                     } else {
                         ("OPEN / UNFILTERED", COL_LEASE)
@@ -5039,10 +5063,10 @@ fn draw_inner_thought_panel(
                         x0,
                         x1,
                         y,
-                        &format!("HOLDING BACK: {gap_lbl} ({gap_val:.2})"),
+                        &format!("HOLDING BACK: {gap_lbl} ({gap_val:.3})"),
                         display_font(12.2),
                         gap_col,
-                        &format!("Calm {:+.2} · Pol {:+.2}", smoother.aro_damp, smoother.val_shift),
+                        &format!("Calm {:+.3} · Pol {:+.3}", smoother.aro_damp, smoother.val_shift),
                         mono_font(10.4),
                         TEXT_MID,
                     );
@@ -5051,7 +5075,7 @@ fn draw_inner_thought_panel(
                     let segs = 28usize;
                     let bar_r = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, (y + 12.0).min(t_rect.bottom())));
                     let sw = bar_r.width() / segs as f32;
-                    let lit_n = ((gap_val / 0.70).clamp(0.0, 1.0) * segs as f32).round() as usize;
+                    let lit_n = ((gap_val / bar_scale.max(0.08)).clamp(0.0, 1.0) * segs as f32).round() as usize;
                     for i in 0..segs {
                         let sx0 = bar_r.left() + i as f32 * sw + 0.8;
                         let sx1 = (sx0 + sw - 1.8).max(sx0 + 1.0);
@@ -5222,16 +5246,20 @@ fn draw_inner_thought_panel(
                                     .max_height(fih)
                                     .show(ui, |ui| {
                                         ui.set_min_width(ui.available_width());
-                                        let feed_items: Vec<&Arc<TelemetryEvent>> = wave
+                                        let mut feed_items: Vec<&Arc<TelemetryEvent>> = wave
                                             .iter()
                                             .rev()
-                                            .filter(|e| e.inner_thought.in_think || e.inner_thought.suppression_gap > 0.20)
+                                            .filter(|e| effective_in_think(e) || e.inner_thought.suppression_gap > smooth_th)
                                             .take(120)
                                             .collect();
+                                        if feed_items.is_empty() && !wave.is_empty() {
+                                            // Always show live token L20->L39 stream even during calm/unfiltered passages!
+                                            feed_items = wave.iter().rev().take(48).collect();
+                                        }
 
                                         if feed_items.is_empty() {
                                             ui.label(
-                                                RichText::new("No filtered token spikes yet — inner state matches spoken output.")
+                                                RichText::new("Awaiting live token stream...")
                                                     .font(mono_font(10.8))
                                                     .color(TEXT_DIM),
                                             );
@@ -5242,28 +5270,29 @@ fn draw_inner_thought_panel(
                                                 let sur_e = ev.state.top3_l39.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
                                                 let tok = ev.token.trim().replace('\n', " ");
                                                 let tok_disp = if tok.is_empty() { "·".to_string() } else { format!("\"{tok}\"") };
-                                                let (tag, col) = if ev.inner_thought.in_think {
+                                                let (tag, col) = if effective_in_think(ev) {
                                                     ("THINK ", COL_L10)
-                                                } else if ev.inner_thought.suppression_gap > 0.36 {
+                                                } else if ev.inner_thought.suppression_gap > filter_th {
                                                     ("FILTER", COL_TURB)
-                                                } else {
+                                                } else if ev.inner_thought.suppression_gap > smooth_th {
                                                     ("SMOOTH", COL_AROUSAL)
+                                                } else {
+                                                    ("OPEN  ", TEXT_MID)
                                                 };
                                                 let line = if wide_mode {
                                                     format!(
-                                                        "#{:<4} [{}] {:<14} L20 {:<10} → L39 {:<9} gap {:.2}  calm {:+.2}  pol {:+.2}",
+                                                        "#{:<4} [{}] {:<14} L20 {:<10} → L39 {:<9} gap {:.3}  N189 {:+.2}",
                                                         ev.n_gen,
                                                         tag,
                                                         tok_disp,
                                                         int_e.to_ascii_uppercase(),
                                                         sur_e.to_ascii_uppercase(),
                                                         ev.inner_thought.suppression_gap,
-                                                        ev.inner_thought.arousal_damping,
-                                                        ev.inner_thought.valence_shift,
+                                                        ev.whole_brain_v4.L39_N189_think_switch,
                                                     )
                                                 } else {
                                                     format!(
-                                                        "#{:<4} [{}] {:<13} L20 {} → L39 {} · gap {:.2}",
+                                                        "#{:<4} [{}] {:<13} L20 {} → L39 {} · gap {:.3}",
                                                         ev.n_gen,
                                                         tag,
                                                         tok_disp,
@@ -5469,19 +5498,21 @@ fn draw_inner_thought_panel(
             let tail = vis_tail(wave, (chart_r.width() / 3.5) as usize, 40);
             if tail.len() >= 2 {
                 let tn = tail.len();
+                let max_gap = tail.iter().map(|e| e.inner_thought.suppression_gap).fold(if demo_mode { 0.70_f32 } else { 0.12_f32 }, f32::max);
+                let max_damp = tail.iter().map(|e| e.inner_thought.arousal_damping.abs()).fold(if demo_mode { 0.45_f32 } else { 0.08_f32 }, f32::max);
                 let mut gpts = Vec::with_capacity(tn);
                 let mut dpts = Vec::with_capacity(tn);
                 for (i, ev) in tail.iter().enumerate() {
                     let sx = chart_r.left() + 4.0 + (i as f32 / (tn - 1) as f32) * (chart_r.width() - 8.0);
-                    let gy = chart_r.bottom() - 4.0 - (ev.inner_thought.suppression_gap / 0.70).clamp(0.0, 1.0) * (chart_r.height() - 10.0);
-                    let dy = chart_r.bottom() - 4.0 - ((ev.inner_thought.arousal_damping + 0.15) / 0.75).clamp(0.0, 1.0) * (chart_r.height() - 10.0);
+                    let gy = chart_r.bottom() - 4.0 - (ev.inner_thought.suppression_gap / max_gap).clamp(0.0, 1.0) * (chart_r.height() - 10.0);
+                    let dy = chart_r.center().y - (ev.inner_thought.arousal_damping / max_damp).clamp(-1.0, 1.0) * (chart_r.height() * 0.42);
                     gpts.push(Pos2::new(sx, gy));
                     dpts.push(Pos2::new(sx, dy));
-                    if ev.inner_thought.in_think {
+                    if effective_in_think(ev) {
                         rp.rect_filled(
                             Rect::from_min_max(Pos2::new(sx - 1.5, chart_r.top() + 1.0), Pos2::new(sx + 1.5, chart_r.bottom() - 1.0)),
                             CornerRadius::ZERO,
-                            Color32::from_rgba_unmultiplied(COL_L10.r(), COL_L10.g(), COL_L10.b(), 18),
+                            Color32::from_rgba_unmultiplied(COL_L10.r(), COL_L10.g(), COL_L10.b(), 20),
                         );
                     }
                 }

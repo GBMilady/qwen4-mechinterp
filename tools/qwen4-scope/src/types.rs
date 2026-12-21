@@ -720,6 +720,17 @@ pub fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// Detects whether a token is inside private reasoning:
+/// - explicit `<think>` tag tracked by server (`ev.inner_thought.in_think`), OR
+/// - verified neural `<think>` master switch (`L39·N189 > +0.91`, empirical midpoint between +2.304 <think> & -0.492 spoken)
+///   which catches prompt-seeded `<think>\n` turns where `<think>` was in the prompt rather than generated!
+pub fn effective_in_think(ev: &TelemetryEvent) -> bool {
+    if ev.token.contains("</think>") {
+        return false;
+    }
+    ev.inner_thought.in_think || ev.whole_brain_v4.L39_N189_think_switch > 0.91
+}
+
 impl ScopeState {
     pub fn bump_rev(&mut self) {
         self.revision = self.revision.wrapping_add(1);
@@ -806,8 +817,9 @@ impl ScopeState {
             });
         }
 
-        // Track </think> -> SPOKEN Global Workspace Ignition transitions (L21 coherence burst!)
-        let crossed_think_exit = self.prev_in_think && !ev_arc.inner_thought.in_think;
+        // Track </think> -> SPOKEN Global Workspace Ignition transitions (explicit tag OR L39·N189 neural switch!)
+        let cur_in_think = effective_in_think(&ev_arc);
+        let crossed_think_exit = self.prev_in_think && !cur_in_think;
         if crossed_think_exit && increment_total {
             if self.think_ignition_events.len() >= 64 {
                 self.think_ignition_events.pop_front();
@@ -815,7 +827,7 @@ impl ScopeState {
             self.think_ignition_events.push_back(self.total_events);
             self.last_ignition_l21_coh = ev_arc.workspace.l21_coherence;
         }
-        self.prev_in_think = ev_arc.inner_thought.in_think;
+        self.prev_in_think = cur_in_think;
 
         // Group contiguous <think> scratchpad tokens & tone-filtered spoken clauses into coherent readable thoughts!
         self.update_coherent_thoughts(&ev_arc);
@@ -830,7 +842,7 @@ impl ScopeState {
             .replace("<think>", "")
             .replace("</think>", "");
         let gap = ev.inner_thought.suppression_gap;
-        let in_think = ev.inner_thought.in_think;
+        let in_think = effective_in_think(ev);
         let int_emo = ev
             .state
             .top3_l20
@@ -851,9 +863,14 @@ impl ScopeState {
 
         if in_think {
             self.filter_cooldown_toks = 0;
+            let think_kind = if ev.inner_thought.in_think {
+                "THINKING TRACE (<think>)"
+            } else {
+                "THINKING TRACE (L39·N189)"
+            };
             // Close any open non-think entry first
             if let Some(last) = self.coherent_thoughts.back_mut() {
-                if last.in_progress && last.kind != "THINKING TRACE (<think>)" {
+                if last.in_progress && !last.kind.starts_with("THINKING TRACE") {
                     last.in_progress = false;
                 }
             }
@@ -863,7 +880,7 @@ impl ScopeState {
             let can_append = self
                 .coherent_thoughts
                 .back()
-                .map(|t| t.in_progress && t.kind == "THINKING TRACE (<think>)" && t.token_count < 140)
+                .map(|t| t.in_progress && t.kind.starts_with("THINKING TRACE") && t.token_count < 140)
                 .unwrap_or(false);
             if can_append {
                 if let Some(last) = self.coherent_thoughts.back_mut() {
@@ -888,7 +905,7 @@ impl ScopeState {
                 }
                 self.coherent_thoughts.push_back(CoherentThought {
                     id: self.next_thought_id,
-                    kind: "THINKING TRACE (<think>)".into(),
+                    kind: think_kind.into(),
                     text: clean_tok.trim_start().to_string(),
                     start_n_gen: ev.n_gen,
                     end_n_gen: ev.n_gen,
@@ -905,10 +922,14 @@ impl ScopeState {
 
         // Not inside <think>: close any open thinking trace cleanly
         if let Some(last) = self.coherent_thoughts.back_mut() {
-            if last.in_progress && last.kind == "THINKING TRACE (<think>)" {
+            if last.in_progress && last.kind.starts_with("THINKING TRACE") {
                 last.in_progress = false;
             }
         }
+
+        // Calibrated to real live cosine-projection gap scale (0.045 live vs 0.22 synthetic demo!)
+        let cont_thresh = if self.demo_mode { 0.22 } else { 0.045 };
+        let open_thresh = if self.demo_mode { 0.24 } else { 0.055 };
 
         // Group coherent tone-filtered spoken clauses when hidden L10-L20 emotion diverged from L39 output!
         let open_filtered = self
@@ -917,8 +938,8 @@ impl ScopeState {
             .map(|t| t.in_progress && t.kind == "TONE-FILTERED OUTPUT")
             .unwrap_or(false);
 
-        if gap > 0.22 || (open_filtered && self.filter_cooldown_toks < 3) {
-            if gap > 0.22 {
+        if gap > cont_thresh || (open_filtered && self.filter_cooldown_toks < 3) {
+            if gap > cont_thresh {
                 self.filter_cooldown_toks = 0;
             } else {
                 self.filter_cooldown_toks += 1;
@@ -946,7 +967,7 @@ impl ScopeState {
                         self.filter_cooldown_toks = 0;
                     }
                 }
-            } else if gap > 0.24 {
+            } else if gap > open_thresh {
                 self.next_thought_id += 1;
                 if self.coherent_thoughts.len() >= 64 {
                     self.coherent_thoughts.pop_front();
