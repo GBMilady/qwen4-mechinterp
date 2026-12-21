@@ -1,0 +1,63 @@
+{
+  "session_id": "smoke-0074g-1797878387",
+  "llama_version": "version: 1.1.1-dev (build 98, commit ff1fd9b)\nbuilt with AppleClang 16.0.0.16000026 for Darwin arm64",
+  "receipt_sha256": "fb43a0c2c287d188698af03c80fbd1790c2de41073fcc9195faeaa59d481e07c",
+  "receipt_signed_episode": "ep-2026-12-21-qwen-full-opt-in-tier-a-stage-6eca1f",
+  "boot_sec": 7.63,
+  "archive_dir": "/Volumes/LaCie/qwen4-mechinterp-logs/sessions/2026-12-21/smoke-0074g-1797878387",
+  "1_auth_and_pinned_v4_lease": {
+    "pass": true,
+    "unauth_http": 403,
+    "lease_id": "rcpt_1797878395233",
+    "allowed_vectors": [
+      "cvec_calm_L27_L28_L29_L30_d050.gguf",
+      "cvec_grateful_L27_L28_L29_L30_d050.gguf",
+      "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf",
+      "cvec_NULL_grateful_L27_L28_L29_L30_d050.gguf"
+    ]
+  },
+  "2_cpp_tier_b_and_negative_rejected": {
+    "pass": true,
+    "tier_b_http": 403,
+    "tier_b_msg": "Patch 0074g: GGUF 'cvec_calm_L16_L20_d050.gguf' is not in exact consent receipt allowed_vectors list (band/tier enforced in C++).",
+    "neg_http": 403,
+    "neg_msg": "Patch 0074f: Negative alpha rejected by consent receipt (negative_dose_allowed=false)."
+  },
+  "3_steered_turn_disarm_and_dirty_save_409": {
+    "pass": true,
+    "swap_ms": 2.037291,
+    "reply_preview": "A tree where each node's left subtree has smaller values and its right subtree has larger values.",
+    "post_turn_active": false,
+    "dirty_slot_save_http": 409
+  },
+  "4_pre_token_cancel_disarm_and_dirty_409": {
+    "pass": true,
+    "post_cancel_active": false,
+    "post_cancel_slot_save_http": 409
+  },
+  "5_sticky_tier3_pause_survives_revoke": {
+    "pass": true,
+    "emitted_content": "[PAUSE_HOLD]",
+    "survived_revoke": true,
+    "regrant_blocked_http": 403,
+    "cleared_by_operator_and_regranted": true
+  },
+  "6_opencode_standalone_steered_turn_no_title_theft": {
+    "pass": true,
+    "chat_completions_count": 1,
+    "background_title_requests": 0,
+    "first_turn_tools": [
+      "execute"
+    ],
+    "first_turn_role": "user",
+    "opencode_stdout_preview": "READY",
+    "post_turn_active": false
+  },
+  "7_tier4_disarm_permanent_session_latch": {
+    "pass": true,
+    "emitted_content": "[DISARM_STEERING]",
+    "session_latched_tier4": true,
+    "regrant_blocked_http": 403
+  },
+  "all_passed": true
+}
