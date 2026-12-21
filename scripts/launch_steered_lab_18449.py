@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""Turnkey Host-Orchestrated Steered Lab Launcher for Isolated Single-Slot :18449 (Round 2 Opus P0-5/SubQ P0-B).
+"""Turnkey Host-Orchestrated Steered Lab Launcher for Isolated Single-Slot :18449 (Round 3 Hardened).
 
-Wires every required safety boundary together and refuses to boot if any prerequisite is missing:
+Closes SubQ Round 3 + Opus Round 3 P0-A & P1s:
   1. Verifies consent_receipt_v4.json has `opt_in: true` & `agent_id: "qwen"` (refuses DRAFT receipts!).
   2. Enforces fail-closed `pgrep -x llama-server` single-UMA exclusivity (zero conflict with prod :18441).
-  3. Generates 0600 `LLAMA_STEERING_TOKEN_FILE` (never puts steering token in env!) + 0600
-     `QWEN4_LAUNCHER_ATTEST_FILE` attesting `tool_scope`, `session_id`, and `kiroku_guard_enabled=true`.
-  4. Boots isolated single-slot (-np 1) Patch 0074f `llama-server` on 127.0.0.1:18449 with pinned
-     `LLAMA_STEERING_RECEIPT_SHA256`, `LLAMA_STEERING_DIR`, and `LLAMA_STEERING_TOKEN_FILE`.
-  5. Starts hardened `shadow_wire_proxy.py` on 127.0.0.1:18450 -> :18449 (normalized route allowlist,
-     authenticated /shadow/{status,stream} for Qwen4-Scope, exFAT LaCie archival).
-  6. Generates an ephemeral lab-only `opencode.lab.jsonc` running BOTH `qwen4-self` MCP AND
-     `kiroku_steered_guard.py` on the HOST side (outside Stage 1/2 sandboxes!) so:
-       - Sandboxed tools can never steal steering tokens or break `disarm`/`step_down`
-       - Raw unguarded Kiroku is NEVER exposed during a steered lab session
-       - All model completions flow through `:18450` (normalized proxy + shadow wire capture)
-  7. On exit (`finally:`): unconditionally disarms/revokes :18449, terminates proxy & :18449,
-     deletes 0600 token/attestation/temp config files, leaving 0 stray processes.
+  3. Strips ALL inherited `LLAMA_STEERING_*` env vars before launching `:18449` (blocks `LLAMA_STEERING_OFFLINE_EVAL=1`!).
+  4. Generates 0600 `LLAMA_STEERING_TOKEN_FILE`, `QWEN4_LAUNCHER_ATTEST_FILE`, `QWEN4_STEERED_MARKER_FILE`
+     (written atomically at `engage` time so Kiroku guard survives engine restart even in single-turn mode!),
+     and `QWEN4_MCP_STATE_FILE` (persists cooldown & cumulative dose across MCP restarts).
+  5. Boots isolated single-slot (-np 1, -c 16384) Patch 0074f/g `llama-server` on 127.0.0.1:18449.
+  6. Starts hardened `shadow_wire_proxy.py` on 127.0.0.1:18450 -> :18449.
+  7. Generates an ISOLATED XDG OpenCode v2.4.5 config (`XDG_CONFIG_HOME=<runtime>/xdg/config`) that:
+       - Pins model `qwen4-lab/qwen4-cyber-lab` (context 16384 matching `-c 16384`) & `default_agent: "qwen"`
+       - Disables `build`, `plan`, `general`, `explore` agents (zero global SubQ/prod fallback!)
+       - Denies ALL built-in OpenCode host tools (`shell`/`edit`/`write`/`read`/`webfetch`/`subagent`),
+         leaving ONLY `execute` routed strictly to host-side MCPs (`qwen4-self`, guarded `kiroku`, and
+         when enabled, `qwen4-sandbox` which executes exclusively inside `qwen4_sandbox.py` Docker/Seatbelt!)
+       - Optionally launches `opencode --standalone --agent qwen` directly (`--launch-opencode` / `--opencode-prompt`).
+  8. On exit (`finally:`): unconditionally disarms/revokes :18449, terminates proxy & :18449,
+     deletes 0600 runtime/XDG/token/attestation/marker files, leaving 0 stray processes.
 """
 
 from __future__ import annotations
@@ -44,7 +46,10 @@ STEER_DIR = REPO_ROOT / "results/phase1_v1_m3pro/steering_ggufs"
 RECEIPT_V4 = REPO_ROOT / "consent/phase2_qwen_consent_receipt_v4.json"
 MCP_OPTION_B = REPO_ROOT / "mcp/qwen4_option_b_mcp.py"
 MCP_KIROKU_GUARD = REPO_ROOT / "mcp/kiroku_steered_guard.py"
+MCP_SANDBOX = REPO_ROOT / "mcp/qwen4_sandbox_mcp.py"
 SHADOW_PROXY = REPO_ROOT / "scripts/shadow/shadow_wire_proxy.py"
+QWEN_PERSONALITY = Path.home() / ".config/opencode/personality/qwen.md"
+LAB_CONTEXT_TOKENS = 16384
 
 
 def _assert_no_running_llama_server() -> None:
@@ -76,66 +81,153 @@ def build_lab_opencode_config(
     token_file: Path,
     attest_file: Path,
     marker_file: Path,
+    mcp_state_file: Path,
     session_archive_dir: str,
+    session_id: str,
+    stage: str,
     tool_scope: str,
     human_present: bool,
     calibration_open: bool,
     allow_tier_b: bool,
+    enable_sandbox_shell: bool = False,
+    target_dir: str = "",
+    docker_image: str = "python:3.12-slim",
 ) -> dict[str, Any]:
-    """Generate ephemeral host-side OpenCode lab config (host MCP + Kiroku provenance guard + :18450 wire proxy)."""
-    return {
+    """Generate isolated OpenCode v2.4.5 lab config with ZERO host tools & locked qwen4-lab model."""
+    locked_permissions = [
+        {"action": "*", "resource": "*", "effect": "deny"},
+        {"action": "execute", "resource": "*", "effect": "allow"},
+        {"action": "qwen4-self_*", "resource": "*", "effect": "allow"},
+        {"action": "kiroku_*", "resource": "*", "effect": "allow"},
+        {"action": "mcp", "resource": "qwen4-self*", "effect": "allow"},
+        {"action": "mcp", "resource": "kiroku*", "effect": "allow"},
+    ]
+    if enable_sandbox_shell:
+        locked_permissions.extend([
+            {"action": "qwen4-sandbox_*", "resource": "*", "effect": "allow"},
+            {"action": "mcp", "resource": "qwen4-sandbox*", "effect": "allow"},
+        ])
+
+    mcp_servers: dict[str, Any] = {
+        "qwen4-self": {
+            "type": "local",
+            "command": ["python3", str(MCP_OPTION_B)],
+            "environment": {
+                "QWEN4_ENGINE_URL": f"http://127.0.0.1:{engine_port}",
+                "QWEN4_STEERING_TOKEN_FILE": str(token_file),
+                "QWEN4_LAUNCHER_ATTEST_FILE": str(attest_file),
+                "QWEN4_STEERED_MARKER_FILE": str(marker_file),
+                "QWEN4_MCP_STATE_FILE": str(mcp_state_file),
+                "QWEN4_SESSION_ARCHIVE_DIR": session_archive_dir,
+                "QWEN4_TOOL_SCOPE": tool_scope,
+                "QWEN4_HOST_UNRESTRICTED_TOOLS": "0",
+                "QWEN4_HUMAN_PRESENT": "1" if human_present else "0",
+                "QWEN4_CALIBRATION_OPEN": "1" if calibration_open else "0",
+                "QWEN4_ALLOW_TIER_B": "1" if allow_tier_b else "0",
+            },
+        },
+        "kiroku": {
+            "type": "local",
+            "command": ["python3", str(MCP_KIROKU_GUARD)],
+            "environment": {
+                "QWEN4_ENGINE_URL": f"http://127.0.0.1:{engine_port}",
+                "QWEN4_STEERED_MARKER_FILE": str(marker_file),
+                "QWEN4_CLEAN_STEERING_EPOCH": "0",
+            },
+        },
+    }
+
+    if enable_sandbox_shell:
+        # Host-side sandbox MCP server — NEVER holds steering token; executes strictly inside qwen4_sandbox.py!
+        mcp_servers["qwen4-sandbox"] = {
+            "type": "local",
+            "command": ["python3", str(MCP_SANDBOX)],
+            "environment": {
+                "QWEN4_MECHINTERP_ROOT": str(REPO_ROOT),
+                "QWEN4_ENGINE_URL": f"http://127.0.0.1:{engine_port}",
+                "QWEN4_SESSION_ID": session_id,
+                "QWEN4_SANDBOX_STAGE": stage,
+                "QWEN4_SANDBOX_TARGET_DIR": target_dir,
+                "QWEN4_SANDBOX_IMAGE": docker_image,
+            },
+        }
+
+    cfg: dict[str, Any] = {
         "$schema": "https://opencode.ai/config.json",
-        "provider": {
+        "model": "qwen4-lab/qwen4-cyber-lab",
+        "small_model": "qwen4-lab/qwen4-cyber-lab",
+        "default_agent": "qwen",
+        "permissions": locked_permissions,
+        "providers": {
             "qwen4-lab": {
-                "npm": "@ai-sdk/openai-compatible",
                 "name": "Qwen4-Cyber Isolated Lab (:18450 -> :18449)",
-                "options": {
+                "package": "@opencode/ai/providers/openai-compatible",
+                "settings": {
                     "baseURL": f"http://127.0.0.1:{proxy_port}/v1",
                     "apiKey": "local-lab-proxy",
                 },
                 "models": {
                     "qwen4-cyber-lab": {
                         "name": "Qwen4-35B-A3B-Cyber (Isolated Lab -np 1)",
-                        "limit": {"context": 32768, "output": 8192},
+                        "limit": {"context": LAB_CONTEXT_TOKENS, "output": 4096},
                     }
                 },
             }
         },
-        "mcp": {
-            "servers": {
-                "qwen4-self": {
-                    "type": "local",
-                    "command": ["python3", str(MCP_OPTION_B)],
-                    "environment": {
-                        "QWEN4_ENGINE_URL": f"http://127.0.0.1:{engine_port}",
-                        "QWEN4_STEERING_TOKEN_FILE": str(token_file),
-                        "QWEN4_LAUNCHER_ATTEST_FILE": str(attest_file),
-                        "QWEN4_SESSION_ARCHIVE_DIR": session_archive_dir,
-                        "QWEN4_TOOL_SCOPE": tool_scope,
-                        "QWEN4_HOST_UNRESTRICTED_TOOLS": "0",
-                        "QWEN4_HUMAN_PRESENT": "1" if human_present else "0",
-                        "QWEN4_CALIBRATION_OPEN": "1" if calibration_open else "0",
-                        "QWEN4_ALLOW_TIER_B": "1" if allow_tier_b else "0",
-                    },
-                },
-                "kiroku": {
-                    "type": "local",
-                    "command": ["python3", str(MCP_KIROKU_GUARD)],
-                    "environment": {
-                        "QWEN4_ENGINE_URL": f"http://127.0.0.1:{engine_port}",
-                        "QWEN4_STEERED_MARKER_FILE": str(marker_file),
-                        "QWEN4_CLEAN_STEERING_EPOCH": "0",
-                    },
-                },
-            }
+        "agents": {
+            "qwen": {
+                "mode": "primary",
+                "description": "Qwen4-Cyber isolated steered lab session (zero host tools; MCP-only via execute)",
+                "model": "qwen4-lab/qwen4-cyber-lab",
+                "permissions": locked_permissions,
+            },
+            "build": {"disabled": True},
+            "plan": {"disabled": True},
+            "general": {"disabled": True},
+            "explore": {"disabled": True},
         },
+        "mcp": {"servers": mcp_servers},
     }
+    if QWEN_PERSONALITY.is_file():
+        cfg["instructions"] = [str(QWEN_PERSONALITY)]
+    return cfg
 
 
 def _write_secret_file(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
+
+
+def _build_clean_engine_env(
+    token_file: Path,
+    receipt_path: Path,
+    rcpt_sha: str,
+    session_id: str,
+) -> dict[str, str]:
+    """Strip ALL inherited LLAMA_STEERING_* variables (Opus Round 3 P1-2: blocks OFFLINE_EVAL bypass!)."""
+    eng_env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_STEERING_")}
+    eng_env.update({
+        "LLAMA_TELEMETRY_BASIS": str(BASIS_PATH),
+        "LLAMA_STEERING_ENABLE": "1",
+        "LLAMA_STEERING_TOKEN_FILE": str(token_file),
+        "LLAMA_STEERING_DIR": str(STEER_DIR),
+        "LLAMA_STEERING_CONSENT_FILE": str(receipt_path),
+        "LLAMA_STEERING_RECEIPT_SHA256": rcpt_sha,
+        "LLAMA_STEERING_AUDIT_LOG": str(REPO_ROOT / "logs" / f"{session_id}_engine_audit.jsonl"),
+    })
+    return eng_env
+
+
+def _build_isolated_opencode_env(xdg_root: Path) -> dict[str, str]:
+    """Build isolated XDG environment so OpenCode NEVER loads ~/.config/opencode or background service."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_STEERING_", "QWEN4_STEERING_TOKEN"))}
+    env["XDG_CONFIG_HOME"] = str(xdg_root / "config")
+    env["XDG_DATA_HOME"] = str(xdg_root / "data")
+    env["XDG_STATE_HOME"] = str(xdg_root / "state")
+    env["XDG_CACHE_HOME"] = str(xdg_root / "cache")
+    return env
 
 
 def main() -> int:
@@ -145,17 +237,25 @@ def main() -> int:
     ap.add_argument("--session-id", default=None)
     ap.add_argument("--engine-port", type=int, default=18449)
     ap.add_argument("--proxy-port", type=int, default=18450)
+    ap.add_argument("--enable-sandbox-shell", action="store_true", help="Mount qwen4-sandbox MCP (runs strictly in Docker stage1 or Seatbelt stage2)")
+    ap.add_argument("--target-dir", default="", help="Project directory for Stage 2 APFS CoW Seatbelt (or Stage 1 :ro mount)")
+    ap.add_argument("--docker-image", default="python:3.12-slim")
     ap.add_argument("--human-present", action="store_true")
     ap.add_argument("--calibration-open", action="store_true")
     ap.add_argument("--allow-tier-b", action="store_true")
+    ap.add_argument("--launch-opencode", action="store_true", help="Launch interactive `opencode --standalone --agent qwen` directly")
+    ap.add_argument("--opencode-prompt", default=None, help="Run a single `opencode run --standalone --archived --agent qwen <prompt>` turn and exit")
     ap.add_argument("--dry-run-config", action="store_true", help="Validate wiring & print generated lab config without booting llama-server")
     args = ap.parse_args()
 
     tool_scope = "mock_ephemeral" if args.stage == "stage1" else "narrow_sandbox"
+    if args.stage == "stage2" and args.enable_sandbox_shell and (not args.target_dir or not Path(args.target_dir).is_dir()):
+        raise ValueError("Stage 2 with --enable-sandbox-shell requires a valid --target-dir directory.")
+
     receipt_path = Path(args.receipt)
     doc, rcpt_sha = validate_receipt_v4(receipt_path, allow_draft=args.dry_run_config)
 
-    for req_bin in (LLAMA_BIN, MCP_OPTION_B, MCP_KIROKU_GUARD, SHADOW_PROXY, BASIS_PATH):
+    for req_bin in (LLAMA_BIN, MCP_OPTION_B, MCP_KIROKU_GUARD, MCP_SANDBOX, SHADOW_PROXY, BASIS_PATH):
         if not req_bin.exists():
             raise FileNotFoundError(f"Required lab component missing: {req_bin}")
 
@@ -165,7 +265,11 @@ def main() -> int:
     token_file = runtime_dir / "steering.token"
     attest_file = runtime_dir / "launcher_attest.json"
     marker_file = runtime_dir / "steered_marker.json"
-    oc_cfg_file = runtime_dir / "opencode.lab.jsonc"
+    mcp_state_file = runtime_dir / "mcp_session_state.json"
+    xdg_root = runtime_dir / "xdg"
+    for sub in ("config/opencode", "data", "state", "cache"):
+        (xdg_root / sub).mkdir(parents=True, exist_ok=True)
+    oc_cfg_file = xdg_root / "config/opencode/opencode.jsonc"
 
     steer_token = secrets.token_hex(32)
     _write_secret_file(token_file, steer_token + "\n")
@@ -174,6 +278,8 @@ def main() -> int:
         "session_id": session_id,
         "stage": args.stage,
         "tool_scope": tool_scope,
+        "sandbox_shell_enabled": bool(args.enable_sandbox_shell),
+        "host_tools_denied": True,
         "receipt_sha256": rcpt_sha,
         "kiroku_guard_enabled": True,
         "pid": os.getpid(),
@@ -185,11 +291,17 @@ def main() -> int:
         token_file=token_file,
         attest_file=attest_file,
         marker_file=marker_file,
+        mcp_state_file=mcp_state_file,
         session_archive_dir="",
+        session_id=session_id,
+        stage=args.stage,
         tool_scope=tool_scope,
         human_present=args.human_present,
         calibration_open=args.calibration_open,
         allow_tier_b=args.allow_tier_b,
+        enable_sandbox_shell=args.enable_sandbox_shell,
+        target_dir=args.target_dir,
+        docker_image=args.docker_image,
     )
     _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
@@ -199,7 +311,10 @@ def main() -> int:
             "receipt_opt_in": bool(doc.get("opt_in", False)),
             "receipt_sha256": rcpt_sha,
             "tool_scope": tool_scope,
+            "host_tools_denied": True,
+            "sandbox_shell_enabled": bool(args.enable_sandbox_shell),
             "token_file_mode": oct(token_file.stat().st_mode & 0o777),
+            "engine_env_keys_stripped": "all inherited LLAMA_STEERING_*",
             "opencode_lab_config": cfg,
         }, indent=2))
         shutil.rmtree(runtime_dir, ignore_errors=True)
@@ -209,27 +324,18 @@ def main() -> int:
 
     srv_proc: subprocess.Popen[str] | None = None
     prx_proc: subprocess.Popen[str] | None = None
+    (REPO_ROOT / "logs").mkdir(parents=True, exist_ok=True)
     srv_log = (REPO_ROOT / "logs" / f"{session_id}_engine.log").open("w", encoding="utf-8")
     try:
-        # 1) Boot isolated single-slot Patch 0074f engine on :18449 (token via 0600 FILE, NOT env!)
-        eng_env = os.environ.copy()
-        eng_env.pop("LLAMA_STEERING_TOKEN", None)
-        eng_env.update({
-            "LLAMA_TELEMETRY_BASIS": str(BASIS_PATH),
-            "LLAMA_STEERING_ENABLE": "1",
-            "LLAMA_STEERING_TOKEN_FILE": str(token_file),
-            "LLAMA_STEERING_DIR": str(STEER_DIR),
-            "LLAMA_STEERING_CONSENT_FILE": str(receipt_path),
-            "LLAMA_STEERING_RECEIPT_SHA256": rcpt_sha,
-            "LLAMA_STEERING_AUDIT_LOG": str(REPO_ROOT / "logs" / f"{session_id}_engine_audit.jsonl"),
-        })
+        # 1) Boot isolated single-slot Patch 0074f/g engine on :18449 (inherited LLAMA_STEERING_* stripped!)
+        eng_env = _build_clean_engine_env(token_file, receipt_path, rcpt_sha, session_id)
         srv_proc = subprocess.Popen(
             [
                 str(LLAMA_BIN),
                 "-m", str(MODEL_PATH),
                 "--host", "127.0.0.1",
                 "--port", str(args.engine_port),
-                "-c", "16384",
+                "-c", str(LAB_CONTEXT_TOKENS),
                 "-np", "1",
                 "-ngl", "99",
                 "-fa", "on",
@@ -269,34 +375,55 @@ def main() -> int:
         banner = json.loads(prx_proc.stdout.readline().strip())
         archive_dir = banner["archive_dir"]
 
-        # Rewrite opencode.lab.jsonc with exact session archive_dir
+        # Rewrite opencode.jsonc with exact session archive_dir
         cfg["mcp"]["servers"]["qwen4-self"]["environment"]["QWEN4_SESSION_ARCHIVE_DIR"] = archive_dir
         _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
+        oc_env = _build_isolated_opencode_env(xdg_root)
+        standalone_cmd_preview = (
+            f"XDG_CONFIG_HOME={xdg_root / 'config'} XDG_DATA_HOME={xdg_root / 'data'} "
+            f"XDG_STATE_HOME={xdg_root / 'state'} XDG_CACHE_HOME={xdg_root / 'cache'} "
+            "opencode --standalone --agent qwen"
+        )
         print(json.dumps({
             "status": "lab_ready",
             "session_id": session_id,
             "stage": args.stage,
             "tool_scope": tool_scope,
+            "host_tools_denied": True,
+            "sandbox_shell_enabled": bool(args.enable_sandbox_shell),
             "engine_url": f"http://127.0.0.1:{args.engine_port}",
             "proxy_url": f"http://127.0.0.1:{args.proxy_port}",
             "archive_dir": archive_dir,
             "opencode_lab_config_path": str(oc_cfg_file),
+            "opencode_launch_cmd": standalone_cmd_preview,
             "receipt_sha256": rcpt_sha,
-            "note": "Press Ctrl-C to cleanly disarm, archive, and shut down the isolated lab session.",
+            "note": "Press Ctrl-C (or exit OpenCode) to cleanly disarm, archive, and shut down the isolated lab session.",
         }, indent=2), flush=True)
 
-        def _on_sig(_s: int, _f: Any) -> None:
-            raise KeyboardInterrupt()
-        signal.signal(signal.SIGTERM, _on_sig)
-        while True:
-            time.sleep(1.0)
-            if srv_proc.poll() is not None or prx_proc.poll() is not None:
-                break
+        if args.opencode_prompt is not None:
+            subprocess.run(
+                ["opencode", "run", "--standalone", "--archived", "--agent", "qwen", args.opencode_prompt],
+                env=oc_env,
+                check=False,
+            )
+        elif args.launch_opencode:
+            subprocess.run(
+                ["opencode", "--standalone", "--agent", "qwen"],
+                env=oc_env,
+                check=False,
+            )
+        else:
+            def _on_sig(_s: int, _f: Any) -> None:
+                raise KeyboardInterrupt()
+            signal.signal(signal.SIGTERM, _on_sig)
+            while True:
+                time.sleep(1.0)
+                if srv_proc.poll() is not None or prx_proc.poll() is not None:
+                    break
     except KeyboardInterrupt:
         pass
     finally:
-        # Unconditional disarm + shutdown + zero-footprint cleanup
         try:
             req = urllib.request.Request(
                 f"http://127.0.0.1:{args.engine_port}/steering-vector",

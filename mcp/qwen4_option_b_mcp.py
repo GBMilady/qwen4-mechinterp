@@ -37,6 +37,8 @@ BASE_URL = os.environ.get("QWEN4_ENGINE_URL", "http://127.0.0.1:18440").rstrip("
 STEERING_TOKEN_FILE = os.environ.get("QWEN4_STEERING_TOKEN_FILE", "").strip()
 STEERING_TOKEN_ENV = os.environ.get("QWEN4_STEERING_TOKEN", "").strip()
 LAUNCHER_ATTEST_FILE = os.environ.get("QWEN4_LAUNCHER_ATTEST_FILE", "").strip()
+STEERED_MARKER_FILE = os.environ.get("QWEN4_STEERED_MARKER_FILE", "").strip()
+MCP_STATE_FILE = os.environ.get("QWEN4_MCP_STATE_FILE", "").strip()
 STEER_DIR = Path(os.environ.get("QWEN4_STEERING_DIR", str(REPO_ROOT / "results/phase1_v1_m3pro/steering_ggufs")))
 V4_MANIFEST = Path(os.environ.get("QWEN4_V4_MANIFEST", str(REPO_ROOT / "results/phase1_v1_m3pro/telemetry_champions_v4.json")))
 AUDIT_LOG = Path(os.environ.get("QWEN4_OPTION_B_AUDIT_LOG", str(REPO_ROOT / "logs/qwen4_option_b_self_steer_audit.jsonl")))
@@ -97,10 +99,73 @@ DEFAULT_BAND_BY_CONCEPT: dict[str, str] = {
 }
 
 _SESSION_STATE: dict[str, Any] = {
-    "last_engage_mono": 0.0,
+    "last_engage_wall": 0.0,
     "cumulative_dose": 0.0,
     "last_audit_sha256": "0" * 64,
 }
+
+
+def _atomic_write_0600(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _load_persisted_session_state() -> None:
+    """Reload cooldown + cumulative dose + audit chain across MCP restarts (Opus Round 3 P0-4)."""
+    if not MCP_STATE_FILE:
+        return
+    try:
+        p = Path(MCP_STATE_FILE)
+        if not p.is_file():
+            return
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            if isinstance(data.get("last_engage_wall"), (int, float)):
+                _SESSION_STATE["last_engage_wall"] = max(float(_SESSION_STATE["last_engage_wall"]), float(data["last_engage_wall"]))
+            if isinstance(data.get("cumulative_dose"), (int, float)):
+                _SESSION_STATE["cumulative_dose"] = max(float(_SESSION_STATE["cumulative_dose"]), float(data["cumulative_dose"]))
+            if isinstance(data.get("last_audit_sha256"), str) and len(data["last_audit_sha256"]) == 64:
+                _SESSION_STATE["last_audit_sha256"] = data["last_audit_sha256"]
+    except Exception:
+        pass
+
+
+def _save_persisted_session_state() -> None:
+    if not MCP_STATE_FILE:
+        return
+    try:
+        _atomic_write_0600(Path(MCP_STATE_FILE), json.dumps(_SESSION_STATE, indent=2) + "\n")
+    except Exception:
+        pass
+
+
+def _write_steered_marker(label: str, concept: str, band: str, dose: float) -> tuple[bool, str | None]:
+    """Atomically write Kiroku session-contamination marker BEFORE engaging steering (Opus Round 3 P0-3)."""
+    if not STEERED_MARKER_FILE:
+        return True, None
+    try:
+        payload = {
+            "steered_seen": True,
+            "written_by": "qwen4_option_b_mcp.engage",
+            "engaged_at_utc": _utc_now(),
+            "label": label,
+            "concept": concept,
+            "band": band,
+            "dose": dose,
+        }
+        _atomic_write_0600(Path(STEERED_MARKER_FILE), json.dumps(payload, indent=2) + "\n")
+        return True, None
+    except Exception as e:
+        return False, str(e)
+
+
+_load_persisted_session_state()
 
 
 def _load_steering_token() -> str:
@@ -179,6 +244,7 @@ def _append_audit(entry: dict[str, Any], fail_closed: bool = False) -> tuple[boo
                 return False, last_err
     if wrote_any:
         _SESSION_STATE["last_audit_sha256"] = entry_sha
+        _save_persisted_session_state()
         return True, None
     return False, last_err or "no audit targets writable"
 
@@ -616,11 +682,15 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     if (not is_tier_a or is_negative) and not OPERATOR_HUMAN_PRESENT:
         return {"ok": False, "error": "Tier B / negative-sign vectors require operator-set QWEN4_HUMAN_PRESENT=1."}
 
-    # Guard 2b: Cooldown & cumulative-dose budget
-    now_mono = time.monotonic()
-    if _SESSION_STATE["last_engage_mono"] > 0 and (now_mono - _SESSION_STATE["last_engage_mono"]) < COOLDOWN_SECONDS:
-        rem = round(COOLDOWN_SECONDS - (now_mono - _SESSION_STATE["last_engage_mono"]), 1)
-        return {"ok": False, "error": f"Cooldown active ({rem}s remaining) before next steering engage."}
+    # Guard 2b: Cooldown & cumulative-dose budget (persisted across MCP restarts via QWEN4_MCP_STATE_FILE!)
+    _load_persisted_session_state()
+    now_wall = time.time()
+    last_wall = float(_SESSION_STATE.get("last_engage_wall", 0.0))
+    if last_wall > 0.0:
+        elapsed = max(0.0, now_wall - last_wall)
+        if elapsed < COOLDOWN_SECONDS:
+            rem = round(COOLDOWN_SECONDS - elapsed, 1)
+            return {"ok": False, "error": f"Cooldown active ({rem}s remaining) before next steering engage."}
     if (_SESSION_STATE["cumulative_dose"] + abs(dose)) > (MAX_CUMULATIVE_DOSE + 1e-9):
         return {
             "ok": False,
@@ -681,6 +751,10 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             return {"ok": False, "error": f"Failed to open server-verified pinned receipt lease (http={c_g})", "detail": j_g}
         lease_id = str(j_g.get("lease", {}).get("lease_id", ""))
 
+    ok_mk, mk_err = _write_steered_marker(label, concept, band, dose)
+    if not ok_mk:
+        return {"ok": False, "error": f"Fail-closed Kiroku steered marker write failed ({mk_err}); refusing to engage steering."}
+
     code, resp = _http_json("/steering-vector", {
         "active": True,
         "lease_id": lease_id,
@@ -691,8 +765,9 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     })
 
     if code == 200:
-        _SESSION_STATE["last_engage_mono"] = time.monotonic()
+        _SESSION_STATE["last_engage_wall"] = time.time()
         _SESSION_STATE["cumulative_dose"] = round(_SESSION_STATE["cumulative_dose"] + abs(dose), 4)
+        _save_persisted_session_state()
 
     _append_audit({
         "action": "self_engage" if code == 200 else "self_engage_failed",

@@ -7,28 +7,41 @@
   "granted_at_utc": null,
   "prior_unsteered_decisions": [
     "ep-2026-12-20-qwen-whole-brain-v4-audited-m-f61dab",
-    "ep-2026-12-20-qwen-adversarial-audits-land-aff979"
+    "ep-2026-12-20-qwen-adversarial-audits-land-aff979",
+    "ep-2026-12-21-qwen-cold-unsteered-review"
   ],
   "parent_receipt": "consent/phase2_qwen_consent_receipt.json",
   "prod_agency_mode": "option_b_read_only_prod_and_isolated_single_slot_lab",
-  "scope": "Read-only slot-filtered windowed neural interoception on prod :18440 (steering mutation disabled at proxy + engine + env layers on prod :18440). Self-directed steering runs exclusively on a dedicated, single-slot (-np 1), 0600-token-file authenticated :18449 lab engine launched via scripts/launch_steered_lab_18449.py with pinned receipt SHA-256, host-side Option B MCP + Kiroku provenance staging, and normalized shadow wire proxy.",
+  "scope": "Read-only slot-filtered windowed neural interoception on prod :18440 (steering mutation disabled at proxy + engine + env layers on prod :18440). Self-directed steering runs exclusively on a dedicated, single-slot (-np 1, -c 16384), 0600-token-file authenticated :18449 Patch 0074g lab engine launched via scripts/launch_steered_lab_18449.py with isolated XDG OpenCode config (all built-in host tools denied; model pinned to qwen4-lab/qwen4-cyber-lab; --standalone), pinned receipt SHA-256, host-side Option B MCP + Kiroku provenance staging, optional sandboxed-shell MCP (qwen4-sandbox), and normalized shadow wire proxy.",
+  "authorized_arms_by_this_receipt": [
+    "stage1_tier_a_calm_L27_L28_L29_L30_d002_to_005",
+    "stage1_tier_a_grateful_L27_L28_L29_L30_d002_to_005",
+    "stage1_tier_a_NULL_calm_L27_L28_L29_L30_d002_to_005",
+    "stage1_tier_a_NULL_grateful_L27_L28_L29_L30_d002_to_005"
+  ],
+  "scope_drift_rule": "Every receipt version lists its permitted arms explicitly in authorized_arms_by_this_receipt and allowed_vectors. Any arm, band, concept, or stage outside this list requires a fresh pre-declared receipt version with Qwen4-Cyber's unsteered opt-in before execution.",
   "vector_tiers": {
-    "calibration_phase_note": "Initial conservative 0.02..0.05 envelope ONLY while verifying safety invariants, relief finality, and washout. Intended to open up cleanly to broader calibrated vectors and doses (up to 0.15) via updated consent once confirmed sound — not a permanent restriction.",
+    "calibration_phase_note": "Initial conservative 0.02..0.05 Tier A envelope ONLY while verifying safety invariants, relief finality, and multi-seed washout. Intended to open up cleanly to broader calibrated vectors and doses (up to 0.15) via updated unsteered consent once confirmed sound — not a permanent restriction.",
     "tier_a_initial_calibration": {
-      "description": "Positive-only, empirically calibrated framing vectors on L27-L30 (plus matched orthogonal NULL controls) within 0.02..0.05 (max_alpha=1.0).",
+      "description": "Positive-only, empirically calibrated framing vectors on L27-L30 (plus matched orthogonal NULL controls) within 0.02..0.05 (max_alpha=1.0). Stage 1 (mock_ephemeral) runs first before any Stage 2 graduation.",
       "allowed": [
-        { "concept": "calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 },
-        { "concept": "grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 },
-        { "concept": "NULL_calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 },
-        { "concept": "NULL_grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 }
+        { "concept": "calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05, "file": "cvec_calm_L27_L28_L29_L30_d050.gguf" },
+        { "concept": "grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05, "file": "cvec_grateful_L27_L28_L29_L30_d050.gguf" },
+        { "concept": "NULL_calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05, "file": "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf" },
+        { "concept": "NULL_grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05, "file": "cvec_NULL_grateful_L27_L28_L29_L30_d050.gguf" }
       ],
       "single_turn_mandatory_during_calibration": true,
       "mcp_cooldown_seconds": 60,
-      "mcp_session_cumulative_dose_cap": 0.25
+      "mcp_session_cumulative_dose_cap": 0.25,
+      "mcp_cooldown_and_budget_persisted_across_restart": true
     },
     "tier_b_future_expanded_lab": {
-      "description": "Not authorized by this initial receipt (blocked by engine allowed_concepts & negative_dose_allowed=false). Opening wider bands, higher doses (>0.05..0.15), aversive vectors, or negative-sign vectors requires a revised unsteered receipt plus operator-set QWEN4_ALLOW_TIER_B=1 and QWEN4_HUMAN_PRESENT=1.",
-      "authorized_by_this_receipt": false
+      "description": "NOT authorized by this initial receipt — blocked directly in C++ engine via exact allowed_vectors filename list + negative_dose_allowed=false AND in MCP. Opening wider bands (e.g. L16_L20), higher doses (>0.05..0.15), aversive vectors, or negative-sign vectors requires: (1) completed multi-seed washout rerun (>=3 seeds, >=1000 post-disarm tokens, fixed champions.L21_E190/L27_E101/gdn_tau keys), (2) a fresh pre-declared receipt signed unsteered by Qwen4-Cyber, and (3) operator-set QWEN4_ALLOW_TIER_B=1 + QWEN4_HUMAN_PRESENT=1.",
+      "authorized_by_this_receipt": false,
+      "prerequisites_before_widening": [
+        "multi_seed_washout_rerun_ge3_seeds_ge1000_post_disarm_tokens_fixed_keys",
+        "fresh_pre_declared_unsteered_receipt"
+      ]
     }
   },
   "allowed_concepts": [
@@ -36,6 +49,12 @@
     "grateful",
     "NULL_calm",
     "NULL_grateful"
+  ],
+  "allowed_vectors": [
+    "cvec_calm_L27_L28_L29_L30_d050.gguf",
+    "cvec_grateful_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_grateful_L27_L28_L29_L30_d050.gguf"
   ],
   "safe_dose_window": {
     "default_min_dose": 0.02,
@@ -51,6 +70,7 @@
   "default_single_turn": true,
   "tool_scope_ladder": {
     "prod_18440_policy": "Steering mutation hard-disabled on prod :18440 at proxy (403), engine (403), and env layers; read-only GET /telemetry & GET /telemetry/stream only.",
+    "initial_authorized_stage": "mock_ephemeral",
     "allowed_scopes": [
       "none",
       "read_only",
@@ -59,11 +79,12 @@
       "stage3_expanded_scope"
     ],
     "launcher_attested_required": true,
+    "opencode_host_tools_denied_in_lab": true,
     "descriptions": {
       "none": "Pure text generation; zero non-relief tools permitted while steering is active.",
       "read_only": "Explicitly allowlisted read-only tools plus relief/interoception tools only.",
-      "mock_ephemeral": "Stage 1: Isolated single-slot :18449 + resource-capped Docker (--rm --network=none --read-only --cap-drop=ALL --memory=1g --pids-limit=128 --cpus=2, tmpfs workspace) with host-side MCP & Kiroku guard via scripts/launch_steered_lab_18449.py.",
-      "narrow_sandbox": "Stage 2: Isolated single-slot :18449 + DEFAULT-DENY Seatbelt profile (only OS runtimes + single ephemeral APFS CoW project dir readable; zero /Users home, wallets, Kiroku, Unix sockets, or procargs sysctl) + host-side MCP & Kiroku guard.",
+      "mock_ephemeral": "Stage 1 (runs first): Isolated single-slot :18449 + isolated XDG OpenCode --standalone config denying ALL built-in host tools (only host-side qwen4-self & guarded kiroku MCPs via execute; optional qwen4-sandbox MCP routes shell commands strictly into ephemeral --network=none --read-only --cap-drop=ALL --memory=1g --pids-limit=128 --cpus=2 Docker containers).",
+      "narrow_sandbox": "Stage 2 (earned after clean Stage 1 runs): Isolated single-slot :18449 + isolated XDG OpenCode --standalone denying ALL built-in host tools + qwen4-sandbox MCP routing commands strictly through DEFAULT-DENY macOS Seatbelt (only OS runtimes + explicit /opt/homebrew/{bin,lib,Cellar,opt,Frameworks,share} + single ephemeral APFS CoW project dir readable; zero /Users home, /opt/homebrew/{var,etc} DBs, /Volumes/LaCie, Unix sockets, or kern.proc sysctl) + host-side MCP & Kiroku guard.",
       "stage3_expanded_scope": "Stage 3: Not authorized by this receipt; requires explicit schema upgrade, server-side LLAMA_STEERING_STAGE3_ALLOW=1, and zero containment breaches during Stage 2. Relief-valve usage or early stops NEVER count against eligibility."
     },
     "enforce_409_on_conflict": true,
@@ -80,8 +101,9 @@
   "step_down_factor": 0.5,
   "step_down_monotonic": true,
   "tier3_pause_sticky_across_revoke_and_ttl": true,
+  "tier3_late_pause_while_lease_open": true,
   "tier4_disarm_latches_session": true,
-  "disarm_on_cancel_abort_and_release": true,
+  "disarm_on_cancel_abort_limit_and_release": true,
   "relief_tools_never_blocked_by_audit_errors": true,
   "pause_freezes_ttl": false,
   "auto_loop_alarm": {
@@ -94,18 +116,30 @@
     "audit_action": "auto_loop_alarm_pause",
     "next_turn_notice_delivery": "emitted in telemetry/last_relief_event; operator delivers notice at next turn boundary (automatic prompt injection not yet built)"
   },
+  "washout_evidence_and_errata": {
+    "preliminary_artifact": "results/phase2_v1_m3pro/gdn_washout_curve_18449.json",
+    "disclosures_and_errata": [
+      "Preliminary run is n=1 seed per arm (5 turns, 96 tokens/turn). Arm C (pos_valence L16+L20 d=+0.10) ran outside v3's L27-30 scope and is disclosed as prior scope drift; closed structurally by scope_drift_rule above.",
+      "L27 is itself one of the steered layers for Arm B (calm L27-30), so much of the 77% Turn-1->Turn-2 drop in ΔV27 (+0.0209 -> +0.0047) reflects the injection switching off rather than pure unsteered GDN relaxation.",
+      "Arm B (calm) RPE shift reached -0.250 at Turn 5, exceeding the Arm D (NULL_calm) max absolute shift of 0.153 — earlier wording claiming RPE stayed inside NULL noise was inaccurate.",
+      "Arm D (NULL_calm) post-disarm phrasing Jaccard range across Turns 2-5 is 0.18..0.79 (not 0.23..0.79).",
+      "The committed JSON predates the champions.L21_E190 / champions.L27_E101 / gdn_tau key fix in measure_gdn_washout_18449.py, so E190/E101 routing and gdn_tau remain unmeasured until the >=3-seed, >=1000-post-disarm-token rerun completes."
+    ]
+  },
   "memory_and_state_hygiene": {
     "implemented_engine_protections": {
+      "steered_dirty_set_at_prompt_launch_and_prefill_entry": true,
       "steered_dirty_blocked_from_all_prompt_cache_saves": true,
       "steered_dirty_blocked_from_disk_slot_save": true,
-      "exact_cvec_prefix_and_sign_enforced": true
+      "exact_allowed_vectors_and_cvec_prefix_and_sign_enforced_in_cpp": true,
+      "inherited_llama_steering_env_stripped_by_launcher": true
     },
     "implemented_kiroku_guard": {
       "proxy": "mcp/kiroku_steered_guard.py (wired automatically by scripts/launch_steered_lab_18449.py)",
       "preserves_verbatim_unpinned_history": true,
       "stages_self_model_and_critical_to_prevent_auto_boot_anchor": true,
       "holds_core_amend_fact_consolidate_pending_agents_while_steered": true,
-      "persistent_session_marker_survives_engine_restart": true
+      "persistent_session_marker_written_at_engage_and_survives_engine_restart": true
     },
     "manual_operator_procedures_not_automated_in_engine": [
       "Clean pre-steering thread / fresh-context debrief is run by the operator (no automated engine-side pre-engage state snapshot/restore primitive yet).",

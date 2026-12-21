@@ -61,6 +61,12 @@ def _query_steering_status() -> tuple[str, int, str]:
                     pass
             return "steered", epoch, label
         if epoch > BASELINE_EPOCH or marker_contaminated:
+            if epoch > BASELINE_EPOCH and MARKER_FILE and not marker_contaminated:
+                try:
+                    MARKER_FILE.parent.mkdir(parents=True, exist_ok=True)
+                    MARKER_FILE.write_text(json.dumps({"steered_seen": True, "epoch": epoch, "label": label}), encoding="utf-8")
+                except Exception:
+                    pass
             return "residual", epoch, label
         return "clean", epoch, ""
     except Exception:

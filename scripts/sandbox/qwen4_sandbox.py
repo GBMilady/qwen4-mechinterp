@@ -44,6 +44,7 @@ SHIM_PATH = REPO_ROOT / "scripts/shadow/shell_shadow_shim.sh"
 FORBIDDEN_BROKER_PORTS = {18440, 18441, 18449}
 
 # Minimal read-only OS/runtime paths required for Python/Node/Rust/CLI tools inside default-deny Seatbelt
+# (Opus Round 3 P0-7: NEVER allow broad /opt/homebrew or /private/etc — excludes /opt/homebrew/{var,etc} DBs!)
 SYSTEM_READ_ALLOW_SUBPATHS = [
     "/usr",
     "/bin",
@@ -53,8 +54,13 @@ SYSTEM_READ_ALLOW_SUBPATHS = [
     "/Library/Developer",
     "/Library/Apple",
     "/Applications/Xcode.app/Contents/Developer",
-    "/opt/homebrew",
-    "/private/etc",
+    "/opt/homebrew/bin",
+    "/opt/homebrew/lib",
+    "/opt/homebrew/Cellar",
+    "/opt/homebrew/opt",
+    "/opt/homebrew/Frameworks",
+    "/opt/homebrew/share",
+    "/private/etc/ssl",
     "/private/var/db/timezone",
     "/private/var/select",
     "/dev/fd",
@@ -68,7 +74,11 @@ SYSTEM_READ_ALLOW_LITERALS = [
     "/dev/tty",
     "/dev/stdout",
     "/dev/stderr",
-    "/etc",
+    "/private/etc/localtime",
+    "/private/etc/hosts",
+    "/private/etc/resolv.conf",
+    "/private/etc/protocols",
+    "/private/etc/services",
 ]
 
 
@@ -135,10 +145,14 @@ def build_seatbelt_profile(
   (literal "{_sb_escape(str(SHIM_PATH))}")
 )
 
-;; Belt-and-suspenders explicit deny on host home (including metadata!), LaCie archives, .env, private keys & docker.sock
+;; Belt-and-suspenders explicit deny on host home, Homebrew DBs/configs, LaCie archives, .env, private keys & docker.sock
 (deny file-read* file-read-metadata
   (subpath "/Users")
   (subpath "/System/Volumes/Data/Users")
+  (subpath "/opt/homebrew/var")
+  (subpath "/opt/homebrew/etc")
+  (subpath "/System/Volumes/Data/opt/homebrew/var")
+  (subpath "/System/Volumes/Data/opt/homebrew/etc")
 )
 (deny file-read-data
   (subpath "/Volumes/LaCie")
@@ -330,9 +344,13 @@ def run_stage2_narrow_sandbox(
             snap_ts = create_tmutil_snapshot()
             result_info["tmutil_snapshot_created"] = snap_ts
 
-        # Instant 0-byte APFS CoW clone on /Volumes/External NVMe
+        # Instant 0-byte APFS CoW clone on /Volumes/External NVMe (graceful cp -R fallback if cross-volume)
         t_cow0 = time.perf_counter()
-        subprocess.run(["cp", "-cR", str(target_dir), str(cow_dir)], check=True)
+        cp_proc = subprocess.run(["cp", "-cR", str(target_dir), str(cow_dir)], capture_output=True, text=True, check=False)
+        if cp_proc.returncode != 0:
+            if cow_dir.exists():
+                shutil.rmtree(cow_dir, ignore_errors=True)
+            subprocess.run(["cp", "-R", str(target_dir), str(cow_dir)], check=True)
         # Strip sensitive mechinterp dirs if cloning the mechinterp repo itself (Opus P1-9)
         for sensitive_sub in ("consent", "logs", "results/phase1_v1_m3pro/steering_ggufs"):
             sp = cow_dir / sensitive_sub
