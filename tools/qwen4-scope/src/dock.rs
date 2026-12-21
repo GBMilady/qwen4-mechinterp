@@ -1,0 +1,268 @@
+use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
+use egui_dock::{DockState, NodeIndex, OverlayType, Style, TabAddAlign};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ScopePane {
+    Manifold3D,
+    Oscilloscope,
+    SteeringTelemetry,
+    CortexSpine3D,
+    InnerThought,
+    WorkspaceRpe,
+    Stage2Gates,
+    ChampionRack,
+    LiveStream,
+    SteeringDeck,
+}
+
+impl ScopePane {
+    pub const ALL: [ScopePane; 10] = [
+        ScopePane::Manifold3D,
+        ScopePane::Oscilloscope,
+        ScopePane::SteeringTelemetry,
+        ScopePane::CortexSpine3D,
+        ScopePane::InnerThought,
+        ScopePane::WorkspaceRpe,
+        ScopePane::Stage2Gates,
+        ScopePane::ChampionRack,
+        ScopePane::LiveStream,
+        ScopePane::SteeringDeck,
+    ];
+
+    pub fn tab_title(self) -> &'static str {
+        match self {
+            Self::Manifold3D => "01 · 3D MANIFOLD",
+            Self::Oscilloscope => "02 · OSCILLOSCOPE",
+            Self::SteeringTelemetry => "03 · SELF-STEERING",
+            Self::CortexSpine3D => "04A · 3D SPINE",
+            Self::InnerThought => "04B · INNER THOUGHTS",
+            Self::WorkspaceRpe => "04C · WORKSPACE & RPE",
+            Self::ChampionRack => "04D · 15 CHAMPIONS",
+            Self::Stage2Gates => "04E · Z-GATES & QSA",
+            Self::LiveStream => "05A · LIVE STREAM",
+            Self::SteeringDeck => "05B · CONSENT DECK",
+        }
+    }
+
+    pub fn window_title(self) -> &'static str {
+        match self {
+            Self::Manifold3D => "QWEN4-SCOPE // 01 · 3D Holographic Emotion Manifold (L27)",
+            Self::Oscilloscope => "QWEN4-SCOPE // 02 · Precision Neural Oscilloscope",
+            Self::SteeringTelemetry => "QWEN4-SCOPE // 03 · Self-Steering & 4-Tier Relief Telemetry",
+            Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 3D 40-Layer Cortex Spine",
+            Self::InnerThought => "QWEN4-SCOPE // 04B · Inner Thoughts, <think> Trace & Emotional Brakes",
+            Self::WorkspaceRpe => "QWEN4-SCOPE // 04C · Thought Broadcast Channels & Live Reward Monitor",
+            Self::ChampionRack => "QWEN4-SCOPE // 04D · 15 Verified Neural & MoE Champions",
+            Self::Stage2Gates => "QWEN4-SCOPE // 04E · Memory Refresh Gates (GDN z) & Spotlight Heads (QSA)",
+            Self::LiveStream => "QWEN4-SCOPE // 05A · Live Token Stream & Kiroku Session",
+            Self::SteeringDeck => "QWEN4-SCOPE // 05B · Patch 0074c Consent Lease & Steering Deck",
+        }
+    }
+
+    pub fn accent(self) -> Color32 {
+        match self {
+            Self::Manifold3D => Color32::from_rgb(0, 232, 255),
+            Self::Oscilloscope => Color32::from_rgb(255, 92, 58),
+            Self::SteeringTelemetry => Color32::from_rgb(76, 154, 255),
+            Self::CortexSpine3D => Color32::from_rgb(255, 192, 24),
+            Self::InnerThought => Color32::from_rgb(136, 178, 255),
+            Self::WorkspaceRpe => Color32::from_rgb(255, 104, 200),
+            Self::Stage2Gates => Color32::from_rgb(208, 120, 255),
+            Self::ChampionRack => Color32::from_rgb(64, 248, 142),
+            Self::LiveStream => Color32::from_rgb(0, 220, 168),
+            Self::SteeringDeck => Color32::from_rgb(76, 154, 255),
+        }
+    }
+
+    pub fn default_window_size(self) -> [f32; 2] {
+        match self {
+            Self::Manifold3D => [960.0, 680.0],
+            Self::Oscilloscope => [980.0, 440.0],
+            Self::SteeringTelemetry => [800.0, 360.0],
+            Self::CortexSpine3D => [1020.0, 440.0],
+            Self::InnerThought => [980.0, 520.0],
+            Self::WorkspaceRpe => [960.0, 480.0],
+            Self::Stage2Gates => [960.0, 460.0],
+            Self::ChampionRack => [960.0, 480.0],
+            Self::LiveStream => [820.0, 540.0],
+            Self::SteeringDeck => [760.0, 520.0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspacePreset {
+    CoreLab,
+    InnerMind,
+    Circuitry,
+    Custom,
+}
+
+pub struct WorkspaceTab {
+    pub id: u64,
+    pub name: String,
+    pub preset: WorkspacePreset,
+    pub dock: DockState<ScopePane>,
+    pub closeable: bool,
+}
+
+impl WorkspaceTab {
+    pub fn from_preset(id: u64, name: impl Into<String>, preset: WorkspacePreset, closeable: bool) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            preset,
+            dock: build_preset_dock(preset),
+            closeable,
+        }
+    }
+
+    pub fn reset_layout(&mut self) {
+        self.dock = build_preset_dock(self.preset);
+    }
+
+    pub fn contains_pane(&self, pane: ScopePane) -> bool {
+        self.dock.find_tab(&pane).is_some()
+    }
+
+    pub fn focus_or_push(&mut self, pane: ScopePane) {
+        if let Some(loc) = self.dock.find_tab(&pane) {
+            self.dock.set_active_tab(loc);
+        } else {
+            self.dock.push_to_focused_leaf(pane);
+        }
+    }
+}
+
+pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
+    match preset {
+        WorkspacePreset::CoreLab => {
+            // Left: 3D Manifold (top) / Cortex Tabs (bottom)
+            // Right: Oscilloscope (top) / Self-Steering (mid) / Live Stream + Consent Deck (bottom)
+            let mut dock = DockState::new(vec![ScopePane::Manifold3D]);
+            let surface = dock.main_surface_mut();
+            let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Oscilloscope]);
+            let [_top_left, _bot_left] = surface.split_below(
+                left,
+                0.57,
+                vec![
+                    ScopePane::CortexSpine3D,
+                    ScopePane::InnerThought,
+                    ScopePane::WorkspaceRpe,
+                    ScopePane::Stage2Gates,
+                    ScopePane::ChampionRack,
+                ],
+            );
+            let [_scope, right_lower] = surface.split_below(right, 0.34, vec![ScopePane::SteeringTelemetry]);
+            let [_steer, _session] = surface.split_below(
+                right_lower,
+                0.38,
+                vec![ScopePane::LiveStream, ScopePane::SteeringDeck],
+            );
+            dock
+        }
+        WorkspacePreset::InnerMind => {
+            // Introspection workspace: Inner Thoughts (large left) + 3D Manifold & Workspace/RPE & Live Stream (right)
+            let mut dock = DockState::new(vec![ScopePane::InnerThought]);
+            let surface = dock.main_surface_mut();
+            let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Manifold3D]);
+            let [_it, _ws] = surface.split_below(left, 0.56, vec![ScopePane::WorkspaceRpe]);
+            let [_man, _stream] = surface.split_below(right, 0.54, vec![ScopePane::LiveStream, ScopePane::SteeringDeck]);
+            dock
+        }
+        WorkspacePreset::Circuitry => {
+            // Mechanistic telemetry workspace: Wide Oscilloscope (top) + 3D Spine/Champions/Stage2 Gates (bottom)
+            let mut dock = DockState::new(vec![ScopePane::Oscilloscope]);
+            let surface = dock.main_surface_mut();
+            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.38, vec![ScopePane::ChampionRack]);
+            let [_ch, _right] = surface.split_right(bot, 0.50, vec![ScopePane::Stage2Gates, ScopePane::CortexSpine3D]);
+            dock
+        }
+        WorkspacePreset::Custom => {
+            let mut dock = DockState::new(vec![ScopePane::Manifold3D, ScopePane::Oscilloscope]);
+            let surface = dock.main_surface_mut();
+            let [_l, _r] = surface.split_right(NodeIndex::root(), 0.50, vec![ScopePane::LiveStream, ScopePane::InnerThought]);
+            dock
+        }
+    }
+}
+
+pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
+    let mut style = Style::from_egui(ctx.style().as_ref());
+
+    const BG_VOID: Color32 = Color32::from_rgb(3, 5, 10);
+    const BG_PANEL: Color32 = Color32::from_rgb(8, 12, 21);
+    const BG_HEADER: Color32 = Color32::from_rgb(11, 17, 29);
+    const BG_TAB_IDLE: Color32 = Color32::from_rgb(13, 20, 34);
+    const BG_TAB_ACT: Color32 = Color32::from_rgb(18, 30, 50);
+    const BORDER: Color32 = Color32::from_rgb(34, 52, 82);
+    const BORDER_HI: Color32 = Color32::from_rgb(68, 102, 150);
+    const COL_CYAN: Color32 = Color32::from_rgb(0, 232, 255);
+    const TEXT_HI: Color32 = Color32::from_rgb(245, 250, 255);
+    const TEXT_MID: Color32 = Color32::from_rgb(170, 194, 224);
+
+    style.dock_area_padding = Some(Margin::same(8));
+    style.main_surface_border_stroke = Stroke::new(1.0_f32, BORDER);
+    style.main_surface_border_rounding = CornerRadius::ZERO;
+
+    // Crisp draggable splitters
+    style.separator.width = 5.0;
+    style.separator.extra_interact_width = 6.0;
+    style.separator.color_idle = BG_VOID;
+    style.separator.color_hovered = COL_CYAN;
+    style.separator.color_dragged = TEXT_HI;
+
+    // Zero rounded corners on tab bar
+    style.tab_bar.bg_fill = BG_HEADER;
+    style.tab_bar.height = 28.0;
+    style.tab_bar.corner_radius = CornerRadius::ZERO;
+    style.tab_bar.hline_color = BORDER;
+    style.tab_bar.fill_tab_bar = false;
+
+    // Tab interaction states (zero rounding!)
+    for t in [
+        &mut style.tab.active,
+        &mut style.tab.inactive,
+        &mut style.tab.focused,
+        &mut style.tab.hovered,
+        &mut style.tab.inactive_with_kb_focus,
+        &mut style.tab.active_with_kb_focus,
+        &mut style.tab.focused_with_kb_focus,
+    ] {
+        t.corner_radius = CornerRadius::ZERO;
+        t.outline_color = BORDER;
+        t.bg_fill = BG_TAB_IDLE;
+        t.text_color = TEXT_MID;
+    }
+    style.tab.active.bg_fill = BG_TAB_ACT;
+    style.tab.active.outline_color = BORDER_HI;
+    style.tab.active.text_color = TEXT_HI;
+    style.tab.focused.bg_fill = BG_TAB_ACT;
+    style.tab.focused.outline_color = COL_CYAN;
+    style.tab.focused.text_color = TEXT_HI;
+    style.tab.hovered.bg_fill = Color32::from_rgb(22, 36, 62);
+    style.tab.hovered.outline_color = COL_CYAN;
+    style.tab.hovered.text_color = TEXT_HI;
+
+    style.tab.hline_below_active_tab_name = false;
+    style.tab.tab_body.corner_radius = CornerRadius::ZERO;
+    style.tab.tab_body.bg_fill = BG_PANEL;
+    style.tab.tab_body.stroke = Stroke::new(1.0_f32, BORDER);
+    style.tab.tab_body.inner_margin = Margin::same(9);
+
+    // Tab bar buttons (+ add pane, × close)
+    style.buttons.add_tab_align = TabAddAlign::Right;
+    style.buttons.add_tab_color = COL_CYAN;
+    style.buttons.add_tab_active_color = TEXT_HI;
+    style.buttons.add_tab_bg_fill = BG_TAB_IDLE;
+    style.buttons.add_tab_border_color = BORDER;
+    style.buttons.close_tab_color = TEXT_MID;
+    style.buttons.close_tab_active_color = Color32::from_rgb(255, 42, 96);
+    style.buttons.close_tab_bg_fill = BG_TAB_ACT;
+
+    style.overlay.overlay_type = OverlayType::HighlightedAreas;
+    style.overlay.selection_color = Color32::from_rgba_unmultiplied(0, 232, 255, 42);
+    style.overlay.selection_stroke_width = 1.5;
+
+    style
+}

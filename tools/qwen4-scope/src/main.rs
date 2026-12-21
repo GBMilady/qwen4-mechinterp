@@ -1,3 +1,4 @@
+mod dock;
 mod kiroku;
 mod net;
 mod types;
@@ -514,7 +515,7 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v0.9 — Whole-Brain 3D Neural Telemetry, Inner-Thought, Workspace & RPE Console")
+            .with_title("QWEN4-SCOPE v1.0 — Composable Multi-Window 3D Neural Telemetry Workbench")
             .with_inner_size([1660.0, 1020.0])
             .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()

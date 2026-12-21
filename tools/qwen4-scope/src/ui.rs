@@ -1,3 +1,4 @@
+use crate::dock::{build_cyber_dock_style, ScopePane, WorkspacePreset, WorkspaceTab};
 use crate::net::{
     spawn_chat_stream, spawn_consent_post, spawn_live_consent_handshake, spawn_steering_post,
 };
@@ -7,17 +8,17 @@ use crate::types::{
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame,
-    Margin, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2, ViewportBuilder,
-    ViewportId,
+    Id, Margin, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2, ViewportBuilder,
+    ViewportId, WidgetText,
 };
-use std::collections::{BTreeMap, HashMap};
+use egui_dock::{DockArea, NodeIndex, SurfaceIndex, TabStyle, TabViewer};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 // ── HIGH-CONTRAST OBSIDIAN & DISTINCT NON-REPEATING SIGNAL PALETTE ──
 const BG_VOID: Color32 = Color32::from_rgb(3, 5, 10);
 const BG_PANEL: Color32 = Color32::from_rgb(8, 12, 21);
-const BG_HEADER: Color32 = Color32::from_rgb(13, 20, 34);
 const BG_WELL: Color32 = Color32::from_rgb(4, 7, 14);
 const BG_CTRL: Color32 = Color32::from_rgb(15, 23, 39);
 
@@ -69,59 +70,6 @@ enum ChatColorMode {
     Valence,
     Turbulence,
     Confidence,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CortexTab {
-    Spine3D,
-    InnerThought,
-    Workspace,
-    Stage2Gates,
-    Neurons,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RightTab {
-    LiveStream,
-    SteeringDeck,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-struct DetachedWindows {
-    manifold: bool,
-    oscilloscope: bool,
-    steering_telemetry: bool,
-    cortex_spine: bool,
-    inner_thought: bool,
-    workspace: bool,
-    stage2_gates: bool,
-    neuron_rack: bool,
-    live_stream: bool,
-    steering_deck: bool,
-}
-
-impl DetachedWindows {
-    fn count(&self) -> usize {
-        [
-            self.manifold,
-            self.oscilloscope,
-            self.steering_telemetry,
-            self.cortex_spine,
-            self.inner_thought,
-            self.workspace,
-            self.stage2_gates,
-            self.neuron_rack,
-            self.live_stream,
-            self.steering_deck,
-        ]
-        .into_iter()
-        .filter(|&x| x)
-        .count()
-    }
-
-    fn dock_all(&mut self) {
-        *self = Self::default();
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -366,13 +314,14 @@ pub struct Qwen4ScopeApp {
     chat_cancel: Arc<AtomicBool>,
 
     chat_color_mode: ChatColorMode,
-    cortex_tab: CortexTab,
-    right_tab: RightTab,
-    bottom_drawer_open: bool,
     windows_menu_open: bool,
+    add_pane_menu_open: bool,
     thoughts_tray_open: bool,
     token_log_open: bool,
-    detached: DetachedWindows,
+    workspaces: Vec<WorkspaceTab>,
+    active_workspace: usize,
+    next_workspace_id: u64,
+    detached_panes: BTreeSet<ScopePane>,
     channels: ScopeChannels,
     show_l10_link: bool,
     cam: Camera3D,
@@ -421,13 +370,18 @@ impl Qwen4ScopeApp {
             max_tokens: 180,
             chat_cancel: Arc::new(AtomicBool::new(false)),
             chat_color_mode: ChatColorMode::Valence,
-            cortex_tab: CortexTab::Spine3D,
-            right_tab: RightTab::LiveStream,
-            bottom_drawer_open: true,
             windows_menu_open: false,
+            add_pane_menu_open: false,
             thoughts_tray_open: true,
             token_log_open: true,
-            detached: DetachedWindows::default(),
+            workspaces: vec![
+                WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false),
+                WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false),
+                WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false),
+            ],
+            active_workspace: 0,
+            next_workspace_id: 4,
+            detached_panes: BTreeSet::new(),
             channels: ScopeChannels::default(),
             show_l10_link: true,
             cam: Camera3D::default(),
@@ -773,108 +727,199 @@ impl Qwen4ScopeApp {
         self.chat_cancel.store(true, Ordering::Relaxed);
     }
 
-    // ── SHARED REUSABLE MODULE RENDERERS (IDENTICAL WHEN DOCKED OR POPPED OUT TO NATIVE OS WINDOW!) ──
-
-    fn render_manifold_panel(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, is_external: bool) {
-        ui.spacing_mut().item_spacing = Vec2::new(6.0, 7.0);
-        let corr_lbl = format!("rV {:.2} · rA {:.2}", self.atlas.l27_rv, self.atlas.l27_ra);
-        panel_title_bar(ui, "01 // 3D HOLOGRAPHIC EMOTION MANIFOLD (L27)", COL_VALENCE, |ui| {
-            let pop_lbl = if is_external { "↙ DOCK" } else { "↗ POP OUT" };
-            if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
-                self.detached.manifold = !is_external;
-            }
-            if tactical_btn(ui, "RESET", TEXT_MID, false, None).clicked() {
-                self.cam = Camera3D::default();
-            }
-            let view_lbl = if self.cam.top_down { "3D VIEW" } else { "2D TOP" };
-            if tactical_btn(ui, view_lbl, COL_AROUSAL, self.cam.top_down, None).clicked() {
-                self.cam.top_down = !self.cam.top_down;
-            }
-            if tactical_btn(ui, "ORBIT", COL_VALENCE, self.cam.auto_orbit && !self.cam.top_down, None).clicked() {
-                self.cam.auto_orbit = !self.cam.auto_orbit;
-                if self.cam.auto_orbit {
-                    self.cam.top_down = false;
-                }
-            }
-            if tactical_btn(ui, "L10→L27", COL_L10, self.show_l10_link, None).clicked() {
-                self.show_l10_link = !self.show_l10_link;
-            }
-            ui.label(RichText::new(corr_lbl).font(mono_font(11.0)).color(TEXT_MID));
-        });
-
-        let canvas_h = (ui.available_height() - 32.0).max(170.0);
-        draw_3d_emotion_manifold(
-            ui,
-            &self.atlas,
-            &snap.trail,
-            &self.smoother,
-            snap.latest.as_ref(),
-            &snap.steering,
-            &mut self.cam,
-            self.show_l10_link,
-            snap.pulse,
-            snap.time_s,
-            Vec2::new(ui.available_width(), canvas_h),
-        );
-        draw_top5_bar_strip(ui, snap.latest.as_ref());
-    }
-
-    fn render_oscilloscope_panel(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, is_external: bool) {
-        ui.spacing_mut().item_spacing = Vec2::new(5.0, 6.0);
-        panel_title_bar(ui, "02 // PRECISION NEURAL OSCILLOSCOPE", COL_TURB, |ui| {
-            let pop_lbl = if is_external { "↙ DOCK" } else { "↗ POP OUT" };
-            if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
-                self.detached.oscilloscope = !is_external;
-            }
-            channel_toggle(ui, &mut self.channels.rpe, "RPE", COL_RPE);
-            channel_toggle(ui, &mut self.channels.entropy, "BITS", COL_ENTROPY);
-            channel_toggle(ui, &mut self.channels.turb, "TURB", COL_TURB);
-            channel_toggle(ui, &mut self.channels.v10, "L10", COL_L10);
-            channel_toggle(ui, &mut self.channels.a27, "ARO", COL_AROUSAL);
-            channel_toggle(ui, &mut self.channels.v27, "VAL", COL_VALENCE);
-        });
-
-        let scope_h = ui.available_height().max(118.0);
-        draw_compact_future_oscilloscope(
-            ui,
-            &snap.wave,
-            &snap.relief_markers,
-            snap.total_events,
-            self.channels,
-            snap.pulse,
-            Vec2::new(ui.available_width(), scope_h),
-        );
-    }
-
-    fn render_steering_telemetry_panel(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, is_external: bool) {
+    // ── UNIFIED 10-PANE RENDERER (WORKS IDENTICALLY INSIDE COMPOSABLE DOCK OR NATIVE OS WINDOW!) ──
+    fn render_pane_contents(&mut self, ui: &mut egui::Ui, pane: ScopePane, snap: &FrameSnapshot, is_external: bool, id_suffix: &str) {
         ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-        let sha_tag = if snap.steering.lease.receipt_sha256.len() >= 10 {
-            format!("SHA:{}", &snap.steering.lease.receipt_sha256[..10])
-        } else {
-            "NO LEASE".to_string()
-        };
-        panel_title_bar(ui, "03 // SELF-STEERING & RELIEF TELEMETRY", COL_DECK, |ui| {
-            let pop_lbl = if is_external { "↙ DOCK" } else { "↗ POP OUT" };
-            if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
-                self.detached.steering_telemetry = !is_external;
-            }
-            ui.label(
-                RichText::new(sha_tag)
-                    .font(mono_font(11.0))
-                    .color(if snap.lease_live { COL_LEASE } else { TEXT_DIM }),
-            );
-        });
+        let pop_lbl = if is_external { "↙ DOCK" } else { "↗ POP OUT" };
 
-        let body_h = ui.available_height().max(90.0);
-        draw_always_visible_steering_telemetry(
-            ui,
-            &snap.steering,
-            &self.smoother,
-            snap.latest.as_ref(),
-            &snap.relief_markers,
-            snap.lease_rem_s,
-            body_h,
-        );
+        match pane {
+            ScopePane::Manifold3D => {
+                let corr_lbl = format!("rV {:.2} · rA {:.2}", self.atlas.l27_rv, self.atlas.l27_ra);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("3D EMOTION MANIFOLD (L27)").font(display_font(13.2)).color(COL_VALENCE));
+                    ui.label(RichText::new(corr_lbl).font(mono_font(10.8)).color(TEXT_DIM));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                        if tactical_btn(ui, "RESET", TEXT_MID, false, None).clicked() {
+                            self.cam = Camera3D::default();
+                        }
+                        let view_lbl = if self.cam.top_down { "3D" } else { "2D TOP" };
+                        if tactical_btn(ui, view_lbl, COL_AROUSAL, self.cam.top_down, None).clicked() {
+                            self.cam.top_down = !self.cam.top_down;
+                        }
+                        if tactical_btn(ui, "ORBIT", COL_VALENCE, self.cam.auto_orbit && !self.cam.top_down, None).clicked() {
+                            self.cam.auto_orbit = !self.cam.auto_orbit;
+                            if self.cam.auto_orbit { self.cam.top_down = false; }
+                        }
+                        if tactical_btn(ui, "L10→L27", COL_L10, self.show_l10_link, None).clicked() {
+                            self.show_l10_link = !self.show_l10_link;
+                        }
+                    });
+                });
+                let canvas_h = (ui.available_height() - 30.0).max(140.0);
+                draw_3d_emotion_manifold(
+                    ui,
+                    &self.atlas,
+                    &snap.trail,
+                    &self.smoother,
+                    snap.latest.as_ref(),
+                    &snap.steering,
+                    &mut self.cam,
+                    self.show_l10_link,
+                    snap.pulse,
+                    snap.time_s,
+                    Vec2::new(ui.available_width(), canvas_h),
+                );
+                draw_top5_bar_strip(ui, snap.latest.as_ref());
+            }
+            ScopePane::Oscilloscope => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("PRECISION OSCILLOSCOPE").font(display_font(13.2)).color(COL_TURB));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                        channel_toggle(ui, &mut self.channels.rpe, "RPE", COL_RPE);
+                        channel_toggle(ui, &mut self.channels.entropy, "BITS", COL_ENTROPY);
+                        channel_toggle(ui, &mut self.channels.turb, "TURB", COL_TURB);
+                        channel_toggle(ui, &mut self.channels.v10, "L10", COL_L10);
+                        channel_toggle(ui, &mut self.channels.a27, "ARO", COL_AROUSAL);
+                        channel_toggle(ui, &mut self.channels.v27, "VAL", COL_VALENCE);
+                    });
+                });
+                let scope_h = ui.available_height().max(115.0);
+                draw_compact_future_oscilloscope(
+                    ui,
+                    &snap.wave,
+                    &snap.relief_markers,
+                    snap.total_events,
+                    self.channels,
+                    snap.pulse,
+                    Vec2::new(ui.available_width(), scope_h),
+                );
+            }
+            ScopePane::SteeringTelemetry => {
+                let sha_tag = if snap.steering.lease.receipt_sha256.len() >= 10 {
+                    format!("SHA:{}", &snap.steering.lease.receipt_sha256[..10])
+                } else {
+                    "NO LEASE".to_string()
+                };
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("SELF-STEERING & RELIEF TELEMETRY").font(display_font(13.2)).color(COL_DECK));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                        ui.label(RichText::new(sha_tag).font(mono_font(10.8)).color(if snap.lease_live { COL_LEASE } else { TEXT_DIM }));
+                    });
+                });
+                let body_h = ui.available_height().max(90.0);
+                draw_always_visible_steering_telemetry(
+                    ui,
+                    &snap.steering,
+                    &self.smoother,
+                    snap.latest.as_ref(),
+                    &snap.relief_markers,
+                    snap.lease_rem_s,
+                    body_h,
+                );
+            }
+            ScopePane::CortexSpine3D => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("3D 40-LAYER CORTEX SPINE").font(display_font(13.2)).color(COL_AROUSAL));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                let bh = ui.available_height().max(120.0);
+                draw_3d_cortex_spine(ui, &self.atlas, &snap.steering, snap.pulse, Vec2::new(ui.available_width(), bh));
+            }
+            ScopePane::InnerThought => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("INNER THOUGHTS, <think> TRACE & EMOTIONAL BRAKES").font(display_font(13.0)).color(COL_L10));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                let bh = ui.available_height().max(140.0);
+                draw_inner_thought_panel(
+                    ui,
+                    snap.latest.as_ref(),
+                    &self.smoother,
+                    &snap.wave,
+                    &snap.coherent_thoughts,
+                    &mut self.thoughts_tray_open,
+                    &mut self.token_log_open,
+                    snap.pulse,
+                    bh,
+                    id_suffix,
+                );
+            }
+            ScopePane::WorkspaceRpe => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("THOUGHT CHANNELS (C0–C3) & LIVE REWARD MONITOR").font(display_font(13.0)).color(COL_RPE));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                let bh = ui.available_height().max(140.0);
+                draw_global_workspace_panel(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, snap.pulse, bh);
+            }
+            ScopePane::Stage2Gates => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("MEMORY REFRESH GATES (GDN z) & SPOTLIGHT HEADS (QSA)").font(display_font(13.0)).color(COL_NULL));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                let bh = ui.available_height().max(140.0);
+                draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, bh);
+            }
+            ScopePane::ChampionRack => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("15 VERIFIED NEURAL & MoE CHAMPIONS").font(display_font(13.0)).color(COL_ENTROPY));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                let bh = ui.available_height().max(120.0);
+                draw_champion_rack(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, bh, id_suffix);
+            }
+            ScopePane::LiveStream => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("LIVE TOKEN STREAM ({})", snap.live_tokens.len())).font(display_font(13.0)).color(COL_LEASE));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                self.render_live_stream_body(ui, snap, id_suffix);
+            }
+            ScopePane::SteeringDeck => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("PATCH 0074c CONSENT LEASE & STEERING DECK").font(display_font(13.0)).color(COL_DECK));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                self.render_steering_deck_body(ui, snap, id_suffix);
+            }
+        }
     }
 
     fn render_live_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
@@ -1184,16 +1229,20 @@ impl Qwen4ScopeApp {
             });
     }
 
-    // ── SPAWN & RENDER DETACHED NATIVE OS VIEWPORTS (MULTI-WINDOW WORKSPACE) ──
+    // ── SPAWN & RENDER DETACHED NATIVE OS VIEWPORTS FOR ANY OF THE 10 PANES! ──
     fn render_detached_viewports(&mut self, ctx: &egui::Context, snap: &FrameSnapshot) {
-        if self.detached.manifold {
+        let open_panes: Vec<ScopePane> = self.detached_panes.iter().copied().collect();
+        for pane in open_panes {
             let mut keep = true;
+            let [w, h] = pane.default_window_size();
+            let vp_id = ViewportId::from_hash_of(format!("qwen4_vp_{pane:?}"));
+            let id_sfx = format!("ext_{pane:?}");
             ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_manifold"),
+                vp_id,
                 ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 01 · 3D Holographic Emotion Manifold")
-                    .with_inner_size([960.0, 680.0])
-                    .with_min_inner_size([560.0, 420.0]),
+                    .with_title(pane.window_title())
+                    .with_inner_size([w, h])
+                    .with_min_inner_size([520.0, 300.0]),
                 |vctx, _| {
                     if vctx.input(|i| i.viewport().close_requested()) {
                         keep = false;
@@ -1202,324 +1251,91 @@ impl Qwen4ScopeApp {
                         .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
                         .show(vctx, |ui| {
                             let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_VALENCE, |ui| {
-                                self.render_manifold_panel(ui, snap, true);
+                            exact_cyber_panel(ui, sz, pane.accent(), |ui| {
+                                self.render_pane_contents(ui, pane, snap, true, &id_sfx);
                             });
                         });
                 },
             );
             if !keep {
-                self.detached.manifold = false;
+                self.detached_panes.remove(&pane);
             }
         }
+    }
+}
 
-        if self.detached.oscilloscope {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_scope"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 02 · Precision Neural Oscilloscope")
-                    .with_inner_size([980.0, 420.0])
-                    .with_min_inner_size([560.0, 260.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_TURB, |ui| {
-                                self.render_oscilloscope_panel(ui, snap, true);
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.oscilloscope = false;
-            }
-        }
+struct ScopeTabViewer<'a> {
+    app: &'a mut Qwen4ScopeApp,
+    snap: &'a FrameSnapshot,
+    ws_id: u64,
+    pending_adds: &'a mut Vec<(SurfaceIndex, NodeIndex, ScopePane)>,
+}
 
-        if self.detached.steering_telemetry {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_steer_tel"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 03 · Self-Steering & 4-Tier Relief Telemetry")
-                    .with_inner_size([780.0, 340.0])
-                    .with_min_inner_size([520.0, 240.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_DECK, |ui| {
-                                self.render_steering_telemetry_panel(ui, snap, true);
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.steering_telemetry = false;
-            }
-        }
+impl<'a> TabViewer for ScopeTabViewer<'a> {
+    type Tab = ScopePane;
 
-        if self.detached.cortex_spine {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_spine3d"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 04A · 3D 40-Layer Cortex Spine")
-                    .with_inner_size([1020.0, 440.0])
-                    .with_min_inner_size([620.0, 280.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_AROUSAL, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "04A // 3D 40-LAYER CORTEX SPINE", COL_AROUSAL, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                let bh = ui.available_height().max(150.0);
-                                draw_3d_cortex_spine(ui, &self.atlas, &snap.steering, snap.pulse, Vec2::new(ui.available_width(), bh));
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.cortex_spine = false;
-            }
-        }
+    fn title(&mut self, tab: &mut Self::Tab) -> WidgetText {
+        RichText::new(tab.tab_title())
+            .font(display_font(12.2))
+            .color(tab.accent())
+            .into()
+    }
 
-        if self.detached.inner_thought {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_inner_thought"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 04B · Unspoken Inner Thoughts (Private vs Spoken)")
-                    .with_inner_size([940.0, 430.0])
-                    .with_min_inner_size([620.0, 300.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_L10, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "04B // UNSPOKEN INNER THOUGHTS (PRIVATE BRAIN vs SPOKEN OUTPUT)", COL_L10, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                let bh = ui.available_height().max(160.0);
-                                draw_inner_thought_panel(
-                                    ui,
-                                    snap.latest.as_ref(),
-                                    &self.smoother,
-                                    &snap.wave,
-                                    &snap.coherent_thoughts,
-                                    &mut self.thoughts_tray_open,
-                                    &mut self.token_log_open,
-                                    snap.pulse,
-                                    bh,
-                                    "ext",
-                                );
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.inner_thought = false;
-            }
-        }
+    fn id(&mut self, tab: &mut Self::Tab) -> Id {
+        Id::new(("qwen4_dock_tab", self.ws_id, *tab))
+    }
 
-        if self.detached.workspace {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_workspace"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 04C · Thought Broadcast Channels & Live Reward (Dopamine)")
-                    .with_inner_size([940.0, 430.0])
-                    .with_min_inner_size([620.0, 300.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_RPE, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "04C // THOUGHT BROADCAST CHANNELS & LIVE REWARD MONITOR", COL_RPE, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                let bh = ui.available_height().max(160.0);
-                                draw_global_workspace_panel(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, snap.pulse, bh);
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.workspace = false;
-            }
-        }
+    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
+        let sfx = format!("ws{}_{tab:?}", self.ws_id);
+        self.app.render_pane_contents(ui, *tab, self.snap, false, &sfx);
+    }
 
-        if self.detached.stage2_gates {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_stage2_gates"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 04E · Memory Refresh Gates (GDN z) & Spotlight Attention Heads (QSA)")
-                    .with_inner_size([940.0, 440.0])
-                    .with_min_inner_size([620.0, 300.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_NULL, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "04E // MEMORY REFRESH GATES (GDN z) & SPOTLIGHT ATTENTION HEADS (QSA)", COL_NULL, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                let bh = ui.available_height().max(160.0);
-                                draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, bh);
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.stage2_gates = false;
-            }
-        }
-
-        if self.detached.neuron_rack {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_neurons"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 04B · Champion Neuron & MoE Expert Rack")
-                    .with_inner_size([920.0, 460.0])
-                    .with_min_inner_size([620.0, 320.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_ENTROPY, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "04B // CHAMPION NEURON & MoE EXPERT RACK", COL_ENTROPY, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                let bh = ui.available_height().max(180.0);
-                                draw_champion_rack(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, bh);
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.neuron_rack = false;
-            }
-        }
-
-        if self.detached.live_stream {
-            let mut keep = true;
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_livestream"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 05A · Live Token Stream & Kiroku Session")
-                    .with_inner_size([800.0, 540.0])
-                    .with_min_inner_size([520.0, 340.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, COL_LEASE, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, &format!("05A // LIVE TOKEN STREAM ({})", snap.live_tokens.len()), COL_LEASE, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                self.render_live_stream_body(ui, snap, "ext");
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.live_stream = false;
-            }
-        }
-
-        if self.detached.steering_deck {
-            let mut keep = true;
-            let accent = if snap.steering.active {
-                if snap.is_null_armed { COL_NULL } else { COL_VALENCE }
-            } else if snap.lease_live {
-                COL_LEASE
+    fn context_menu(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab, _surface: SurfaceIndex, _node: NodeIndex) {
+        let pane = *tab;
+        let is_ext = self.app.detached_panes.contains(&pane);
+        let lbl = if is_ext { "↙ Close External Window" } else { "↗ Pop Out to Native macOS Window" };
+        if ui.button(RichText::new(lbl).font(mono_font(11.5)).color(COL_VALENCE)).clicked() {
+            if is_ext {
+                self.app.detached_panes.remove(&pane);
             } else {
-                COL_KILL
-            };
-            ctx.show_viewport_immediate(
-                ViewportId::from_hash_of("qwen4_vp_steerdeck"),
-                ViewportBuilder::default()
-                    .with_title("QWEN4-SCOPE // 05B · Patch 0074c Consent Lease & Steering Deck")
-                    .with_inner_size([740.0, 500.0])
-                    .with_min_inner_size([520.0, 340.0]),
-                |vctx, _| {
-                    if vctx.input(|i| i.viewport().close_requested()) {
-                        keep = false;
-                    }
-                    egui::CentralPanel::default()
-                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
-                        .show(vctx, |ui| {
-                            let sz = ui.available_size();
-                            exact_cyber_panel(ui, sz, accent, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "05B // PATCH 0074c CONSENT LEASE & STEERING DECK", accent, |ui| {
-                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
-                                        keep = false;
-                                    }
-                                });
-                                self.render_steering_deck_body(ui, snap, "ext");
-                            });
-                        });
-                },
-            );
-            if !keep {
-                self.detached.steering_deck = false;
+                self.app.detached_panes.insert(pane);
+            }
+            ui.close_menu();
+        }
+    }
+
+    fn add_popup(&mut self, ui: &mut egui::Ui, surface: SurfaceIndex, node: NodeIndex) {
+        ui.set_min_width(210.0);
+        ui.label(RichText::new("ADD TELEMETRY PANE").font(display_font(12.0)).color(COL_AROUSAL));
+        ui.separator();
+        for pane in ScopePane::ALL {
+            if ui
+                .button(RichText::new(pane.tab_title()).font(mono_font(11.4)).color(pane.accent()))
+                .clicked()
+            {
+                self.pending_adds.push((surface, node, pane));
+                ui.close_menu();
             }
         }
+    }
+
+    fn tab_style_override(&self, tab: &Self::Tab, global_style: &TabStyle) -> Option<TabStyle> {
+        let mut st = global_style.clone();
+        let acc = tab.accent();
+        st.active.outline_color = acc;
+        st.active.text_color = TEXT_HI;
+        st.focused.outline_color = acc;
+        st.focused.text_color = TEXT_HI;
+        st.hovered.outline_color = acc;
+        Some(st)
+    }
+
+    fn allowed_in_windows(&self, _tab: &mut Self::Tab) -> bool {
+        false
+    }
+
+    fn scroll_bars(&self, _tab: &Self::Tab) -> [bool; 2] {
+        [false, false]
     }
 }
 
@@ -1593,50 +1409,27 @@ impl eframe::App for Qwen4ScopeApp {
         if snap.lease_live && self.alpha > snap.steering.lease.max_alpha {
             self.alpha = snap.steering.lease.max_alpha;
         }
-
-        // Auto-select remaining docked tab if the active tab gets popped out
-        let cortex_tab_detached = match self.cortex_tab {
-            CortexTab::Spine3D => self.detached.cortex_spine,
-            CortexTab::InnerThought => self.detached.inner_thought,
-            CortexTab::Workspace => self.detached.workspace,
-            CortexTab::Stage2Gates => self.detached.stage2_gates,
-            CortexTab::Neurons => self.detached.neuron_rack,
-        };
-        if cortex_tab_detached {
-            if !self.detached.cortex_spine {
-                self.cortex_tab = CortexTab::Spine3D;
-            } else if !self.detached.inner_thought {
-                self.cortex_tab = CortexTab::InnerThought;
-            } else if !self.detached.workspace {
-                self.cortex_tab = CortexTab::Workspace;
-            } else if !self.detached.stage2_gates {
-                self.cortex_tab = CortexTab::Stage2Gates;
-            } else if !self.detached.neuron_rack {
-                self.cortex_tab = CortexTab::Neurons;
-            }
-        }
-        if self.right_tab == RightTab::LiveStream && self.detached.live_stream && !self.detached.steering_deck {
-            self.right_tab = RightTab::SteeringDeck;
-        } else if self.right_tab == RightTab::SteeringDeck && self.detached.steering_deck && !self.detached.live_stream {
-            self.right_tab = RightTab::LiveStream;
+        if self.active_workspace >= self.workspaces.len() {
+            self.active_workspace = 0;
         }
 
         let t1_cnt = snap.relief_markers.iter().filter(|r| r.tier == 1).count();
         let t2_cnt = snap.relief_markers.iter().filter(|r| r.tier == 2).count();
         let t3_cnt = snap.relief_markers.iter().filter(|r| r.tier == 3).count();
         let t4_cnt = snap.relief_markers.iter().filter(|r| r.tier == 4).count();
-        let ext_cnt = self.detached.count();
+        let ext_cnt = self.detached_panes.len();
 
-        // ── TOP COMMAND HEADER + WINDOWS MANAGER + ZERO-CLIP TURBULENCE & READ-ONLY 4-TIER ANNUNCIATOR ──
-        egui::TopBottomPanel::top("top_command_v8")
+        // ── TOP COMMAND HEADER + MAIN APP WORKSPACE TABS + TURBULENCE & 4-TIER ANNUNCIATOR ──
+        egui::TopBottomPanel::top("top_command_v10")
             .frame(
                 Frame::new()
                     .fill(BG_PANEL)
                     .stroke(Stroke::new(1.0_f32, BORDER))
                     .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::symmetric(14, 10)),
+                    .inner_margin(Margin::symmetric(14, 9)),
             )
             .show(ctx, |ui| {
+                // Row 1: Brand + Live Status + Multi-Window Launcher + Kill Switch
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
                     let (icon_r, _) = ui.allocate_exact_size(Vec2::new(17.0, 17.0), Sense::hover());
@@ -1652,14 +1445,14 @@ impl eframe::App for Qwen4ScopeApp {
                         Color32::from_rgba_unmultiplied(COL_VALENCE.r(), COL_VALENCE.g(), COL_VALENCE.b(), (145.0 + pulse * 110.0) as u8),
                         Stroke::new(1.4_f32, COL_VALENCE),
                     ));
-                    ui.label(RichText::new("QWEN4-SCOPE").font(display_font(21.0)).color(TEXT_HI));
+                    ui.label(RichText::new("QWEN4-SCOPE").font(display_font(20.5)).color(TEXT_HI));
                     ui.label(
-                        RichText::new("3D NEURAL TELEMETRY & MULTI-WINDOW STEERING CONSOLE")
-                            .font(mono_font(11.6))
+                        RichText::new("COMPOSABLE 3D NEURAL TELEMETRY WORKBENCH")
+                            .font(mono_font(11.4))
                             .color(TEXT_MID),
                     );
                     if let Some(url) = &self.web_url {
-                        ui.label(RichText::new(format!("[{url}]")).font(mono_font(11.0)).color(TEXT_DIM));
+                        ui.label(RichText::new(format!("[{url}]")).font(mono_font(10.8)).color(TEXT_DIM));
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1668,10 +1461,6 @@ impl eframe::App for Qwen4ScopeApp {
                             if tactical_btn(ui, "■ KILL & REVOKE", COL_KILL, true, Some(130.0)).clicked() {
                                 self.disarm_and_revoke(true);
                             }
-                        }
-                        let drawer_lbl = if self.bottom_drawer_open { "▼ HIDE DECK" } else { "▲ SHOW DECK" };
-                        if tactical_btn(ui, drawer_lbl, COL_DECK, false, None).clicked() {
-                            self.bottom_drawer_open = !self.bottom_drawer_open;
                         }
                         let win_lbl = if ext_cnt > 0 {
                             format!("⊞ WINDOWS ({ext_cnt} EXT)")
@@ -1708,63 +1497,136 @@ impl eframe::App for Qwen4ScopeApp {
                     });
                 });
 
-                // Collapsible Multi-Window Launcher Strip (spawn/dock ANY of the 7 modules in one click!)
-                if self.windows_menu_open {
-                    ui.add_space(7.0);
+                ui.add_space(7.0);
+
+                // Row 2: MAIN APP WORKSPACE TABS (Composable Custom Layouts!) + Add Pane + Reset Tab
+                let mut close_ws_idx: Option<usize> = None;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(5.0, 0.0);
+                    ui.label(RichText::new("WORKSPACES:").font(display_font(12.2)).color(TEXT_DIM));
+                    for idx in 0..self.workspaces.len() {
+                        let is_act = idx == self.active_workspace;
+                        let name = self.workspaces[idx].name.clone();
+                        let closeable = self.workspaces[idx].closeable;
+                        if tactical_btn(ui, &name, if is_act { COL_VALENCE } else { TEXT_MID }, is_act, None).clicked() {
+                            self.active_workspace = idx;
+                        }
+                        if closeable && tactical_btn(ui, "×", COL_KILL, false, None).clicked() {
+                            close_ws_idx = Some(idx);
+                        }
+                    }
+                    if tactical_btn(ui, "+ NEW TAB", COL_LEASE, false, None)
+                        .on_hover_text("Create a new custom composable workspace tab.")
+                        .clicked()
+                    {
+                        let id = self.next_workspace_id;
+                        self.next_workspace_id += 1;
+                        self.workspaces.push(WorkspaceTab::from_preset(
+                            id,
+                            format!("CUSTOM {id}"),
+                            WorkspacePreset::Custom,
+                            true,
+                        ));
+                        self.active_workspace = self.workspaces.len() - 1;
+                    }
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
+                        if tactical_btn(ui, "↺ RESET LAYOUT", TEXT_MID, false, None)
+                            .on_hover_text("Reset the active workspace tab back to its default pane arrangement.")
+                            .clicked()
+                        {
+                            self.workspaces[self.active_workspace].reset_layout();
+                        }
+                        if tactical_btn(ui, "+ ADD PANE", COL_VALENCE, self.add_pane_menu_open, None)
+                            .on_hover_text("Add or focus any of the 10 telemetry panes inside the active workspace tab.")
+                            .clicked()
+                        {
+                            self.add_pane_menu_open = !self.add_pane_menu_open;
+                        }
+                        ui.label(
+                            RichText::new("Drag tabs to rearrange · Drag borders to resize · Right-click tab to pop out")
+                                .font(mono_font(10.5))
+                                .color(TEXT_DIM),
+                        );
+                    });
+                });
+                if let Some(ci) = close_ws_idx {
+                    if self.workspaces.len() > 1 {
+                        self.workspaces.remove(ci);
+                        if self.active_workspace >= self.workspaces.len() {
+                            self.active_workspace = self.workspaces.len() - 1;
+                        }
+                    }
+                }
+
+                // Quick "+ ADD PANE" strip for the active composable workspace
+                if self.add_pane_menu_open {
+                    ui.add_space(6.0);
                     Frame::new()
                         .fill(BG_WELL)
-                        .stroke(Stroke::new(1.0_f32, BORDER_HI))
+                        .stroke(Stroke::new(1.0_f32, COL_VALENCE))
                         .corner_radius(CornerRadius::ZERO)
-                        .inner_margin(Margin::symmetric(10, 6))
+                        .inner_margin(Margin::symmetric(10, 5))
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
-                                ui.label(RichText::new("MULTI-WINDOW WORKSPACE:").font(display_font(12.5)).color(COL_AROUSAL));
-                                let toggles: [(&str, Color32, bool); 10] = [
-                                    ("01 · 3D MANIFOLD", COL_VALENCE, self.detached.manifold),
-                                    ("02 · OSCILLOSCOPE", COL_TURB, self.detached.oscilloscope),
-                                    ("03 · SELF-STEERING", COL_DECK, self.detached.steering_telemetry),
-                                    ("04A · 3D SPINE", COL_AROUSAL, self.detached.cortex_spine),
-                                    ("04B · INNER THOUGHT", COL_L10, self.detached.inner_thought),
-                                    ("04C · WORKSPACE/RPE", COL_RPE, self.detached.workspace),
-                                    ("04D · 15 CHAMPIONS", COL_ENTROPY, self.detached.neuron_rack),
-                                    ("04E · Z-GATES / QSA", COL_NULL, self.detached.stage2_gates),
-                                    ("05A · LIVE STREAM", COL_LEASE, self.detached.live_stream),
-                                    ("05B · STEERING DECK", COL_DECK, self.detached.steering_deck),
-                                ];
-                                for (idx, (lbl, col, is_ext)) in toggles.into_iter().enumerate() {
-                                    let txt = if is_ext { format!("↙ {lbl} [EXT]") } else { format!("↗ {lbl}") };
-                                    if tactical_btn(ui, &txt, col, is_ext, None).clicked() {
-                                        match idx {
-                                            0 => self.detached.manifold = !self.detached.manifold,
-                                            1 => self.detached.oscilloscope = !self.detached.oscilloscope,
-                                            2 => self.detached.steering_telemetry = !self.detached.steering_telemetry,
-                                            3 => self.detached.cortex_spine = !self.detached.cortex_spine,
-                                            4 => self.detached.inner_thought = !self.detached.inner_thought,
-                                            5 => self.detached.workspace = !self.detached.workspace,
-                                            6 => self.detached.neuron_rack = !self.detached.neuron_rack,
-                                            7 => self.detached.stage2_gates = !self.detached.stage2_gates,
-                                            8 => self.detached.live_stream = !self.detached.live_stream,
-                                            _ => self.detached.steering_deck = !self.detached.steering_deck,
-                                        }
+                                ui.label(RichText::new("ADD / FOCUS PANE IN TAB:").font(display_font(12.0)).color(COL_VALENCE));
+                                for pane in ScopePane::ALL {
+                                    let present = self.workspaces[self.active_workspace].contains_pane(pane);
+                                    let txt = if present { format!("● {}", pane.tab_title()) } else { format!("+ {}", pane.tab_title()) };
+                                    if tactical_btn(ui, &txt, pane.accent(), present, None).clicked() {
+                                        self.workspaces[self.active_workspace].focus_or_push(pane);
                                     }
-                                }
-                                if ext_cnt > 0 && tactical_btn(ui, "↙ DOCK ALL", COL_KILL, true, None).clicked() {
-                                    self.detached.dock_all();
                                 }
                             });
                         });
                 }
 
-                ui.add_space(8.0);
+                // Multi-Window External OS Viewport Launcher Strip
+                if self.windows_menu_open {
+                    ui.add_space(6.0);
+                    Frame::new()
+                        .fill(BG_WELL)
+                        .stroke(Stroke::new(1.0_f32, BORDER_HI))
+                        .corner_radius(CornerRadius::ZERO)
+                        .inner_margin(Margin::symmetric(10, 5))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
+                                ui.label(RichText::new("EXTERNAL OS WINDOWS:").font(display_font(12.0)).color(COL_AROUSAL));
+                                for pane in ScopePane::ALL {
+                                    let is_ext = self.detached_panes.contains(&pane);
+                                    let txt = if is_ext {
+                                        format!("↙ {} [EXT]", pane.tab_title())
+                                    } else {
+                                        format!("↗ {}", pane.tab_title())
+                                    };
+                                    if tactical_btn(ui, &txt, pane.accent(), is_ext, None).clicked() {
+                                        if is_ext {
+                                            self.detached_panes.remove(&pane);
+                                        } else {
+                                            self.detached_panes.insert(pane);
+                                        }
+                                    }
+                                }
+                                if ext_cnt > 0 && tactical_btn(ui, "↙ CLOSE ALL EXT", COL_KILL, true, None).clicked() {
+                                    self.detached_panes.clear();
+                                }
+                            });
+                        });
+                }
 
-                // Row B: EXACT-WIDTH ZERO-SPACING SPLIT (58px tall — generous legibility, zero clip!)
+                ui.add_space(7.0);
+
+                // Row 3: PROMINENT TURBULENCE METER + READ-ONLY 4-TIER RELIEF ANNUNCIATORS
                 let full_w = ui.available_width().floor();
                 let split_gap = 10.0_f32;
                 let left_w = ((full_w - split_gap) * 0.42).floor();
                 let right_w = (full_w - split_gap - left_w).floor();
-                let bar_h = 58.0_f32;
+                let bar_h = 56.0_f32;
 
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -1823,303 +1685,47 @@ impl eframe::App for Qwen4ScopeApp {
                 });
             });
 
-        // ── CENTRAL WORKSPACE WITH SMART MULTI-WINDOW AUTO-REFLOW (ZERO BLANK VOID!) ──
-        let has_r1_left = !self.detached.manifold;
-        let has_r1_scope = !self.detached.oscilloscope;
-        let has_r1_steer = !self.detached.steering_telemetry;
-        let has_r1_right = has_r1_scope || has_r1_steer;
-        let has_row1 = has_r1_left || has_r1_right;
-
-        let has_r2_left = !self.detached.cortex_spine
-            || !self.detached.inner_thought
-            || !self.detached.workspace
-            || !self.detached.stage2_gates
-            || !self.detached.neuron_rack;
-        let has_r2_right = !self.detached.live_stream || !self.detached.steering_deck;
-        let has_row2 = self.bottom_drawer_open && (has_r2_left || has_r2_right);
+        // ── CENTRAL COMPOSABLE DOCKING CANVAS (DRAG, SPLIT, RESIZE, STACK FREELY!) ──
+        let dock_style = build_cyber_dock_style(ctx);
+        let ws_idx = self.active_workspace;
+        let ws_id = self.workspaces[ws_idx].id;
+        let mut active_dock = std::mem::replace(
+            &mut self.workspaces[ws_idx].dock,
+            egui_dock::DockState::new(vec![]),
+        );
+        let mut pending_adds: Vec<(SurfaceIndex, NodeIndex, ScopePane)> = Vec::new();
 
         egui::CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(BG_VOID)
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::same(10)),
-            )
+            .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::ZERO))
             .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing = Vec2::ZERO;
-                let avail = ui.available_size();
-                let gap = 10.0_f32;
-                let total_w = (avail.x - 1.0).floor().max(720.0);
-                let total_h = (avail.y - 1.0).floor().max(420.0);
-
-                if !has_row1 && !has_row2 {
-                    // All modules detached into external native macOS windows — sleek Command Hub!
-                    exact_cyber_panel(ui, Vec2::new(total_w, total_h), COL_AROUSAL, |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(total_h * 0.30);
-                            ui.label(RichText::new("ALL TELEMETRY MODULES RUNNING IN EXTERNAL WINDOWS").font(display_font(20.0)).color(COL_VALENCE));
-                            ui.add_space(10.0);
-                            ui.label(
-                                RichText::new("Use [⊞ WINDOWS] above or close any external window to re-dock it cleanly into the core console.")
-                                    .font(mono_font(12.8))
-                                    .color(TEXT_MID),
-                            );
-                            ui.add_space(16.0);
-                            if tactical_btn(ui, "↙ RE-DOCK ALL WINDOWS TO CORE CONSOLE", COL_LEASE, true, Some(340.0)).clicked() {
-                                self.detached.dock_all();
-                                self.bottom_drawer_open = true;
-                            }
-                        });
-                    });
-                    return;
-                }
-
-                let (row1_h, row2_h) = match (has_row1, has_row2) {
-                    (true, true) => {
-                        let r1 = ((total_h - gap) * 0.57).floor().max(310.0);
-                        let r2 = (total_h - gap - r1).floor().max(220.0);
-                        (r1, r2)
-                    }
-                    (true, false) => (total_h, 0.0),
-                    (false, true) => (0.0, total_h),
-                    (false, false) => (0.0, 0.0),
+                let mut viewer = ScopeTabViewer {
+                    app: self,
+                    snap: &snap,
+                    ws_id,
+                    pending_adds: &mut pending_adds,
                 };
-
-                // ═══ ROW 1 (SMART REFLOW WHEN 01, 02, OR 03 IS POPPED OUT) ═══
-                if has_row1 {
-                    let (r1_lw, r1_rw) = match (has_r1_left, has_r1_right) {
-                        (true, true) => {
-                            let lw = ((total_w - gap) * 0.52).floor().max(380.0);
-                            (lw, (total_w - gap - lw).floor().max(340.0))
-                        }
-                        (true, false) => (total_w, 0.0),
-                        (false, true) => (0.0, total_w),
-                        (false, false) => (0.0, 0.0),
-                    };
-
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::ZERO;
-
-                        if has_r1_left {
-                            exact_cyber_panel(ui, Vec2::new(r1_lw, row1_h), COL_VALENCE, |ui| {
-                                self.render_manifold_panel(ui, &snap, false);
-                            });
-                            if has_r1_right {
-                                ui.add_space(gap);
-                            }
-                        }
-
-                        if has_r1_right {
-                            let (scope_h, steer_h) = match (has_r1_scope, has_r1_steer) {
-                                (true, true) => {
-                                    let sh = ((row1_h - gap) * 0.56).floor().max(175.0);
-                                    (sh, (row1_h - gap - sh).floor().max(135.0))
-                                }
-                                (true, false) => (row1_h, 0.0),
-                                (false, true) => (0.0, row1_h),
-                                (false, false) => (0.0, 0.0),
-                            };
-
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(r1_rw, row1_h),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing = Vec2::ZERO;
-
-                                    if has_r1_scope {
-                                        exact_cyber_panel(ui, Vec2::new(r1_rw, scope_h), COL_TURB, |ui| {
-                                            self.render_oscilloscope_panel(ui, &snap, false);
-                                        });
-                                        if has_r1_steer {
-                                            ui.add_space(gap);
-                                        }
-                                    }
-
-                                    if has_r1_steer {
-                                        exact_cyber_panel(ui, Vec2::new(r1_rw, steer_h), COL_DECK, |ui| {
-                                            self.render_steering_telemetry_panel(ui, &snap, false);
-                                        });
-                                    }
-                                },
-                            );
-                        }
-                    });
-                }
-
-                // ═══ ROW 2 (COLLAPSIBLE & SMART REFLOW WHEN ANY TAB IS POPPED OUT!) ═══
-                if has_row2 {
-                    if has_row1 {
-                        ui.add_space(gap);
-                    }
-                    let (r2_lw, r2_rw) = match (has_r2_left, has_r2_right) {
-                        (true, true) => {
-                            let lw = ((total_w - gap) * 0.52).floor().max(380.0);
-                            (lw, (total_w - gap - lw).floor().max(340.0))
-                        }
-                        (true, false) => (total_w, 0.0),
-                        (false, true) => (0.0, total_w),
-                        (false, false) => (0.0, 0.0),
-                    };
-
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::ZERO;
-
-                        if has_r2_left {
-                            let c_accent = match self.cortex_tab {
-                                CortexTab::Spine3D => COL_AROUSAL,
-                                CortexTab::InnerThought => COL_L10,
-                                CortexTab::Workspace => COL_RPE,
-                                CortexTab::Stage2Gates => COL_NULL,
-                                CortexTab::Neurons => COL_ENTROPY,
-                            };
-                            exact_cyber_panel(ui, Vec2::new(r2_lw, row2_h), c_accent, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(4.0, 6.0);
-                                panel_title_bar(ui, "04 // CORTEX", c_accent, |ui| {
-                                    if tactical_btn(ui, "↗ POP", COL_DECK, false, None)
-                                        .on_hover_text("Detach the active tab into its own independent native macOS window.")
-                                        .clicked()
-                                    {
-                                        match self.cortex_tab {
-                                            CortexTab::Spine3D => self.detached.cortex_spine = true,
-                                            CortexTab::InnerThought => self.detached.inner_thought = true,
-                                            CortexTab::Workspace => self.detached.workspace = true,
-                                            CortexTab::Stage2Gates => self.detached.stage2_gates = true,
-                                            CortexTab::Neurons => self.detached.neuron_rack = true,
-                                        }
-                                    }
-                                    if !self.detached.neuron_rack {
-                                        if tactical_btn(ui, "CHAMPIONS", COL_ENTROPY, self.cortex_tab == CortexTab::Neurons, None).clicked() {
-                                            self.cortex_tab = CortexTab::Neurons;
-                                        }
-                                    }
-                                    if !self.detached.stage2_gates {
-                                        if tactical_btn(ui, "GATES/QSA", COL_NULL, self.cortex_tab == CortexTab::Stage2Gates, None).clicked() {
-                                            self.cortex_tab = CortexTab::Stage2Gates;
-                                        }
-                                    }
-                                    if !self.detached.workspace {
-                                        if tactical_btn(ui, "WORKSPACE", COL_RPE, self.cortex_tab == CortexTab::Workspace, None).clicked() {
-                                            self.cortex_tab = CortexTab::Workspace;
-                                        }
-                                    }
-                                    if !self.detached.inner_thought {
-                                        if tactical_btn(ui, "THOUGHTS", COL_L10, self.cortex_tab == CortexTab::InnerThought, None).clicked() {
-                                            self.cortex_tab = CortexTab::InnerThought;
-                                        }
-                                    }
-                                    if !self.detached.cortex_spine {
-                                        if tactical_btn(ui, "3D SPINE", COL_AROUSAL, self.cortex_tab == CortexTab::Spine3D, None).clicked() {
-                                            self.cortex_tab = CortexTab::Spine3D;
-                                        }
-                                    }
-                                });
-
-                                let body_h = ui.available_height().max(120.0);
-                                match self.cortex_tab {
-                                    CortexTab::Spine3D if !self.detached.cortex_spine => {
-                                        draw_3d_cortex_spine(
-                                            ui,
-                                            &self.atlas,
-                                            &snap.steering,
-                                            snap.pulse,
-                                            Vec2::new(ui.available_width(), body_h),
-                                        );
-                                    }
-                                    CortexTab::InnerThought if !self.detached.inner_thought => {
-                                        draw_inner_thought_panel(
-                                            ui,
-                                            snap.latest.as_ref(),
-                                            &self.smoother,
-                                            &snap.wave,
-                                            &snap.coherent_thoughts,
-                                            &mut self.thoughts_tray_open,
-                                            &mut self.token_log_open,
-                                            snap.pulse,
-                                            body_h,
-                                            "dock",
-                                        );
-                                    }
-                                    CortexTab::Workspace if !self.detached.workspace => {
-                                        draw_global_workspace_panel(
-                                            ui,
-                                            snap.latest.as_ref(),
-                                            &self.smoother,
-                                            &snap.wave,
-                                            snap.pulse,
-                                            body_h,
-                                        );
-                                    }
-                                    CortexTab::Stage2Gates if !self.detached.stage2_gates => {
-                                        draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, body_h);
-                                    }
-                                    _ => {
-                                        draw_champion_rack(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, body_h);
-                                    }
-                                }
-                            });
-                            if has_r2_right {
-                                ui.add_space(gap);
-                            }
-                        }
-
-                        if has_r2_right {
-                            let r_accent = match self.right_tab {
-                                RightTab::LiveStream => COL_LEASE,
-                                RightTab::SteeringDeck => {
-                                    if snap.steering.active {
-                                        if snap.is_null_armed { COL_NULL } else { COL_VALENCE }
-                                    } else if snap.lease_live {
-                                        COL_LEASE
-                                    } else {
-                                        COL_KILL
-                                    }
-                                }
-                            };
-                            exact_cyber_panel(ui, Vec2::new(r2_rw, row2_h), r_accent, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "05 // LIVE SESSION & STEERING DECK", r_accent, |ui| {
-                                    if tactical_btn(ui, "↗ POP OUT", COL_DECK, false, None)
-                                        .on_hover_text("Detach the active tab into its own independent native macOS window.")
-                                        .clicked()
-                                    {
-                                        match self.right_tab {
-                                            RightTab::LiveStream => self.detached.live_stream = true,
-                                            RightTab::SteeringDeck => self.detached.steering_deck = true,
-                                        }
-                                    }
-                                    if !self.detached.steering_deck {
-                                        if tactical_btn(ui, "CONSENT & STEERING", COL_DECK, self.right_tab == RightTab::SteeringDeck, None).clicked() {
-                                            self.right_tab = RightTab::SteeringDeck;
-                                        }
-                                    }
-                                    if !self.detached.live_stream {
-                                        if tactical_btn(
-                                            ui,
-                                            &format!("LIVE STREAM ({})", snap.live_tokens.len()),
-                                            COL_LEASE,
-                                            self.right_tab == RightTab::LiveStream,
-                                            None,
-                                        )
-                                        .clicked()
-                                        {
-                                            self.right_tab = RightTab::LiveStream;
-                                        }
-                                    }
-                                });
-
-                                match self.right_tab {
-                                    RightTab::LiveStream if !self.detached.live_stream => {
-                                        self.render_live_stream_body(ui, &snap, "dock");
-                                    }
-                                    _ => {
-                                        self.render_steering_deck_body(ui, &snap, "dock");
-                                    }
-                                }
-                            });
-                        }
-                    });
-                }
+                DockArea::new(&mut active_dock)
+                    .id(Id::new(("qwen4_dock_area", ws_id)))
+                    .style(dock_style)
+                    .show_add_buttons(true)
+                    .show_add_popup(true)
+                    .show_close_buttons(true)
+                    .show_leaf_close_all_buttons(false)
+                    .show_leaf_collapse_buttons(false)
+                    .draggable_tabs(true)
+                    .tab_context_menus(true)
+                    .show_inside(ui, &mut viewer);
             });
+
+        for (surface, node, pane) in pending_adds {
+            if let Some(loc) = active_dock.find_tab(&pane) {
+                active_dock.set_active_tab(loc);
+            } else {
+                active_dock.set_focused_node_and_surface((surface, node));
+                active_dock.push_to_focused_leaf(pane);
+            }
+        }
+        self.workspaces[ws_idx].dock = active_dock;
 
         // Render all active external native macOS windows!
         self.render_detached_viewports(ctx, &snap);
@@ -2230,27 +1836,6 @@ fn exact_cyber_panel(ui: &mut egui::Ui, size: Vec2, accent: Color32, add_content
     );
     child.set_clip_rect(inner);
     add_contents(&mut child);
-}
-
-fn panel_title_bar(ui: &mut egui::Ui, title: &str, accent: Color32, right: impl FnOnce(&mut egui::Ui)) {
-    let resp = Frame::new()
-        .fill(BG_HEADER)
-        .stroke(Stroke::new(1.0_f32, GRID_DIM))
-        .corner_radius(CornerRadius::ZERO)
-        .inner_margin(Margin::symmetric(10, 5))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(title).font(display_font(15.5)).color(TEXT_HI));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
-            });
-        });
-    let r = resp.response.rect;
-    ui.painter().rect_filled(
-        Rect::from_min_max(r.left_top(), Pos2::new(r.left() + 4.0, r.bottom())),
-        CornerRadius::ZERO,
-        accent,
-    );
 }
 
 fn tactical_btn_widget<'a>(label: &'a str, accent: Color32, active: bool, min_w: Option<f32>) -> egui::Button<'a> {
@@ -3699,11 +3284,11 @@ fn draw_inner_thought_panel(
                     let mut y = t_rect.top();
 
                     let (mode_lbl, mode_col) = if in_think {
-                        ("◆ PRIVATE <THINK> MODE", COL_L10)
+                        ("◆ <THINK> SCRATCHPAD", COL_L10)
                     } else {
                         ("▸ SPEAKING OUT LOUD", COL_LEASE)
                     };
-                    p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "WHAT SHE FEELS vs WHAT SHE SAYS", display_font(13.4), TEXT_HI);
+                    p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "HIDDEN STATE vs SPOKEN TONE", display_font(13.4), TEXT_HI);
                     let badge_w = 166.0_f32.min((x1 - x0) * 0.48);
                     let br = Rect::from_min_size(Pos2::new(x1 - badge_w, y - 1.0), Vec2::new(badge_w, 19.0));
                     p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(mode_col.r(), mode_col.g(), mode_col.b(), if in_think { (34.0 + pulse * 26.0) as u8 } else { 24 }));
@@ -3789,21 +3374,30 @@ fn draw_inner_thought_panel(
                             format!("▶ FORMED THOUGHTS ({})", coherent_thoughts.len())
                         };
                         if tactical_btn(ui, &t_lbl, COL_L10, *thoughts_tray_open, None)
-                            .on_hover_text("Expand/collapse complete grouped thoughts assembled into readable sentences.")
+                            .on_hover_text("Expand/collapse Qwen's renderable <think> reasoning trace & tone-filtered passages paired with her hidden L20→L39 neural gap.")
                             .clicked()
                         {
                             *thoughts_tray_open = !*thoughts_tray_open;
                         }
                         let l_lbl = if *token_log_open { "▼ TOKEN LOG" } else { "▶ TOKEN LOG" };
                         if tactical_btn(ui, l_lbl, COL_AROUSAL, *token_log_open, None)
-                            .on_hover_text("Expand/collapse word-by-word emotional filter telemetry log.")
+                            .on_hover_text("Expand/collapse per-token hidden-vs-surface emotional filter log.")
                             .clicked()
                         {
                             *token_log_open = !*token_log_open;
                         }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new("Grouped prose + token spikes").font(mono_font(10.5)).color(TEXT_DIM));
-                        });
+                        if iw > 420.0 {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new("<think> = renderable trace · L20→L39 = unspoken neural shift")
+                                            .font(mono_font(10.2))
+                                            .color(TEXT_DIM),
+                                    )
+                                    .truncate(),
+                                );
+                            });
+                        }
                     });
 
                     let rem_h = (ui.available_height() - 4.0).max(52.0);
@@ -3817,7 +3411,7 @@ fn draw_inner_thought_panel(
                         (false, false) => (0.0, 0.0),
                     };
 
-                    // 1) EXPANDABLE FORMED THOUGHTS TRAY (complete coherent readable sentences!)
+                    // 1) EXPANDABLE FORMED THOUGHTS TRAY (zero-overlap 2-line card header + wrapped readable prose!)
                     if *thoughts_tray_open && tray_h >= 44.0 {
                         ui.add_space(4.0);
                         Frame::new()
@@ -3835,14 +3429,14 @@ fn draw_inner_thought_panel(
                                         ui.set_min_width(ui.available_width());
                                         if coherent_thoughts.is_empty() {
                                             ui.label(
-                                                RichText::new("Waiting for formed inner thoughts or smoothed passages... Complete thoughts will assemble into readable paragraphs here.")
+                                                RichText::new("Waiting for <think> scratchpad passages or tone-filtered spans... Grouped prose + hidden L20→L39 neural state will appear here.")
                                                     .font(mono_font(11.4))
                                                     .color(TEXT_DIM),
                                             );
                                         } else {
                                             for th in coherent_thoughts.iter().rev() {
-                                                let is_priv = th.kind == "PRIVATE <THINK>";
-                                                let accent = if is_priv {
+                                                let is_think = th.kind.contains("<think>") || th.kind.contains("<THINK>");
+                                                let accent = if is_think {
                                                     COL_L10
                                                 } else if th.peak_gap > 0.36 {
                                                     COL_TURB
@@ -3856,31 +3450,44 @@ fn draw_inner_thought_panel(
                                                     .inner_margin(Margin::symmetric(10, 7))
                                                     .show(ui, |ui| {
                                                         ui.set_min_width(ui.available_width());
+                                                        // Line 1: Clean single-owner title + LIVE badge (zero collision!)
                                                         ui.horizontal(|ui| {
-                                                            let live_tag = if th.in_progress { "  [FORMING...]" } else { "" };
-                                                            ui.label(
-                                                                RichText::new(format!(
-                                                                    "THOUGHT #{} · {}{}",
-                                                                    th.id, th.kind, live_tag
-                                                                ))
-                                                                .font(display_font(11.8))
-                                                                .color(accent),
+                                                            let title_txt = format!("THOUGHT #{} · {}", th.id, th.kind);
+                                                            ui.add(
+                                                                egui::Label::new(
+                                                                    RichText::new(title_txt)
+                                                                        .font(display_font(12.2))
+                                                                        .color(accent),
+                                                                )
+                                                                .truncate(),
                                                             );
-                                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                                ui.label(
-                                                                    RichText::new(format!(
-                                                                        "Felt {} → Spoke {} · Peak Gap {:.2} ({} tok)",
-                                                                        th.dominant_internal,
-                                                                        th.dominant_surface,
-                                                                        th.peak_gap,
-                                                                        th.token_count,
-                                                                    ))
-                                                                    .font(mono_font(10.5))
-                                                                    .color(TEXT_MID),
-                                                                );
-                                                            });
+                                                            if th.in_progress {
+                                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                                    ui.label(
+                                                                        RichText::new("[FORMING...]")
+                                                                            .font(mono_font(10.5))
+                                                                            .color(COL_ENTROPY),
+                                                                    );
+                                                                });
+                                                            }
                                                         });
-                                                        ui.add_space(3.0);
+                                                        // Line 2: Hidden L20 vs Surface L39 neural contrast on its own dedicated row!
+                                                        ui.add(
+                                                            egui::Label::new(
+                                                                RichText::new(format!(
+                                                                    "Hidden L20: {} → Surface L39: {}  ·  Peak Gap {:.2}  ({} tok)",
+                                                                    th.dominant_internal,
+                                                                    th.dominant_surface,
+                                                                    th.peak_gap,
+                                                                    th.token_count,
+                                                                ))
+                                                                .font(mono_font(10.6))
+                                                                .color(TEXT_MID),
+                                                            )
+                                                            .truncate(),
+                                                        );
+                                                        ui.add_space(4.0);
+                                                        // Line 3: Readable wrapped prose
                                                         let body_txt = if th.in_progress {
                                                             format!("{}▍", th.text)
                                                         } else {
@@ -3908,7 +3515,7 @@ fn draw_inner_thought_panel(
                             });
                     }
 
-                    // 2) PER-TOKEN FILTER FEED (optional collapsible word-level spike log!)
+                    // 2) PER-TOKEN FILTER FEED (strictly single-line rows via .truncate() — zero awkward wraps!)
                     if *token_log_open && log_h >= 40.0 {
                         ui.add_space(4.0);
                         Frame::new()
@@ -3938,7 +3545,7 @@ fn draw_inner_thought_panel(
                                                     .color(TEXT_DIM),
                                             );
                                         } else {
-                                            let wide_mode = iw > 470.0;
+                                            let wide_mode = iw > 680.0;
                                             for ev in feed_items {
                                                 let int_e = ev.state.top3_l20.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
                                                 let sur_e = ev.state.top3_l39.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
@@ -3953,7 +3560,7 @@ fn draw_inner_thought_panel(
                                                 };
                                                 let line = if wide_mode {
                                                     format!(
-                                                        "#{:<4} [{}] {:<14} felt {:<10} → spoke {:<9} gap {:.2}  calm {:+.2}  pol {:+.2}",
+                                                        "#{:<4} [{}] {:<14} L20 {:<10} → L39 {:<9} gap {:.2}  calm {:+.2}  pol {:+.2}",
                                                         ev.n_gen,
                                                         tag,
                                                         tok_disp,
@@ -3965,7 +3572,7 @@ fn draw_inner_thought_panel(
                                                     )
                                                 } else {
                                                     format!(
-                                                        "#{:<4} [{}] {:<14} felt {} → spoke {} (gap {:.2})",
+                                                        "#{:<4} [{}] {:<13} L20 {} → L39 {} · gap {:.2}",
                                                         ev.n_gen,
                                                         tag,
                                                         tok_disp,
@@ -3974,7 +3581,12 @@ fn draw_inner_thought_panel(
                                                         ev.inner_thought.suppression_gap
                                                     )
                                                 };
-                                                ui.label(RichText::new(line).font(mono_font(10.8)).color(col));
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(line).font(mono_font(10.8)).color(col),
+                                                    )
+                                                    .truncate(),
+                                                );
                                             }
                                         }
                                     });
@@ -4531,6 +4143,7 @@ fn draw_champion_rack(
     smoother: &VisualSmoother,
     wave: &[TelemetryEvent],
     rack_h: f32,
+    id_suffix: &str,
 ) {
     let ch = latest.map(|e| &e.champions);
 
@@ -4603,17 +4216,23 @@ fn draw_champion_rack(
         ),
     ];
 
-    let row_h = ((rack_h - 4.0) / 15.0).clamp(22.0, 32.0);
+    // FIXED ROW HEIGHT (25px) so resizing taller reveals MORE rows cleanly — never stretches rows!
+    let row_h = 25.0_f32;
     egui::ScrollArea::vertical()
-        .id_salt("champ_rack_v9")
+        .id_salt(format!("champ_rack_{id_suffix}"))
         .max_height(rack_h)
         .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
             for (name, coord, idx, raw_txt, led, accent, extractor) in rows {
                 let z = smoother.champ_z[idx];
                 let pk = smoother.champ_peak[idx];
                 let avail_w = ui.available_width();
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, row_h), Sense::hover());
                 let p = ui.painter_at(rect);
+
+                let show_coord = avail_w >= 540.0;
+                let show_spark = avail_w >= 460.0;
+                let show_raw = avail_w >= 640.0;
 
                 let mut x = rect.left() + 2.0;
                 if let Some((fired, lcol)) = led {
@@ -4630,14 +4249,17 @@ fn draw_champion_rack(
 
                 p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, name, mono_font(11.4), TEXT_HI);
                 x += 136.0;
-                p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, coord, mono_font(10.5), TEXT_DIM);
-                x += 120.0;
+                if show_coord {
+                    p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, coord, mono_font(10.5), TEXT_DIM);
+                    x += 120.0;
+                }
 
-                let spark_w = (avail_w * 0.14).clamp(62.0, 144.0);
-                let right_txt_w = 158.0;
-                let bar_w = (rect.right() - right_txt_w - spark_w - 16.0 - x).max(60.0);
+                let spark_w = if show_spark { (avail_w * 0.14).clamp(64.0, 148.0) } else { 0.0 };
+                let right_txt_w = if show_raw { 158.0 } else { 58.0 };
+                let gap_extra = if show_spark { 16.0 } else { 8.0 };
+                let bar_w = (rect.right() - right_txt_w - spark_w - gap_extra - x).max(52.0);
 
-                let bar_h = (row_h * 0.56).clamp(11.0, 14.5);
+                let bar_h = 14.0_f32;
                 let bar_r = Rect::from_min_max(Pos2::new(x, rect.center().y - bar_h * 0.5), Pos2::new(x + bar_w, rect.center().y + bar_h * 0.5));
                 p.rect_filled(bar_r, CornerRadius::ZERO, BG_WELL);
                 p.rect_stroke(bar_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
@@ -4668,30 +4290,39 @@ fn draw_champion_rack(
                     p.rect_filled(sr, CornerRadius::ZERO, scol);
                 }
 
-                let sp_r = Rect::from_min_max(Pos2::new(bar_r.right() + 8.0, rect.top() + 2.0), Pos2::new(bar_r.right() + 8.0 + spark_w, rect.bottom() - 2.0));
-                p.rect_filled(sp_r, CornerRadius::ZERO, BG_WELL);
-                p.rect_stroke(sp_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
-                p.line_segment([Pos2::new(sp_r.left(), sp_r.center().y), Pos2::new(sp_r.right(), sp_r.center().y)], Stroke::new(0.55_f32, BORDER));
-                let sp_vis = ((spark_w / 2.2) as usize).clamp(40, wave.len().max(1));
-                let sp_slice = &wave[wave.len().saturating_sub(sp_vis)..];
-                if sp_slice.len() >= 2 {
-                    let sn = sp_slice.len();
-                    let spts: Vec<Pos2> = sp_slice
-                        .iter()
-                        .enumerate()
-                        .map(|(i, ev)| {
-                            let sx = sp_r.left() + 2.0 + (i as f32 / (sn - 1) as f32) * (sp_r.width() - 4.0);
-                            let sy = sp_r.center().y - (extractor(ev) / 3.0).clamp(-1.0, 1.0) * (sp_r.height() * 0.44);
-                            Pos2::new(sx, sy)
-                        })
-                        .collect();
-                    p.add(Shape::line(spts, Stroke::new(1.6_f32, accent)));
+                let mut rx = bar_r.right() + 8.0;
+                if show_spark {
+                    let sp_r = Rect::from_min_max(Pos2::new(rx, rect.top() + 2.5), Pos2::new(rx + spark_w, rect.bottom() - 2.5));
+                    p.rect_filled(sp_r, CornerRadius::ZERO, BG_WELL);
+                    p.rect_stroke(sp_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+                    p.line_segment([Pos2::new(sp_r.left(), sp_r.center().y), Pos2::new(sp_r.right(), sp_r.center().y)], Stroke::new(0.55_f32, BORDER));
+                    let sp_vis = ((spark_w / 2.2) as usize).clamp(40, wave.len().max(1));
+                    let sp_slice = &wave[wave.len().saturating_sub(sp_vis)..];
+                    if sp_slice.len() >= 2 {
+                        let sn = sp_slice.len();
+                        let spts: Vec<Pos2> = sp_slice
+                            .iter()
+                            .enumerate()
+                            .map(|(i, ev)| {
+                                let sx = sp_r.left() + 2.0 + (i as f32 / (sn - 1) as f32) * (sp_r.width() - 4.0);
+                                let sy = sp_r.center().y - (extractor(ev) / 3.0).clamp(-1.0, 1.0) * (sp_r.height() * 0.44);
+                                Pos2::new(sx, sy)
+                            })
+                            .collect();
+                        p.add(Shape::line(spts, Stroke::new(1.6_f32, accent)));
+                    }
+                    rx = sp_r.right() + 8.0;
                 }
 
+                let readout = if show_raw {
+                    format!("{:+5.2}σ  {raw_txt}", z)
+                } else {
+                    format!("{:+5.2}σ", z)
+                };
                 p.text(
-                    Pos2::new(sp_r.right() + 8.0, rect.center().y),
+                    Pos2::new(rx, rect.center().y),
                     Align2::LEFT_CENTER,
-                    format!("{:+5.2}σ  {raw_txt}", z),
+                    readout,
                     mono_font(10.8),
                     if z.abs() > 1.4 { accent } else { TEXT_MID },
                 );

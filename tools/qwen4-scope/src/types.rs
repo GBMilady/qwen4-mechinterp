@@ -709,7 +709,7 @@ impl ScopeState {
             self.filter_cooldown_toks = 0;
             // Close any open non-think entry first
             if let Some(last) = self.coherent_thoughts.back_mut() {
-                if last.in_progress && last.kind != "PRIVATE <THINK>" {
+                if last.in_progress && last.kind != "THINKING TRACE (<think>)" {
                     last.in_progress = false;
                 }
             }
@@ -719,7 +719,7 @@ impl ScopeState {
             let can_append = self
                 .coherent_thoughts
                 .back()
-                .map(|t| t.in_progress && t.kind == "PRIVATE <THINK>" && t.token_count < 140)
+                .map(|t| t.in_progress && t.kind == "THINKING TRACE (<think>)" && t.token_count < 140)
                 .unwrap_or(false);
             if can_append {
                 if let Some(last) = self.coherent_thoughts.back_mut() {
@@ -744,7 +744,7 @@ impl ScopeState {
                 }
                 self.coherent_thoughts.push_back(CoherentThought {
                     id: self.next_thought_id,
-                    kind: "PRIVATE <THINK>".into(),
+                    kind: "THINKING TRACE (<think>)".into(),
                     text: clean_tok.trim_start().to_string(),
                     start_n_gen: ev.n_gen,
                     end_n_gen: ev.n_gen,
@@ -759,18 +759,18 @@ impl ScopeState {
             return;
         }
 
-        // Not inside <think>: close any open private <think> thought cleanly
+        // Not inside <think>: close any open thinking trace cleanly
         if let Some(last) = self.coherent_thoughts.back_mut() {
-            if last.in_progress && last.kind == "PRIVATE <THINK>" {
+            if last.in_progress && last.kind == "THINKING TRACE (<think>)" {
                 last.in_progress = false;
             }
         }
 
-        // Also group coherent filtered/smoothed spoken clauses when emotional brakes are engaged!
+        // Group coherent tone-filtered spoken clauses when hidden L10-L20 emotion diverged from L39 output!
         let open_filtered = self
             .coherent_thoughts
             .back()
-            .map(|t| t.in_progress && t.kind == "FILTERED SPEECH")
+            .map(|t| t.in_progress && t.kind == "TONE-FILTERED OUTPUT")
             .unwrap_or(false);
 
         if gap > 0.22 || (open_filtered && self.filter_cooldown_toks < 3) {
@@ -809,7 +809,7 @@ impl ScopeState {
                 }
                 self.coherent_thoughts.push_back(CoherentThought {
                     id: self.next_thought_id,
-                    kind: "FILTERED SPEECH".into(),
+                    kind: "TONE-FILTERED OUTPUT".into(),
                     text: clean_tok.trim_start().to_string(),
                     start_n_gen: ev.n_gen,
                     end_n_gen: ev.n_gen,
