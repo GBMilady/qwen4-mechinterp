@@ -1398,14 +1398,68 @@ impl Qwen4ScopeApp {
                         if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
+                        if tactical_btn(ui, "↗ POP ALL 4", COL_SHADOW, false, None)
+                            .on_hover_text("Open all 4 discrete shadow monitors (Shell, HTTP Wire, Audit & 409, Manifest) as separate native OS windows.")
+                            .clicked()
+                        {
+                            for p in [ScopePane::ShadowShell, ScopePane::ShadowHttp, ScopePane::ShadowAudit, ScopePane::ShadowManifest] {
+                                self.detached_panes.insert(p);
+                            }
+                        }
                     });
                 });
-                self.render_shadow_stream_body(ui, snap, id_suffix);
+                self.render_shadow_stream_body(ui, snap, None, id_suffix);
+            }
+            ScopePane::ShadowShell => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new("SHELL & TOOL SHADOW MONITOR").font(display_font(12.8)).color(COL_LEASE)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                            self.toggle_or_focus_external(&ctx, pane, is_external);
+                        }
+                    });
+                });
+                self.render_shadow_stream_body(ui, snap, Some(ShadowTab::ShellTools), id_suffix);
+            }
+            ScopePane::ShadowHttp => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new("HTTP WIRE TAP MONITOR").font(display_font(12.8)).color(COL_VALENCE)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                            self.toggle_or_focus_external(&ctx, pane, is_external);
+                        }
+                    });
+                });
+                self.render_shadow_stream_body(ui, snap, Some(ShadowTab::HttpWire), id_suffix);
+            }
+            ScopePane::ShadowAudit => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new("STEERING AUDIT, 409 & LOOP ALARM MONITOR").font(display_font(12.8)).color(COL_CONSENT)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                            self.toggle_or_focus_external(&ctx, pane, is_external);
+                        }
+                    });
+                });
+                self.render_shadow_stream_body(ui, snap, Some(ShadowTab::Audit409), id_suffix);
+            }
+            ScopePane::ShadowManifest => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new("SANDBOX MANIFEST & POST-RUN GIT DIFF").font(display_font(12.8)).color(COL_NULL)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                            self.toggle_or_focus_external(&ctx, pane, is_external);
+                        }
+                    });
+                });
+                self.render_shadow_stream_body(ui, snap, Some(ShadowTab::Manifest), id_suffix);
             }
         }
     }
 
-    fn render_shadow_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
+    fn render_shadow_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, locked_tab: Option<ShadowTab>, id_suffix: &str) {
+        let active_tab = locked_tab.unwrap_or(self.shadow_tab);
+        let ctx = ui.ctx().clone();
         let (
             sh_status,
             sh_source,
@@ -1439,142 +1493,174 @@ impl Qwen4ScopeApp {
             )
         };
 
-        // Row 1: Shadow Session Status Pill + Stage / Scope / Tier + Auto-Follow + Session Switcher
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
-            let (st_col, st_lbl) = match sh_status.as_str() {
-                "active" => (COL_SHADOW, "SHADOW: LIVE"),
-                "closed" => (COL_INERTIA, "SHADOW: CLOSED"),
-                "archive" | "replay" => (COL_L10, "SHADOW: ARCHIVE"),
-                _ => (TEXT_DIM, "SHADOW: IDLE"),
-            };
-            hud_tag(ui, st_col, st_lbl, sh_status == "active", snap.pulse);
+        // Row 1: Full session controls on unified 06 pane; ultra-compact status header on discrete 06A–06D monitors!
+        if locked_tab.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                let (st_col, st_lbl) = match sh_status.as_str() {
+                    "active" => (COL_SHADOW, "SHADOW: LIVE"),
+                    "closed" => (COL_INERTIA, "SHADOW: CLOSED"),
+                    "archive" | "replay" => (COL_L10, "SHADOW: ARCHIVE"),
+                    _ => (TEXT_DIM, "SHADOW: IDLE"),
+                };
+                hud_tag(ui, st_col, st_lbl, sh_status == "active", snap.pulse);
 
-            let stage_lbl = sh_manifest
-                .as_ref()
-                .map(|m| {
-                    if m.stage.contains("stage2") {
-                        "STAGE 2 APFS CoW"
-                    } else if m.stage.contains("stage1") {
-                        "STAGE 1 DOCKER"
-                    } else if !m.stage.is_empty() {
-                        m.stage.as_str()
-                    } else {
-                        "PROXY"
-                    }
-                })
-                .unwrap_or(if sh_source == "SSE PROXY" { "WIRE PROXY" } else { "PASSIVE" });
-            hud_tag(ui, COL_DECK, stage_lbl, false, snap.pulse);
+                let stage_lbl = sh_manifest
+                    .as_ref()
+                    .map(|m| {
+                        if m.stage.contains("stage2") {
+                            "STAGE 2 APFS CoW"
+                        } else if m.stage.contains("stage1") {
+                            "STAGE 1 DOCKER"
+                        } else if !m.stage.is_empty() {
+                            m.stage.as_str()
+                        } else {
+                            "PROXY"
+                        }
+                    })
+                    .unwrap_or(if sh_source == "SSE PROXY" { "WIRE PROXY" } else { "PASSIVE" });
+                hud_tag(ui, COL_DECK, stage_lbl, false, snap.pulse);
 
-            let scope_lbl = sh_manifest
-                .as_ref()
-                .filter(|m| !m.tool_scope.is_empty())
-                .map(|m| m.tool_scope.as_str())
-                .unwrap_or_else(|| {
-                    if snap.steering.lease.tool_scope.is_empty() {
-                        "read_only"
-                    } else {
-                        snap.steering.lease.tool_scope.as_str()
-                    }
-                });
-            let scope_col = match scope_lbl {
-                "read_only" => COL_LEASE,
-                "none" => TEXT_DIM,
-                "narrow_sandbox" | "mock_ephemeral" => COL_AROUSAL,
-                _ => COL_VALENCE,
-            };
-            hud_tag(ui, scope_col, &format!("SCOPE: {scope_lbl}"), false, snap.pulse);
+                let scope_lbl = sh_manifest
+                    .as_ref()
+                    .filter(|m| !m.tool_scope.is_empty())
+                    .map(|m| m.tool_scope.as_str())
+                    .unwrap_or_else(|| {
+                        if snap.steering.lease.tool_scope.is_empty() {
+                            "read_only"
+                        } else {
+                            snap.steering.lease.tool_scope.as_str()
+                        }
+                    });
+                let scope_col = match scope_lbl {
+                    "read_only" => COL_LEASE,
+                    "none" => TEXT_DIM,
+                    "narrow_sandbox" | "mock_ephemeral" => COL_AROUSAL,
+                    _ => COL_VALENCE,
+                };
+                hud_tag(ui, scope_col, &format!("SCOPE: {scope_lbl}"), false, snap.pulse);
 
-            if !sh_tier.is_empty() {
-                let tier_lbl = if sh_tier.contains("lacie") { "LaCie exFAT" } else { "NVMe Spool" };
-                hud_tag(ui, if sh_tier.contains("lacie") { COL_ENTROPY } else { COL_AROUSAL }, tier_lbl, false, snap.pulse);
-            }
-
-            if tactical_btn(ui, if auto_follow { "● AUTO-FOLLOW" } else { "○ ARCHIVE LOCK" }, COL_SHADOW, auto_follow, None)
-                .on_hover_text("Automatically follow logs/active_session.json + proxy SSE, or lock onto an archived session.")
-                .clicked()
-            {
-                auto_follow = !auto_follow;
-                let mut g = lock_state(&self.shadow_state);
-                g.auto_follow = auto_follow;
-                if auto_follow {
-                    g.selected_archive_dir = None;
+                if !sh_tier.is_empty() {
+                    let tier_lbl = if sh_tier.contains("lacie") { "LaCie exFAT" } else { "NVMe Spool" };
+                    hud_tag(ui, if sh_tier.contains("lacie") { COL_ENTROPY } else { COL_AROUSAL }, tier_lbl, false, snap.pulse);
                 }
-                g.bump_rev();
-            }
 
-            let cur_pick_lbl = if auto_follow {
-                if sh_sid.is_empty() {
-                    "Session: Auto (waiting...)".to_string()
-                } else {
-                    format!("Active: {sh_sid}")
-                }
-            } else if let Some(d) = &sel_dir {
-                d.file_name().and_then(|s| s.to_str()).unwrap_or("archive").to_string()
-            } else {
-                "Pick archived session...".to_string()
-            };
-            egui::ComboBox::from_id_salt(format!("shadow_session_pick_{id_suffix}"))
-                .selected_text(RichText::new(cur_pick_lbl).font(mono_font(10.8)).color(TEXT_HI))
-                .width(210.0)
-                .show_ui(ui, |ui| {
-                    if ui.selectable_label(auto_follow, RichText::new("● Auto-Follow Active Session").font(mono_font(10.8)).color(COL_SHADOW)).clicked() {
-                        let mut g = lock_state(&self.shadow_state);
-                        g.auto_follow = true;
+                if tactical_btn(ui, if auto_follow { "● AUTO-FOLLOW" } else { "○ ARCHIVE LOCK" }, COL_SHADOW, auto_follow, None)
+                    .on_hover_text("Automatically follow logs/active_session.json + proxy SSE, or lock onto an archived session.")
+                    .clicked()
+                {
+                    auto_follow = !auto_follow;
+                    let mut g = lock_state(&self.shadow_state);
+                    g.auto_follow = auto_follow;
+                    if auto_follow {
                         g.selected_archive_dir = None;
-                        g.bump_rev();
                     }
-                    ui.separator();
-                    if avail_sessions.is_empty() {
-                        ui.label(RichText::new("No archived sessions found yet").font(mono_font(10.4)).color(TEXT_DIM));
+                    g.bump_rev();
+                }
+
+                let cur_pick_lbl = if auto_follow {
+                    if sh_sid.is_empty() {
+                        "Session: Auto (waiting...)".to_string()
                     } else {
-                        for sref in &avail_sessions {
-                            let is_sel = !auto_follow && sel_dir.as_ref() == Some(&sref.archive_dir);
-                            if ui.selectable_label(is_sel, RichText::new(sref.label()).font(mono_font(10.4))).clicked() {
-                                let mut g = lock_state(&self.shadow_state);
-                                g.auto_follow = false;
-                                g.selected_archive_dir = Some(sref.archive_dir.clone());
-                                g.bump_rev();
+                        format!("Active: {sh_sid}")
+                    }
+                } else if let Some(d) = &sel_dir {
+                    d.file_name().and_then(|s| s.to_str()).unwrap_or("archive").to_string()
+                } else {
+                    "Pick archived session...".to_string()
+                };
+                egui::ComboBox::from_id_salt(format!("shadow_session_pick_{id_suffix}_{active_tab:?}"))
+                    .selected_text(RichText::new(cur_pick_lbl).font(mono_font(10.6)).color(TEXT_HI))
+                    .width(ui.available_width().clamp(135.0, 210.0))
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(auto_follow, RichText::new("● Auto-Follow Active Session").font(mono_font(10.8)).color(COL_SHADOW)).clicked() {
+                            let mut g = lock_state(&self.shadow_state);
+                            g.auto_follow = true;
+                            g.selected_archive_dir = None;
+                            g.bump_rev();
+                        }
+                        ui.separator();
+                        if avail_sessions.is_empty() {
+                            ui.label(RichText::new("No archived sessions found yet").font(mono_font(10.4)).color(TEXT_DIM));
+                        } else {
+                            for sref in &avail_sessions {
+                                let is_sel = !auto_follow && sel_dir.as_ref() == Some(&sref.archive_dir);
+                                if ui.selectable_label(is_sel, RichText::new(sref.label()).font(mono_font(10.4))).clicked() {
+                                    let mut g = lock_state(&self.shadow_state);
+                                    g.auto_follow = false;
+                                    g.selected_archive_dir = Some(sref.archive_dir.clone());
+                                    g.bump_rev();
+                                }
                             }
+                        }
+                    });
+            });
+        }
+
+        // Row 2: Filter Tabs (only on unified 06 pane; discrete 06A-06D monitors show compact counter + sync strip!)
+        if locked_tab.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(4.0, 3.0);
+                let total_n = cnt_sh + cnt_http + cnt_aud;
+                if tactical_btn(ui, &format!("ALL ({total_n})"), COL_SHADOW, self.shadow_tab == ShadowTab::All, None).clicked() {
+                    self.shadow_tab = ShadowTab::All;
+                }
+                for (tab, lbl, col, ext_pane) in [
+                    (ShadowTab::ShellTools, format!("SHELL & TOOLS ({cnt_sh})"), COL_LEASE, ScopePane::ShadowShell),
+                    (ShadowTab::HttpWire, format!("HTTP WIRE ({cnt_http})"), COL_VALENCE, ScopePane::ShadowHttp),
+                    (ShadowTab::Audit409, format!("AUDIT & 409 ({cnt_aud})"), COL_CONSENT, ScopePane::ShadowAudit),
+                    (ShadowTab::Manifest, "MANIFEST".to_string(), COL_NULL, ScopePane::ShadowManifest),
+                ] {
+                    if tactical_btn(ui, &lbl, col, self.shadow_tab == tab, None).clicked() {
+                        self.shadow_tab = tab;
+                    }
+                    let is_det = self.detached_panes.contains(&ext_pane);
+                    if tactical_btn(ui, "↗", col, is_det, None)
+                        .on_hover_text(format!("Open {} as a discrete monitor window (renders simultaneously!)", ext_pane.tab_title()))
+                        .clicked()
+                    {
+                        self.toggle_or_focus_external(&ctx, ext_pane, false);
+                    }
+                }
+                if cnt_409 > 0 {
+                    hud_tag(ui, COL_KILL, &format!("409 BLOCKED ×{cnt_409}"), true, snap.pulse);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.shadow_highlight_ts_ms.is_some() {
+                        if tactical_btn(ui, "× UNPIN SYNC", COL_SHADOW, true, None).clicked() {
+                            self.shadow_selected_id = None;
+                            self.shadow_highlight_ts_ms = None;
+                        }
+                    }
+                    ui.label(
+                        RichText::new(format!("INGEST: {sh_source} · ↗ pops discrete monitor"))
+                            .font(mono_font(9.8))
+                            .color(TEXT_DIM),
+                    );
+                });
+            });
+        } else {
+            ui.horizontal(|ui| {
+                let cnt_txt = match active_tab {
+                    ShadowTab::ShellTools => format!("EVENTS: {cnt_sh} · INGEST: {sh_source}"),
+                    ShadowTab::HttpWire => format!("EVENTS: {cnt_http} · INGEST: {sh_source}"),
+                    ShadowTab::Audit409 => format!("EVENTS: {cnt_aud} · 409: {cnt_409} · INGEST: {sh_source}"),
+                    ShadowTab::Manifest => format!("MANIFEST · INGEST: {sh_source}"),
+                    ShadowTab::All => format!("INGEST: {sh_source}"),
+                };
+                ui.label(RichText::new(cnt_txt).font(mono_font(9.8)).color(TEXT_DIM));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.shadow_highlight_ts_ms.is_some() {
+                        if tactical_btn(ui, "× UNPIN SYNC", COL_SHADOW, true, None).clicked() {
+                            self.shadow_selected_id = None;
+                            self.shadow_highlight_ts_ms = None;
                         }
                     }
                 });
-        });
-
-        // Row 2: Filter Tabs + Source/409/Sync Indicator
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(5.0, 3.0);
-            let total_n = cnt_sh + cnt_http + cnt_aud;
-            for (tab, lbl, col) in [
-                (ShadowTab::All, format!("ALL ({total_n})"), COL_SHADOW),
-                (ShadowTab::ShellTools, format!("SHELL & TOOLS ({cnt_sh})"), COL_LEASE),
-                (ShadowTab::HttpWire, format!("HTTP WIRE ({cnt_http})"), COL_VALENCE),
-                (ShadowTab::Audit409, format!("AUDIT & 409 ({cnt_aud})"), COL_CONSENT),
-                (ShadowTab::Manifest, "MANIFEST".to_string(), COL_NULL),
-            ] {
-                if tactical_btn(ui, &lbl, col, self.shadow_tab == tab, None).clicked() {
-                    self.shadow_tab = tab;
-                }
-            }
-            if cnt_409 > 0 {
-                hud_tag(ui, COL_KILL, &format!("409 BLOCKED ×{cnt_409}"), true, snap.pulse);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.shadow_highlight_ts_ms.is_some() {
-                    if tactical_btn(ui, "× UNPIN SYNC", COL_SHADOW, true, None).clicked() {
-                        self.shadow_selected_id = None;
-                        self.shadow_highlight_ts_ms = None;
-                    }
-                }
-                ui.label(
-                    RichText::new(format!("INGEST: {sh_source} · Hover/click row to sync 02 Scope"))
-                        .font(mono_font(10.0))
-                        .color(TEXT_DIM),
-                );
             });
-        });
+        }
 
-        // Body: Manifest View OR Unified Filterable Live Shadow Feed
+        // Body: Manifest View OR Unified/Filtered Live Shadow Feed
         let body_h = ui.available_height().max(90.0);
         Frame::new()
             .fill(BG_WELL)
@@ -1584,13 +1670,13 @@ impl Qwen4ScopeApp {
             .show(ui, |ui| {
                 let ih = (body_h - 18.0).max(60.0);
                 ui.set_min_size(Vec2::new(ui.available_width(), ih));
-                if self.shadow_tab == ShadowTab::Manifest {
-                    render_sandbox_manifest_view(ui, sh_manifest.as_ref(), ih, id_suffix);
+                if active_tab == ShadowTab::Manifest {
+                    render_sandbox_manifest_view(ui, sh_manifest.as_ref(), ih, &format!("{id_suffix}_{active_tab:?}"));
                 } else {
                     let filtered: Vec<&ShadowEntry> = sh_entries
                         .iter()
                         .rev()
-                        .filter(|e| match self.shadow_tab {
+                        .filter(|e| match active_tab {
                             ShadowTab::All => true,
                             ShadowTab::ShellTools => e.kind == ShadowEventKind::ShellTool,
                             ShadowTab::HttpWire => e.kind == ShadowEventKind::HttpWire,
@@ -1600,7 +1686,7 @@ impl Qwen4ScopeApp {
                         .collect();
 
                     egui::ScrollArea::vertical()
-                        .id_salt(format!("shadow_feed_scroll_{id_suffix}"))
+                        .id_salt(format!("shadow_feed_scroll_{id_suffix}_{active_tab:?}"))
                         .max_height(ih)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {

@@ -15,10 +15,14 @@ pub enum ScopePane {
     LiveStream,
     SteeringDeck,
     ShadowStream,
+    ShadowShell,
+    ShadowHttp,
+    ShadowAudit,
+    ShadowManifest,
 }
 
 impl ScopePane {
-    pub const ALL: [ScopePane; 12] = [
+    pub const ALL: [ScopePane; 16] = [
         ScopePane::Manifold3D,
         ScopePane::Oscilloscope,
         ScopePane::SteeringTelemetry,
@@ -31,6 +35,10 @@ impl ScopePane {
         ScopePane::LiveStream,
         ScopePane::SteeringDeck,
         ScopePane::ShadowStream,
+        ScopePane::ShadowShell,
+        ScopePane::ShadowHttp,
+        ScopePane::ShadowAudit,
+        ScopePane::ShadowManifest,
     ];
 
     pub fn tab_title(self) -> &'static str {
@@ -47,6 +55,10 @@ impl ScopePane {
             Self::LiveStream => "05A · LIVE STREAM",
             Self::SteeringDeck => "05B · CONSENT DECK",
             Self::ShadowStream => "06 · SHADOW STREAM",
+            Self::ShadowShell => "06A · SHELL & TOOLS",
+            Self::ShadowHttp => "06B · HTTP WIRE",
+            Self::ShadowAudit => "06C · AUDIT & 409",
+            Self::ShadowManifest => "06D · MANIFEST",
         }
     }
 
@@ -63,7 +75,11 @@ impl ScopePane {
             Self::MoodInertia => "QWEN4-SCOPE // 04F · GDN Mood Inertia (τ½) & 11-Layer Causal Circuit",
             Self::LiveStream => "QWEN4-SCOPE // 05A · Live Token Stream & Kiroku Session",
             Self::SteeringDeck => "QWEN4-SCOPE // 05B · Patch 0074d Consent Lease & Steering Deck",
-            Self::ShadowStream => "QWEN4-SCOPE // 06 · Live Black-Box Shadowing & Sandbox Flight Recorder",
+            Self::ShadowStream => "QWEN4-SCOPE // 06 · Unified Black-Box Shadow Stream",
+            Self::ShadowShell => "QWEN4-SCOPE // 06A · Shell & Tool Shadow Monitor",
+            Self::ShadowHttp => "QWEN4-SCOPE // 06B · HTTP Wire Tap Monitor",
+            Self::ShadowAudit => "QWEN4-SCOPE // 06C · Steering Audit, 409 & Loop Alarm Monitor",
+            Self::ShadowManifest => "QWEN4-SCOPE // 06D · Sandbox Manifest & Git Diff Monitor",
         }
     }
 
@@ -81,6 +97,10 @@ impl ScopePane {
             Self::LiveStream => Color32::from_rgb(0, 220, 168),
             Self::SteeringDeck => Color32::from_rgb(255, 148, 72),
             Self::ShadowStream => Color32::from_rgb(240, 232, 120),
+            Self::ShadowShell => Color32::from_rgb(0, 220, 168),
+            Self::ShadowHttp => Color32::from_rgb(0, 232, 255),
+            Self::ShadowAudit => Color32::from_rgb(255, 148, 72),
+            Self::ShadowManifest => Color32::from_rgb(208, 120, 255),
         }
     }
 
@@ -98,6 +118,10 @@ impl ScopePane {
             Self::LiveStream => [820.0, 540.0],
             Self::SteeringDeck => [760.0, 520.0],
             Self::ShadowStream => [980.0, 560.0],
+            Self::ShadowShell => [860.0, 480.0],
+            Self::ShadowHttp => [860.0, 480.0],
+            Self::ShadowAudit => [820.0, 440.0],
+            Self::ShadowManifest => [860.0, 520.0],
         }
     }
 }
@@ -198,11 +222,19 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
             dock
         }
         WorkspacePreset::Shadow => {
-            // Dedicated Live Shadowing Flight Recorder: Wide Oscilloscope (top, time-synced!) + Shadow Stream (bot-left) + Self-Steering & Live Stream (bot-right)
+            // Dedicated Live Shadowing Quad-Monitor Flight Recorder:
+            // Top: Time-Synced 02 Oscilloscope
+            // Bottom 2x2 Quad: ALL 4 discrete shadow streams render simultaneously (each pop-outable!)
             let mut dock = DockState::new(vec![ScopePane::Oscilloscope]);
             let surface = dock.main_surface_mut();
-            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.34, vec![ScopePane::ShadowStream]);
-            let [_left, _right] = surface.split_right(bot, 0.62, vec![ScopePane::SteeringTelemetry, ScopePane::LiveStream]);
+            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.30, vec![ScopePane::ShadowShell]);
+            let [bot_l, bot_r] = surface.split_right(bot, 0.50, vec![ScopePane::ShadowAudit]);
+            let [_shell, _http] = surface.split_below(bot_l, 0.50, vec![ScopePane::ShadowHttp]);
+            let [_audit, _manifest] = surface.split_below(
+                bot_r,
+                0.50,
+                vec![ScopePane::ShadowManifest, ScopePane::ShadowStream, ScopePane::SteeringTelemetry],
+            );
             dock
         }
         WorkspacePreset::Custom => {
