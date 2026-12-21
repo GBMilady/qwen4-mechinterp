@@ -189,6 +189,46 @@ impl Default for ScopeChannels {
     }
 }
 
+#[derive(Debug, Clone)]
+struct LabelVisState {
+    alpha: f32,
+    elev: f32,
+    pos: Option<Pos2>,
+    side_idx: usize,
+    last_col: Color32,
+    last_hi: bool,
+    last_text: String,
+    last_is_landmark: bool,
+}
+
+impl Default for LabelVisState {
+    fn default() -> Self {
+        Self {
+            alpha: 0.0,
+            elev: 0.0,
+            pos: None,
+            side_idx: 0,
+            last_col: TEXT_MID,
+            last_hi: false,
+            last_text: String::new(),
+            last_is_landmark: false,
+        }
+    }
+}
+
+/// Smooth cinematic label & stem compositor for the 3D Emotion Manifold:
+/// - Smoothly fades labels IN (~180ms) and OUT (~480ms) instead of chaotic 1-frame popping
+/// - Smoothly damps 3D stem height & 2D anchor positions with sticky side hysteresis
+/// - Gracefully attenuates background & secondary labels during rapid comet/camera motion
+#[derive(Debug, Clone, Default)]
+struct ManifoldLabelAnimator {
+    states: HashMap<String, LabelVisState>,
+    motion_calm: f32, // 1.0 when calm/steady, smoothly drops toward 0.18 during rapid movement
+    prev_head: Option<(f32, f32)>,
+    prev_cam: Option<(f32, f32, f32)>,
+    last_time_s: f32,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Camera3D {
     yaw: f32,
@@ -459,6 +499,7 @@ pub struct Qwen4ScopeApp {
     channels: ScopeChannels,
     show_l10_link: bool,
     cam: Camera3D,
+    label_anim: ManifoldLabelAnimator,
     smoother: VisualSmoother,
 
     cached_snap: Option<FrameSnapshot>,
@@ -531,6 +572,7 @@ impl Qwen4ScopeApp {
             channels: ScopeChannels::default(),
             show_l10_link: true,
             cam: Camera3D::default(),
+            label_anim: ManifoldLabelAnimator { motion_calm: 1.0, ..Default::default() },
             smoother: VisualSmoother::default(),
             cached_snap: None,
             cached_rev: u64::MAX,
@@ -1003,8 +1045,8 @@ impl Qwen4ScopeApp {
                     snap.latest.as_deref(),
                     &snap.steering,
                     &mut self.cam,
+                    &mut self.label_anim,
                     self.show_l10_link,
-                    snap.demo_mode,
                     snap.pulse,
                     snap.time_s,
                     Vec2::new(ui.available_width(), canvas_h),
@@ -2794,6 +2836,7 @@ fn catmull_rom(pts: &[Pos2], steps_per_seg: usize) -> Vec<Pos2> {
 }
 
 /// Interactive 3D Holographic Emotion Manifold with High-Legibility Pill Labels & Dark Cardinal Beacons.
+#[allow(clippy::too_many_arguments)]
 fn draw_3d_emotion_manifold(
     ui: &mut egui::Ui,
     atlas: &AtlasData,
@@ -2802,8 +2845,8 @@ fn draw_3d_emotion_manifold(
     latest: Option<&TelemetryEvent>,
     steering: &SteeringState,
     cam: &mut Camera3D,
+    label_anim: &mut ManifoldLabelAnimator,
     show_l10: bool,
-    demo_mode: bool,
     pulse: f32,
     time_s: f32,
     size: Vec2,
@@ -2825,6 +2868,18 @@ fn draw_3d_emotion_manifold(
         }
     }
 
+    // Frame delta guarded against double-stepping when docked + external viewport are both open!
+    let step_dt = if time_s > label_anim.last_time_s {
+        let d = (time_s - label_anim.last_time_s).clamp(0.004, 0.05);
+        label_anim.last_time_s = time_s;
+        d
+    } else if label_anim.last_time_s == 0.0 {
+        label_anim.last_time_s = time_s;
+        0.016
+    } else {
+        0.0
+    };
+
     p.rect_filled(rect, CornerRadius::ZERO, BG_WELL);
     p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, GRID_DIM), StrokeKind::Inside);
 
@@ -2842,6 +2897,36 @@ fn draw_3d_emotion_manifold(
         let nz = (aro / empirical_extent).clamp(-1.35, 1.35) * 1.05;
         (nx, nz)
     };
+
+    // Measure live comet & camera speed to gracefully fade labels during rapid motion (zero chaotic flicker!)
+    if step_dt > 0.0 {
+        let head_speed = label_anim
+            .prev_head
+            .map(|(pv, pa)| ((smoother.v27 - pv).powi(2) + (smoother.a27 - pa).powi(2)).sqrt() / step_dt)
+            .unwrap_or(0.0);
+        let cam_speed = label_anim
+            .prev_cam
+            .map(|(py, pp, pz)| ((yaw - py).abs() + (pitch - pp).abs() + (cam.zoom - pz).abs()) / step_dt)
+            .unwrap_or(0.0);
+        label_anim.prev_head = Some((smoother.v27, smoother.a27));
+        label_anim.prev_cam = Some((yaw, pitch, cam.zoom));
+
+        // Combine comet sprint speed + user drag speed (gentle auto-orbit stays ~0.09 rad/s -> calm = 1.0!)
+        let drag_excess = (cam_speed - 0.16).max(0.0);
+        let head_excess = (head_speed - 0.22).max(0.0);
+        let motion_load = (head_excess * 1.35 + drag_excess * 1.15).clamp(0.0, 1.0);
+        let target_calm = 1.0 - motion_load * 0.78;
+        let k_m = if target_calm < label_anim.motion_calm {
+            1.0 - (-9.0 * step_dt).exp()
+        } else {
+            1.0 - (-2.8 * step_dt).exp()
+        };
+        if label_anim.motion_calm <= 0.001 {
+            label_anim.motion_calm = 1.0;
+        }
+        label_anim.motion_calm += (target_calm - label_anim.motion_calm) * k_m;
+    }
+    let motion_calm = label_anim.motion_calm.clamp(0.20, 1.0);
 
     // 1. 3D Holographic Floor Deck
     let grid_half = 1.25_f32;
@@ -2927,6 +3012,9 @@ fn draw_3d_emotion_manifold(
         proximity: f32,
     }
 
+    let k_elev_up = if step_dt > 0.0 { 1.0 - (-8.5 * step_dt).exp() } else { 0.0 };
+    let k_elev_dn = if step_dt > 0.0 { 1.0 - (-3.6 * step_dt).exp() } else { 0.0 };
+
     let mut nodes: Vec<EmoNode<'_>> = Vec::with_capacity(atlas.l27_coords.len());
     for emo in &atlas.l27_coords {
         let (ex, ez) = to_world_xz(emo.proj_v_val, emo.proj_a_val);
@@ -2935,13 +3023,21 @@ fn draw_3d_emotion_manifold(
         let dist_va = ((ex - hx).powi(2) + (ez - hz).powi(2)).sqrt();
         let proximity = (1.0 - dist_va / 0.85).clamp(0.0, 1.0);
 
-        let elev = if let Some((r, sc)) = rank {
+        let target_elev = if let Some((r, sc)) = rank {
             (0.20 + sc * 0.48 + (4 - r.min(4)) as f32 * 0.05).clamp(0.18, 0.76)
         } else if is_steered {
             0.55
         } else {
-            proximity.powf(2.2) * 0.24
+            proximity.powf(2.2) * 0.22
         };
+
+        // Smoothly damp 3D stem height so active emotions rise & sink gracefully instead of violently popping!
+        let st = label_anim.states.entry(emo.emotion.clone()).or_default();
+        if step_dt > 0.0 {
+            let ke = if target_elev > st.elev { k_elev_up } else { k_elev_dn };
+            st.elev += (target_elev - st.elev) * ke;
+        }
+        let elev = st.elev;
 
         let Some((floor_2d, _, _)) = proj(Vec3::new(ex, 0.0, ez)) else { continue };
         let Some((top_2d, depth, _)) = proj(Vec3::new(ex, elev, ez)) else { continue };
@@ -3116,14 +3212,13 @@ fn draw_3d_emotion_manifold(
             let halo = if smoother.turb > 1.15 { COL_TURB } else { trail_col };
             p.line_segment([hf, h2], Stroke::new(1.6_f32, Color32::from_rgba_unmultiplied(halo.r(), halo.g(), halo.b(), 150)));
             p.rect_stroke(Rect::from_center_size(hf, Vec2::splat(8.5)), CornerRadius::ZERO, Stroke::new(1.1_f32, halo), StrokeKind::Inside);
-            // Crisp square holographic reticle (zero circles!)
             p.rect_filled(Rect::from_center_size(h2, Vec2::splat(22.0)), CornerRadius::ZERO, Color32::from_rgba_unmultiplied(halo.r(), halo.g(), halo.b(), 36));
             p.rect_stroke(Rect::from_center_size(h2, Vec2::splat(15.0 + pulse * 4.0)), CornerRadius::ZERO, Stroke::new(1.6_f32, halo), StrokeKind::Inside);
             p.rect_filled(Rect::from_center_size(h2, Vec2::splat(7.0)), CornerRadius::ZERO, TEXT_HI);
         }
     }
 
-    // 5. High-Legibility Multi-Candidate Zero-Overlap Label Engine (RANK-FIRST so #1 emotion NEVER vanishes!)
+    // 5. Smooth Alpha-Fading Zero-Flicker Label Engine (sticky side hysteresis + motion attenuation!)
     let curated_landmarks = [
         "calm", "grateful", "blissful", "playful", "serene", "curious", "focused", "confident",
         "proud", "hopeful", "amused", "vigilant", "frustrated", "desperate", "furious", "anxious",
@@ -3134,61 +3229,174 @@ fn draw_3d_emotion_manifold(
         Pos2::new(rect.right() - 10.0, rect.bottom() - 24.0),
     );
 
-    let try_place_label = |pos: Pos2, text: &str, font: FontId, col: Color32, hi_border: bool, occ: &mut Vec<Rect>| {
-        let approx_w = (text.len() as f32 * 6.9 + 12.0).clamp(42.0, 132.0);
-        let approx_h = 17.0_f32;
-        let candidates = [
-            Pos2::new(pos.x + 10.0, pos.y - approx_h * 0.5),
-            Pos2::new(pos.x - approx_w - 10.0, pos.y - approx_h * 0.5),
-            Pos2::new(pos.x - approx_w * 0.5, pos.y - approx_h - 9.0),
-            Pos2::new(pos.x - approx_w * 0.5, pos.y + 9.0),
-        ];
-        for tl in candidates {
-            let r = Rect::from_min_size(tl, Vec2::new(approx_w, approx_h));
-            if !safe_bounds.contains_rect(r) {
-                continue;
-            }
-            if !occ.iter().any(|b| b.intersects(r)) {
-                p.rect_filled(
-                    r,
-                    CornerRadius::ZERO,
-                    Color32::from_rgba_unmultiplied(4, 7, 14, if hi_border { 228 } else { 188 }),
-                );
-                if hi_border {
-                    p.rect_stroke(r, CornerRadius::ZERO, Stroke::new(0.9_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 165)), StrokeKind::Inside);
-                }
-                p.text(r.center(), Align2::CENTER_CENTER, text, font, col);
-                occ.push(r.expand(2.5));
-                break;
-            }
-        }
-    };
+    // Collect desired label placements in strict priority order: #1..#5 active -> steered target -> landmarks
+    struct DesiredLabel {
+        key: String,
+        pos: Pos2,
+        text: String,
+        col: Color32,
+        hi_border: bool,
+        is_landmark: bool,
+        target_alpha: f32,
+    }
+    let mut desired: Vec<DesiredLabel> = Vec::with_capacity(32);
 
-    // Place Top-5 active emotions strictly in rank order (0, 1, 2, 3, 4) BEFORE any landmarks!
     let mut ranked_nodes: Vec<&EmoNode<'_>> = nodes.iter().filter(|n| n.rank.is_some()).collect();
     ranked_nodes.sort_by_key(|n| n.rank.map(|(r, _)| r).unwrap_or(99));
     for n in ranked_nodes {
         if let Some((rank, _)) = n.rank {
             let col = if rank == 0 { COL_VALENCE } else if rank == 1 { COL_LEASE } else { COL_AROUSAL };
-            try_place_label(n.top_2d, &n.emo.emotion.to_ascii_uppercase(), mono_font(11.2), col, true, &mut occupied);
+            // Primary #1 emotion stays crisp during rapid motion; ranks #2..#5 soften gracefully!
+            let ta = match rank {
+                0 => 1.0,
+                1 => 0.72 + 0.28 * motion_calm,
+                _ => 0.42 + 0.58 * motion_calm,
+            };
+            desired.push(DesiredLabel {
+                key: n.emo.emotion.clone(),
+                pos: n.top_2d,
+                text: n.emo.emotion.to_ascii_uppercase(),
+                col,
+                hi_border: true,
+                is_landmark: false,
+                target_alpha: ta,
+            });
         }
     }
     for n in &nodes {
         if n.rank.is_none() && n.is_steered {
-            try_place_label(n.top_2d, &format!("TARGET: {}", n.emo.emotion.to_ascii_uppercase()), mono_font(11.2), COL_VALENCE, true, &mut occupied);
+            desired.push(DesiredLabel {
+                key: n.emo.emotion.clone(),
+                pos: n.top_2d,
+                text: format!("TARGET: {}", n.emo.emotion.to_ascii_uppercase()),
+                col: COL_VALENCE,
+                hi_border: true,
+                is_landmark: false,
+                target_alpha: 1.0,
+            });
         }
     }
     for n in &nodes {
         if n.rank.is_none() && !n.is_steered && curated_landmarks.contains(&n.emo.emotion.as_str()) {
-            try_place_label(n.top_2d, &n.emo.emotion, mono_font(10.8), TEXT_MID, false, &mut occupied);
+            // Background landmarks fade smoothly back during fast drags/sprints and bloom when steady!
+            desired.push(DesiredLabel {
+                key: n.emo.emotion.clone(),
+                pos: n.top_2d,
+                text: n.emo.emotion.clone(),
+                col: TEXT_MID,
+                hi_border: false,
+                is_landmark: true,
+                target_alpha: (0.18 + 0.82 * motion_calm).clamp(0.18, 1.0),
+            });
         }
     }
 
-    if demo_mode {
-        let wm = Rect::from_min_size(Pos2::new(rect.right() - 120.0, rect.top() + 8.0), Vec2::new(112.0, 18.0));
-        p.rect_filled(wm, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, 215));
-        p.rect_stroke(wm, CornerRadius::ZERO, Stroke::new(0.9_f32, COL_AROUSAL), StrokeKind::Inside);
-        p.text(wm.center(), Align2::CENTER_CENTER, "SYNTHETIC DEMO", mono_font(9.8), COL_AROUSAL);
+    let k_in = if step_dt > 0.0 { 1.0 - (-6.5 * step_dt).exp() } else { 0.0 };
+    let k_out = if step_dt > 0.0 { 1.0 - (-3.8 * step_dt).exp() } else { 0.0 };
+    let k_pos = if step_dt > 0.0 { 1.0 - (-12.0 * step_dt).exp() } else { 0.0 };
+
+    let mut placed_keys: BTreeSet<String> = BTreeSet::new();
+    let mut draw_queue: Vec<(Rect, String, FontId, Color32, bool, f32)> = Vec::with_capacity(40);
+
+    for dl in desired {
+        let approx_w = (dl.text.len() as f32 * 6.9 + 12.0).clamp(42.0, 138.0);
+        let approx_h = 17.0_f32;
+        let candidates = [
+            Pos2::new(dl.pos.x + 10.0, dl.pos.y - approx_h * 0.5),
+            Pos2::new(dl.pos.x - approx_w - 10.0, dl.pos.y - approx_h * 0.5),
+            Pos2::new(dl.pos.x - approx_w * 0.5, dl.pos.y - approx_h - 9.0),
+            Pos2::new(dl.pos.x - approx_w * 0.5, dl.pos.y + 9.0),
+        ];
+
+        let st = label_anim.states.entry(dl.key.clone()).or_default();
+        // Sticky side preference: test previously used side FIRST so labels don't jitter side-to-side!
+        let mut chosen: Option<(usize, Pos2)> = None;
+        for step_off in 0..4 {
+            let si = (st.side_idx + step_off) % 4;
+            let tl = candidates[si];
+            let r = Rect::from_min_size(tl, Vec2::new(approx_w, approx_h));
+            if safe_bounds.contains_rect(r) && !occupied.iter().any(|b| b.intersects(r)) {
+                chosen = Some((si, tl));
+                break;
+            }
+        }
+
+        if let Some((si, target_tl)) = chosen {
+            placed_keys.insert(dl.key.clone());
+            st.side_idx = si;
+            st.last_col = dl.col;
+            st.last_hi = dl.hi_border;
+            st.last_text = dl.text.clone();
+            st.last_is_landmark = dl.is_landmark;
+            let cur_tl = match st.pos {
+                Some(prev) if step_dt > 0.0 && prev.distance(target_tl) < 120.0 => {
+                    Pos2::new(prev.x + (target_tl.x - prev.x) * k_pos, prev.y + (target_tl.y - prev.y) * k_pos)
+                }
+                _ => target_tl,
+            };
+            st.pos = Some(cur_tl);
+            if step_dt > 0.0 {
+                let ka = if dl.target_alpha > st.alpha { k_in } else { k_out };
+                st.alpha += (dl.target_alpha - st.alpha) * ka;
+            } else if st.alpha <= 0.001 {
+                st.alpha = dl.target_alpha;
+            }
+            let r = Rect::from_min_size(cur_tl, Vec2::new(approx_w, approx_h));
+            occupied.push(r.expand(2.5));
+            if st.alpha > 0.04 {
+                let font = mono_font(if dl.hi_border { 11.2 } else { 10.8 });
+                draw_queue.push((r, dl.text, font, dl.col, dl.hi_border, st.alpha));
+            }
+        }
+    }
+
+    // Smooth fade-out pass for recently-active / occluded labels (zero harsh 1-frame disappearance!)
+    for (key, st) in label_anim.states.iter_mut() {
+        if placed_keys.contains(key) {
+            continue;
+        }
+        if step_dt > 0.0 {
+            st.alpha += (0.0 - st.alpha) * k_out;
+            if st.alpha < 0.02 {
+                st.alpha = 0.0;
+            }
+        }
+        if st.alpha > 0.04 && !st.last_text.is_empty() {
+            if let Some(tl) = st.pos {
+                let approx_w = (st.last_text.len() as f32 * 6.9 + 12.0).clamp(42.0, 138.0);
+                let r = Rect::from_min_size(tl, Vec2::new(approx_w, 17.0));
+                if safe_bounds.contains_rect(r) {
+                    let font = mono_font(if st.last_hi { 11.2 } else { 10.8 });
+                    // Draw fading-out labels gently underneath active ones (never reserving collision boxes)
+                    let eff_a = st.alpha * if st.last_is_landmark { 0.8 } else { 0.9 };
+                    draw_queue.insert(0, (r, st.last_text.clone(), font, st.last_col, st.last_hi, eff_a));
+                }
+            }
+        }
+    }
+
+    // Paint all labels with smooth per-label alpha easing!
+    for (r, text, font, col, hi_border, a) in draw_queue {
+        let ease = a * a * (3.0 - 2.0 * a); // smoothstep easing curve!
+        let bg_a = ((if hi_border { 226.0 } else { 184.0 }) * ease).clamp(0.0, 240.0) as u8;
+        let brd_a = (165.0 * ease).clamp(0.0, 220.0) as u8;
+        let txt_a = (255.0 * ease).clamp(0.0, 255.0) as u8;
+        p.rect_filled(r, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, bg_a));
+        if hi_border && brd_a > 6 {
+            p.rect_stroke(
+                r,
+                CornerRadius::ZERO,
+                Stroke::new(0.9_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), brd_a)),
+                StrokeKind::Inside,
+            );
+        }
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            text,
+            font,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), txt_a),
+        );
     }
 
     p.text(
@@ -5933,6 +6141,7 @@ mod tests {
             channels: ScopeChannels::default(),
             show_l10_link: true,
             cam: Camera3D::default(),
+            label_anim: ManifoldLabelAnimator { motion_calm: 1.0, ..Default::default() },
             smoother: VisualSmoother::default(),
             cached_snap: None,
             cached_rev: u64::MAX,
