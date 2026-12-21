@@ -275,36 +275,39 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
 pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
     let mut style = Style::from_egui(ctx.style().as_ref());
 
-    const BG_VOID: Color32 = Color32::from_rgb(3, 5, 10);
-    const BG_PANEL: Color32 = Color32::from_rgb(8, 12, 21);
-    const BG_HEADER: Color32 = Color32::from_rgb(11, 17, 29);
-    const BG_TAB_IDLE: Color32 = Color32::from_rgb(13, 20, 34);
-    const BG_TAB_ACT: Color32 = Color32::from_rgb(18, 30, 50);
-    const BORDER: Color32 = Color32::from_rgb(34, 52, 82);
-    const BORDER_HI: Color32 = Color32::from_rgb(68, 102, 150);
-    const COL_CYAN: Color32 = Color32::from_rgb(0, 232, 255);
-    const TEXT_HI: Color32 = Color32::from_rgb(245, 250, 255);
-    const TEXT_MID: Color32 = Color32::from_rgb(184, 206, 234);
+    // Exact Kiroku Desktop lifted gunmetal-obsidian surface ladder (zero crushed-black mud!)
+    const BG_VOID: Color32 = Color32::from_rgb(14, 18, 26);       // #0e121a
+    const BG_PANEL: Color32 = Color32::from_rgb(21, 27, 38);      // #151b26
+    const BG_HEADER: Color32 = Color32::from_rgb(17, 22, 33);     // #111621
+    const BG_TAB_IDLE: Color32 = Color32::from_rgb(21, 27, 38);   // #151b26
+    const BG_TAB_ACT: Color32 = Color32::from_rgb(28, 36, 51);    // #1c2433
+    const BG_TAB_HOV: Color32 = Color32::from_rgb(36, 46, 66);    // #242e42
+    const BORDER: Color32 = Color32::from_rgb(44, 55, 76);        // #2c374c
+    const BORDER_HI: Color32 = Color32::from_rgb(70, 87, 120);    // #465778
+    const COL_CYAN: Color32 = Color32::from_rgb(24, 236, 255);    // #18ecff
+    const TEXT_HI: Color32 = Color32::from_rgb(243, 246, 252);    // #f3f6fc
+    const TEXT_DIM: Color32 = Color32::from_rgb(180, 192, 214);   // #b4c0d6
+    const TEXT_MUTED: Color32 = Color32::from_rgb(127, 143, 169); // #7f8fa9
 
-    style.dock_area_padding = Some(Margin::same(8));
+    style.dock_area_padding = Some(Margin::same(6));
     style.main_surface_border_stroke = Stroke::new(1.0_f32, BORDER);
     style.main_surface_border_rounding = CornerRadius::ZERO;
 
-    // Crisp draggable splitters
-    style.separator.width = 5.0;
+    // Crisp hairline splitters
+    style.separator.width = 4.0;
     style.separator.extra_interact_width = 6.0;
     style.separator.color_idle = BG_VOID;
     style.separator.color_hovered = COL_CYAN;
     style.separator.color_dragged = TEXT_HI;
 
-    // Zero rounded corners on tab bar
+    // Zero rounded corners on monochrome gunmetal tab bar
     style.tab_bar.bg_fill = BG_HEADER;
-    style.tab_bar.height = 28.0;
+    style.tab_bar.height = 30.0;
     style.tab_bar.corner_radius = CornerRadius::ZERO;
     style.tab_bar.hline_color = BORDER;
     style.tab_bar.fill_tab_bar = false;
 
-    // Tab interaction states (zero rounding!)
+    // Restrained monochrome chrome tabs (zero rainbow border spam!)
     for t in [
         &mut style.tab.active,
         &mut style.tab.inactive,
@@ -317,8 +320,11 @@ pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
         t.corner_radius = CornerRadius::ZERO;
         t.outline_color = BORDER;
         t.bg_fill = BG_TAB_IDLE;
-        t.text_color = TEXT_MID;
+        t.text_color = TEXT_MUTED;
     }
+    style.tab.hovered.bg_fill = BG_TAB_HOV;
+    style.tab.hovered.outline_color = BORDER_HI;
+    style.tab.hovered.text_color = TEXT_DIM;
     style.tab.active.bg_fill = BG_TAB_ACT;
     style.tab.active.outline_color = BORDER_HI;
     style.tab.active.text_color = TEXT_HI;
@@ -341,7 +347,7 @@ pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
     style.buttons.add_tab_active_color = TEXT_HI;
     style.buttons.add_tab_bg_fill = BG_TAB_IDLE;
     style.buttons.add_tab_border_color = BORDER;
-    style.buttons.close_tab_color = TEXT_MID;
+    style.buttons.close_tab_color = TEXT_DIM;
     style.buttons.close_tab_active_color = Color32::from_rgb(255, 42, 96);
     style.buttons.close_tab_bg_fill = BG_TAB_ACT;
 

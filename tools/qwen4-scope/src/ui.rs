@@ -24,35 +24,38 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-// ── HIGH-CONTRAST OBSIDIAN & DISTINCT NON-REPEATING SIGNAL PALETTE ──
-const BG_VOID: Color32 = Color32::from_rgb(3, 5, 10);
-const BG_PANEL: Color32 = Color32::from_rgb(8, 12, 21);
-const BG_WELL: Color32 = Color32::from_rgb(4, 7, 14);
-const BG_CTRL: Color32 = Color32::from_rgb(15, 23, 39);
+// ── KIROKU DESKTOP LIFTED GUNMETAL-OBSIDIAN SURFACE LADDER (ZERO CRUSHED-BLACK MUD) ──
+const BG_VOID: Color32 = Color32::from_rgb(14, 18, 26);          // #0e121a — primary canvas
+const BG_PANEL: Color32 = Color32::from_rgb(21, 27, 38);         // #151b26 — elevated panel surface
+const BG_WELL: Color32 = Color32::from_rgb(17, 22, 33);          // #111621 — recessed chart/scope well
+const BG_CTRL: Color32 = Color32::from_rgb(28, 36, 51);          // #1c2433 — crisp control surface
+const BG_HOVER: Color32 = Color32::from_rgb(36, 46, 66);         // #242e42 — tactile hover lift
 
-const GRID_DIM: Color32 = Color32::from_rgb(20, 32, 52);
-const BORDER: Color32 = Color32::from_rgb(34, 52, 82);
-const BORDER_HI: Color32 = Color32::from_rgb(68, 102, 150);
+const GRID_DIM: Color32 = Color32::from_rgb(29, 38, 56);         // #1d2638 — subtle hairline tactical grid
+const BORDER: Color32 = Color32::from_rgb(44, 55, 76);           // #2c374c — 1px structural hairline
+const BORDER_HI: Color32 = Color32::from_rgb(70, 87, 120);       // #465778 — crisp focus/interactive border
 
-// Elevated luminance for effortless WCAG-AA+ legibility on HiDPI displays
-const TEXT_HI: Color32 = Color32::from_rgb(245, 250, 255);
-const TEXT_MID: Color32 = Color32::from_rgb(184, 206, 234);
-const TEXT_DIM: Color32 = Color32::from_rgb(126, 152, 186);
+// Crisp cool-white typography + signature inverted pills (#f4f7fc on #0b0e14)
+const TEXT_HI: Color32 = Color32::from_rgb(243, 246, 252);       // #f3f6fc
+const TEXT_MID: Color32 = Color32::from_rgb(180, 192, 214);      // #b4c0d6
+const TEXT_DIM: Color32 = Color32::from_rgb(127, 143, 169);      // #7f8fa9
+const INV_BG: Color32 = Color32::from_rgb(244, 247, 252);        // #f4f7fc
+const INV_FG: Color32 = Color32::from_rgb(11, 14, 20);           // #0b0e14
 
-// Unique signature color per functional channel / domain (never reused across unrelated gauges):
-const COL_VALENCE: Color32 = Color32::from_rgb(0, 232, 255);     // Electric Cyan — Valence (Pleasantness)
-const COL_AROUSAL: Color32 = Color32::from_rgb(255, 192, 24);    // Solar Gold — Arousal (Intensity)
-const COL_TURB: Color32 = Color32::from_rgb(255, 92, 58);        // Vermilion Flame — Emotional Turbulence / Strain
-const COL_ENTROPY: Color32 = Color32::from_rgb(64, 248, 142);    // Signal Lime — Next-Token Uncertainty (Bits)
-const COL_L10: Color32 = Color32::from_rgb(136, 178, 255);       // Periwinkle Blue — Early Layer L10 Drift
-const COL_NULL: Color32 = Color32::from_rgb(208, 120, 255);      // Orchid Violet — Orthogonal NULL / QSA / T3 Pause
-const COL_LEASE: Color32 = Color32::from_rgb(0, 220, 168);       // Bio-Emerald — Consent Lease & Kiroku Live
-const COL_KILL: Color32 = Color32::from_rgb(255, 42, 96);        // Laser Crimson — Hard Kill / Lock / T4 Disarm
-const COL_DECK: Color32 = Color32::from_rgb(76, 154, 255);       // Cobalt Steel — Self-Steering Telemetry
-const COL_CONSENT: Color32 = Color32::from_rgb(255, 148, 72);    // Amber Coral — Consent Lease & Steering Deck
-const COL_RPE: Color32 = Color32::from_rgb(255, 104, 200);       // Electric Rose — Sparse Dopamine / Value RPE (L18)
-const COL_INERTIA: Color32 = Color32::from_rgb(48, 224, 208);    // Chrono Teal — GDN Recurrent Mood Inertia (tau_{1/2})
-const COL_SHADOW: Color32 = Color32::from_rgb(240, 232, 120);    // Radar Phosphor — Live Black-Box Shadow Stream & Time-Sync
+// Restrained surgical semantic accents (exact Kiroku Desktop chroma — color ONLY carries meaning!)
+const COL_VALENCE: Color32 = Color32::from_rgb(24, 236, 255);    // #18ecff Electric Cyan — Valence / Primary Focus
+const COL_AROUSAL: Color32 = Color32::from_rgb(255, 190, 59);    // #ffbe3b Tactical Amber — Arousal / Intensity
+const COL_TURB: Color32 = Color32::from_rgb(255, 107, 71);       // #ff6b47 Hazard Coral — Turbulence / Strain
+const COL_ENTROPY: Color32 = Color32::from_rgb(181, 242, 68);    // #b5f244 Tactical Lime — Entropy / Uncertainty
+const COL_L10: Color32 = Color32::from_rgb(82, 200, 255);        // #52c8ff Sky Blue — Early Layer L10 / <think>
+const COL_NULL: Color32 = Color32::from_rgb(192, 132, 252);      // #c084fc Orchid — Orthogonal NULL / QSA / Lens
+const COL_LEASE: Color32 = Color32::from_rgb(62, 232, 168);      // #3ee8a8 Bio-Emerald — Healthy / Lease / Kiroku
+const COL_KILL: Color32 = Color32::from_rgb(255, 51, 102);       // #ff3366 Laser Crimson — Hard Kill / T4 / 409
+const COL_DECK: Color32 = Color32::from_rgb(127, 162, 216);      // #7fa2d8 Muted Steel — Utility / Secondary Chrome
+const COL_CONSENT: Color32 = Color32::from_rgb(255, 152, 76);    // #ff984c Warm Amber — Steering & Consent Controls
+const COL_RPE: Color32 = Color32::from_rgb(234, 94, 255);        // #ea5eff Signal Magenta — Dopamine / Value RPE (L18)
+const COL_INERTIA: Color32 = Color32::from_rgb(45, 212, 191);    // #2dd4bf Chrono Teal — GDN Mood Inertia (τ½)
+const COL_SHADOW: Color32 = Color32::from_rgb(240, 232, 120);    // #f0e878 Radar Phosphor — Black-Box Shadowing
 
 /// Zero-panic tail slice helper: NEVER panics even when `slice.len() < min_vis` (fixes P0 CLEAR/idle crash!).
 pub fn vis_tail<T>(slice: &[T], want: usize, min_vis: usize) -> &[T] {
@@ -173,14 +176,6 @@ pub enum NamingMode {
     Dual,
     Measurement,
     Interpretation,
-}
-
-fn dual_label(mode: NamingMode, meas: &str, interp: &str) -> String {
-    match mode {
-        NamingMode::Measurement => meas.to_string(),
-        NamingMode::Interpretation => interp.to_string(),
-        NamingMode::Dual => format!("{meas}  [{interp}]"),
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1050,20 +1045,14 @@ impl Qwen4ScopeApp {
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(if avail_w >= 460.0 { "3D EMOTION MANIFOLD (L27)" } else { "3D MANIFOLD (L27)" })
-                                .font(display_font(13.0))
-                                .color(COL_VALENCE),
+                            RichText::new(if avail_w >= 520.0 { format!("L27 · {corr_lbl}") } else { "L27".to_string() })
+                                .font(mono_font(10.4))
+                                .color(TEXT_DIM),
                         )
                         .truncate(),
                     );
-                    if avail_w >= 590.0 {
-                        ui.label(RichText::new(corr_lbl).font(mono_font(10.6)).color(TEXT_DIM));
-                    }
-                    if snap.demo_mode && avail_w >= 680.0 {
-                        ui.label(RichText::new("[SYNTHETIC]").font(mono_font(10.2)).color(COL_AROUSAL));
-                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                         if tactical_btn(ui, "RESET", TEXT_MID, false, None).clicked() {
@@ -1109,19 +1098,18 @@ impl Qwen4ScopeApp {
                 };
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(4.0, 0.0);
-                    ui.add(egui::Label::new(RichText::new("PRECISION OSCILLOSCOPE").font(display_font(12.8)).color(COL_TURB)).truncate());
                     if is_held {
                         let h_txt = if self.scope_hold_locked {
                             format!("⏸ LOCKED (+{pending_new})")
                         } else {
-                            format!("⏸ HOVER HOLD (+{pending_new})")
+                            format!("⏸ HOLD (+{pending_new})")
                         };
-                        ui.label(RichText::new(h_txt).font(mono_font(10.2)).color(COL_AROUSAL));
-                    } else if snap.demo_mode && ui.available_width() >= 540.0 {
-                        ui.label(RichText::new("[SYNTHETIC]").font(mono_font(10.0)).color(COL_AROUSAL));
+                        ui.label(RichText::new(h_txt).font(mono_font(10.4)).color(COL_AROUSAL));
+                    } else {
+                        ui.label(RichText::new("MULTI-CHANNEL").font(mono_font(10.2)).color(TEXT_DIM));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                         let hold_lbl = if self.scope_hold_locked { "▶ LIVE" } else { "⏸ HOLD" };
@@ -1228,12 +1216,11 @@ impl Qwen4ScopeApp {
                     "NO LEASE".to_string()
                 };
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("SELF-STEERING & RELIEF TELEMETRY").font(display_font(13.0)).color(COL_DECK)).truncate());
+                    ui.label(RichText::new(sha_tag).font(mono_font(10.4)).color(if snap.lease_live { COL_LEASE } else { TEXT_DIM }));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
-                        ui.label(RichText::new(sha_tag).font(mono_font(10.8)).color(if snap.lease_live { COL_LEASE } else { TEXT_DIM }));
                     });
                 });
                 let avail_h = ui.available_height();
@@ -1254,25 +1241,33 @@ impl Qwen4ScopeApp {
                     });
             }
             ScopePane::CortexSpine3D => {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("40-LAYER CORTEX PROFILE (GDN + QSA)").font(display_font(13.0)).color(COL_AROUSAL)).truncate());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
-                            self.toggle_or_focus_external(&ctx, pane, is_external);
-                        }
+                if is_external {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Label::new(RichText::new("40-LAYER CORTEX PROFILE").font(display_font(12.2)).color(TEXT_HI)).truncate());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if tactical_btn(ui, pop_lbl, COL_VALENCE, true, None).clicked() {
+                                self.toggle_or_focus_external(&ctx, pane, is_external);
+                            }
+                        });
                     });
-                });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("GDN ×30 · QSA ×10").font(mono_font(10.2)).color(TEXT_DIM));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if tactical_btn(ui, pop_lbl, COL_VALENCE, already_ext, None).clicked() {
+                                self.toggle_or_focus_external(&ctx, pane, is_external);
+                            }
+                        });
+                    });
+                }
                 let bh = ui.available_height().max(145.0);
                 draw_3d_cortex_spine(ui, &self.atlas, &snap.steering, snap.pulse, Vec2::new(ui.available_width(), bh));
             }
             ScopePane::InnerThought => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("INNER THOUGHTS, <think> SWITCH & BRAKES").font(display_font(12.8)).color(COL_L10)).truncate());
-                    if snap.demo_mode && ui.available_width() >= 480.0 {
-                        ui.label(RichText::new("[SYNTHETIC]").font(mono_font(10.2)).color(COL_AROUSAL));
-                    }
+                    ui.label(RichText::new(if is_external { "INNER THOUGHTS · L10 → L20 → L39" } else { "L10 → L20 → L39" }).font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1302,9 +1297,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::WorkspaceRpe => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("THOUGHT CHANNELS (C0–C3) & LIVE REWARD").font(display_font(12.8)).color(COL_RPE)).truncate());
+                    ui.label(RichText::new("HC C0–C3 · L18 RPE").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1320,10 +1315,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::MoodInertia => {
                 ui.horizontal(|ui| {
-                    let hdr = dual_label(self.naming_mode, "GDN HALF-LIFE (τ½) & 11-LAYER CIRCUIT", "MOOD PERSISTENCE & CAUSAL CIRCUIT");
-                    ui.add(egui::Label::new(RichText::new(hdr).font(display_font(12.6)).color(COL_INERTIA)).truncate());
+                    ui.label(RichText::new("GDN τ½ · 11-LAYER CIRCUIT").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1351,9 +1345,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::Stage2Gates => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("MEMORY REFRESH GATES (GDN z) & QSA HEADS").font(display_font(12.8)).color(COL_NULL)).truncate());
+                    ui.label(RichText::new("GDN Z-GATES · QSA HEADS").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1369,14 +1363,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ChampionRack => {
                 ui.horizontal(|ui| {
-                    let hdr = match self.naming_mode {
-                        NamingMode::Measurement => "17 LIVE INSTRUMENT SIGNALS (MEASUREMENT)",
-                        NamingMode::Interpretation => "17 CANDIDATE CIRCUIT ROLES (HYPOTHESES)",
-                        NamingMode::Dual => "17 TELEMETRY INSTRUMENTS (DUAL · HOVER FOR EVIDENCE)",
-                    };
-                    ui.add(egui::Label::new(RichText::new(hdr).font(display_font(12.6)).color(COL_ENTROPY)).truncate());
+                    ui.label(RichText::new("17 INSTRUMENTS · HOVER FOR EVIDENCE").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1387,9 +1376,9 @@ impl Qwen4ScopeApp {
             ScopePane::LiveStream => {
                 let tok_cnt = if !snap.live_tokens.is_empty() { snap.live_tokens.len() } else { snap.chat_tokens.len() };
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new(format!("LIVE TOKEN STREAM ({tok_cnt})")).font(display_font(13.0)).color(COL_LEASE)).truncate());
+                    ui.label(RichText::new(format!("{tok_cnt} TOKENS")).font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1398,9 +1387,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::SteeringDeck => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("PATCH 0074d CONSENT LEASE & STEERING DECK").font(display_font(13.0)).color(COL_CONSENT)).truncate());
+                    ui.label(RichText::new("PATCH 0074e LEASE").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1414,9 +1403,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ShadowStream => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("LIVE BLACK-BOX SHADOWING & SANDBOX FLIGHT RECORDER").font(display_font(12.8)).color(COL_SHADOW)).truncate());
+                    ui.label(RichText::new("BLACK-BOX SHADOW").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                         if tactical_btn(ui, "↗ POP ALL 4", COL_SHADOW, false, None)
@@ -1433,9 +1422,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ShadowShell => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("SHELL & TOOL SHADOW MONITOR").font(display_font(12.8)).color(COL_LEASE)).truncate());
+                    ui.label(RichText::new("SHELL & TOOLS").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1444,9 +1433,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ShadowHttp => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("HTTP WIRE TAP MONITOR").font(display_font(12.8)).color(COL_VALENCE)).truncate());
+                    ui.label(RichText::new("HTTP WIRE").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1455,9 +1444,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ShadowAudit => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("STEERING AUDIT, 409 & LOOP ALARM MONITOR").font(display_font(12.8)).color(COL_CONSENT)).truncate());
+                    ui.label(RichText::new("AUDIT · 409 · ALARMS").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1466,9 +1455,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ShadowManifest => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("SANDBOX MANIFEST & POST-RUN GIT DIFF").font(display_font(12.8)).color(COL_NULL)).truncate());
+                    ui.label(RichText::new("MANIFEST & GIT DIFF").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -1477,9 +1466,9 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ReplayTimeline => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("INTERACTIVE MULTI-TRACK FLIGHT-RECORDER TIMELINE").font(display_font(12.8)).color(COL_VALENCE)).truncate());
+                    ui.label(RichText::new("FLIGHT RECORDER").font(mono_font(10.4)).color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                        if tactical_btn(ui, pop_lbl, COL_VALENCE, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
                         }
                     });
@@ -2493,8 +2482,8 @@ impl Qwen4ScopeApp {
     }
 
     fn render_live_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
-        // Reserve bottom space for presets + prompt input (or compact observer strip in read-only mode)
-        let controls_h = if self.read_only { 28.0_f32 } else { 68.0_f32 };
+        // Reserve bottom space for presets + prompt input only in interactive lab mode (zero redundant read-only footer!)
+        let controls_h = if self.read_only { 4.0_f32 } else { 68.0_f32 };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
             ui.label(RichText::new("COLOR:").font(mono_font(11.0)).color(TEXT_DIM));
@@ -2670,19 +2659,6 @@ impl Qwen4ScopeApp {
             });
 
         if self.read_only {
-            Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(COL_LEASE.r(), COL_LEASE.g(), COL_LEASE.b(), 18))
-                .stroke(Stroke::new(0.85_f32, COL_LEASE))
-                .corner_radius(CornerRadius::ZERO)
-                .inner_margin(Margin::symmetric(8, 4))
-                .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.label(
-                        RichText::new(format!("◆ PASSIVE READ-ONLY OBSERVER ({}) — Watching Qwen4-Cyber live tokens, self-steering & relief events", self.upstream))
-                            .font(mono_font(10.5))
-                            .color(COL_LEASE),
-                    );
-                });
             return;
         }
 
@@ -2987,9 +2963,9 @@ impl<'a> TabViewer for ScopeTabViewer<'a> {
     type Tab = ScopePane;
 
     fn title(&mut self, tab: &mut Self::Tab) -> WidgetText {
+        // Restrained monochrome chrome tabs — active highlight carries semantic cyan, never rainbow soup!
         RichText::new(tab.tab_title())
-            .font(display_font(12.2))
-            .color(tab.accent())
+            .font(mono_font(11.4))
             .into()
     }
 
@@ -3031,14 +3007,15 @@ impl<'a> TabViewer for ScopeTabViewer<'a> {
         }
     }
 
-    fn tab_style_override(&self, tab: &Self::Tab, global_style: &TabStyle) -> Option<TabStyle> {
+    fn tab_style_override(&self, _tab: &Self::Tab, global_style: &TabStyle) -> Option<TabStyle> {
+        // Kiroku Desktop discipline: calm monochrome gunmetal tabs; active focus glows crisp cyan
         let mut st = global_style.clone();
-        let acc = tab.accent();
-        st.active.outline_color = acc;
+        st.active.outline_color = BORDER_HI;
         st.active.text_color = TEXT_HI;
-        st.focused.outline_color = acc;
+        st.focused.outline_color = COL_VALENCE;
         st.focused.text_color = TEXT_HI;
-        st.hovered.outline_color = acc;
+        st.hovered.outline_color = BORDER_HI;
+        st.hovered.text_color = TEXT_HI;
         Some(st)
     }
 
@@ -3216,62 +3193,52 @@ impl Qwen4ScopeApp {
             )
             .show(ctx, |ui| {
                 let top_w = ui.available_width();
-                // Row 1: Brand + Coverage Ledger + Fixed-Slot Kill Switch + Live Status
+                // Row 1: Kiroku Desktop Brand Mark + Single-Source Status Seals (Law 1: One fact, one pixel home!)
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(7.0, 0.0);
-                    let (icon_r, _) = ui.allocate_exact_size(Vec2::new(17.0, 17.0), Sense::hover());
-                    let ic = icon_r.center();
-                    let d = 7.0;
-                    ui.painter().add(Shape::convex_polygon(
-                        vec![
-                            Pos2::new(ic.x, ic.y - d),
-                            Pos2::new(ic.x + d, ic.y),
-                            Pos2::new(ic.x, ic.y + d),
-                            Pos2::new(ic.x - d, ic.y),
-                        ],
-                        Color32::from_rgba_unmultiplied(COL_VALENCE.r(), COL_VALENCE.g(), COL_VALENCE.b(), (145.0 + pulse * 110.0) as u8),
-                        Stroke::new(1.4_f32, COL_VALENCE),
-                    ));
-                    ui.label(RichText::new("QWEN4-SCOPE").font(display_font(20.0)).color(TEXT_HI));
-                    if top_w >= 1060.0 {
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
+                    inv_pill(ui, "Q4");
+                    ui.label(RichText::new("QWEN4-SCOPE").font(display_font(19.0)).color(TEXT_HI));
+                    let cursor_col = if (snap.time_s * 1.9).sin() > -0.1 { COL_VALENCE } else { Color32::from_rgba_unmultiplied(24, 236, 255, 42) };
+                    ui.label(RichText::new("_").font(display_font(19.0)).color(cursor_col));
+                    if top_w >= 1120.0 {
+                        ui.label(RichText::new("│").font(mono_font(12.0)).color(BORDER_HI));
                         ui.label(
-                            RichText::new("Mechanistic Interpretability Dashboard")
-                                .font(mono_font(11.0))
+                            RichText::new("MECHANISTIC INTERPRETABILITY")
+                                .font(mono_font(10.4))
                                 .color(TEXT_DIM),
                         );
-                    }
-                    if self.read_only {
-                        hud_tag(ui, COL_LEASE, "READ-ONLY OBSERVER", false, pulse);
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
-                        // Fixed-width KILL & REVOKE slot so WINDOWS and CLEAR NEVER shift sideways!
-                        let can_kill = !self.read_only && (snap.steering.active || snap.lease_live || snap.kill_pending);
-                        let kill_lbl = if self.read_only {
-                            "■ OBSERVER ONLY"
-                        } else if snap.kill_pending {
-                            "◆ KILL PENDING..."
-                        } else if can_kill {
-                            "■ KILL & REVOKE"
+                        // Single authoritative mode/kill seal on the right (never repeated across 3 places!)
+                        if self.read_only {
+                            inv_pill(ui, if self.replay.is_active() { "REPLAY" } else { "READ-ONLY" });
                         } else {
-                            "■ SAFE (LOCKED)"
-                        };
-                        if ui
-                            .add_enabled(
-                                can_kill,
-                                tactical_btn_widget(kill_lbl, if can_kill { COL_KILL } else { TEXT_DIM }, can_kill, Some(134.0)),
-                            )
-                            .clicked()
-                        {
-                            self.disarm_and_revoke(true);
+                            let can_kill = snap.steering.active || snap.lease_live || snap.kill_pending;
+                            let kill_lbl = if snap.kill_pending {
+                                "◆ KILL PENDING..."
+                            } else if can_kill {
+                                "■ KILL & REVOKE"
+                            } else {
+                                "■ SAFE"
+                            };
+                            if ui
+                                .add_enabled(
+                                    can_kill,
+                                    tactical_btn_widget(kill_lbl, if can_kill { COL_KILL } else { TEXT_DIM }, can_kill, Some(122.0)),
+                                )
+                                .clicked()
+                            {
+                                self.disarm_and_revoke(true);
+                            }
                         }
                         let win_lbl = if ext_cnt > 0 {
                             format!("⊞ WIN ({ext_cnt})")
                         } else {
-                            "⊞ WINDOWS".to_string()
+                            "⊞ WIN".to_string()
                         };
-                        if tactical_btn(ui, &win_lbl, COL_AROUSAL, self.windows_menu_open || ext_cnt > 0, None).clicked() {
+                        if tactical_btn(ui, &win_lbl, COL_VALENCE, self.windows_menu_open || ext_cnt > 0, None).clicked() {
                             self.windows_menu_open = !self.windows_menu_open;
                         }
                         if tactical_btn(ui, "CLEAR", TEXT_MID, false, None).clicked() {
@@ -3281,48 +3248,45 @@ impl Qwen4ScopeApp {
                             }
                             self.smoother.initialized = false;
                         }
-                        if top_w >= 1120.0 {
+                        if top_w >= 1060.0 {
                             let status_col = if snap.demo_mode {
                                 COL_AROUSAL
                             } else if snap.connected {
-                                COL_ENTROPY
+                                COL_LEASE
                             } else {
                                 COL_KILL
                             };
                             let status_txt = if snap.demo_mode {
-                                "SYNTHETIC DEMO".to_string()
-                            } else if snap.basis_loaded {
-                                format!("{} · {} EMO · SUB {}", snap.status_msg, snap.n_emotions, snap.subscribers)
+                                "DEMO".to_string()
                             } else {
                                 snap.status_msg.clone()
                             };
-                            hud_tag(ui, status_col, &status_txt, snap.connected && !snap.demo_mode, pulse);
+                            hud_tag(ui, status_col, &status_txt, snap.connected && !snap.demo_mode, pulse)
+                                .on_hover_text(format!(
+                                    "basis_loaded: {} · {} emotions · {} SSE subscriber(s)",
+                                    snap.basis_loaded, snap.n_emotions, snap.subscribers
+                                ));
                         }
-                        if top_w >= 1020.0 {
+                        if top_w >= 1000.0 {
                             hud_tag(
                                 ui,
                                 if snap.kiroku_booted { COL_LEASE } else { COL_AROUSAL },
-                                if snap.kiroku_booted { "KIROKU: LIVE" } else { "KIROKU: OFF" },
+                                if snap.kiroku_booted { "KIROKU" } else { "KIROKU OFF" },
                                 false,
                                 pulse,
                             );
                         }
-                        if top_w >= 1240.0 {
+                        // Only show Shadow alert badge in top bar when LIVE or 409-alerting (zero "SHADOW: IDLE" noise!)
+                        if top_w >= 1220.0 {
                             let (sh_st, sh_409) = {
                                 let g = lock_state(&self.shadow_state);
                                 (g.status.clone(), g.count_409)
                             };
-                            let (scol, slbl) = if sh_409 > 0 {
-                                (COL_KILL, format!("SHADOW: 409 ×{sh_409}"))
-                            } else {
-                                match sh_st.as_str() {
-                                    "active" => (COL_SHADOW, "SHADOW: LIVE".to_string()),
-                                    "closed" => (COL_INERTIA, "SHADOW: CLOSED".to_string()),
-                                    "archive" | "replay" => (COL_L10, "SHADOW: ARCHIVE".to_string()),
-                                    _ => (TEXT_DIM, "SHADOW: IDLE".to_string()),
-                                }
-                            };
-                            hud_tag(ui, scol, &slbl, sh_st == "active", pulse);
+                            if sh_409 > 0 {
+                                hud_tag(ui, COL_KILL, &format!("409 ×{sh_409}"), true, pulse);
+                            } else if sh_st == "active" {
+                                hud_tag(ui, COL_SHADOW, "SHADOW LIVE", true, pulse);
+                            }
                         }
                     });
                 });
@@ -3362,23 +3326,22 @@ impl Qwen4ScopeApp {
 
                 ui.add_space(7.0);
 
-                // Row 2: MAIN APP WORKSPACE TABS (Composable Custom Layouts!) + Add Pane + Reset Tab
+                // Row 2: Self-evident Workspace Tabs (zero redundant "WORKSPACES:" / "LABELS:" filler!)
                 let mut close_ws_idx: Option<usize> = None;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(5.0, 0.0);
-                    ui.label(RichText::new("WORKSPACES:").font(display_font(12.2)).color(TEXT_DIM));
                     for idx in 0..self.workspaces.len() {
                         let is_act = idx == self.active_workspace;
                         let name = self.workspaces[idx].name.clone();
                         let closeable = self.workspaces[idx].closeable;
-                        if tactical_btn(ui, &name, if is_act { COL_VALENCE } else { TEXT_MID }, is_act, None).clicked() {
+                        if tactical_btn(ui, &name, COL_VALENCE, is_act, None).clicked() {
                             self.active_workspace = idx;
                         }
                         if closeable && tactical_btn(ui, "×", COL_KILL, false, None).clicked() {
                             close_ws_idx = Some(idx);
                         }
                     }
-                    if tactical_btn(ui, "+ NEW TAB", COL_LEASE, false, None)
+                    if tactical_btn(ui, "+", COL_VALENCE, false, None)
                         .on_hover_text("Create a new custom composable workspace tab.")
                         .clicked()
                     {
@@ -3395,39 +3358,38 @@ impl Qwen4ScopeApp {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
-                        if tactical_btn(ui, "↺ RESET LAYOUT", TEXT_MID, false, None)
-                            .on_hover_text("Reset the active workspace tab back to its default pane arrangement.")
+                        ui.spacing_mut().item_spacing = Vec2::new(5.0, 0.0);
+                        if tactical_btn(ui, "↺ RESET", TEXT_MID, false, None)
+                            .on_hover_text("Reset the active workspace tab back to its default layout.")
                             .clicked()
                         {
                             self.workspaces[self.active_workspace].reset_layout(self.read_only);
                         }
-                        if tactical_btn(ui, "+ ADD PANE", COL_VALENCE, self.add_pane_menu_open, None)
-                            .on_hover_text("Add or focus any of the 11 telemetry panes inside the active workspace tab.")
+                        if tactical_btn(ui, "+ PANE", COL_VALENCE, self.add_pane_menu_open, None)
+                            .on_hover_text("Add or focus any telemetry pane inside the active workspace.")
                             .clicked()
                         {
                             self.add_pane_menu_open = !self.add_pane_menu_open;
                         }
-                        // Dual scientific naming toggle (Measurement vs Candidate Interpretation — gpt6.3-astra!)
+                        ui.add_space(4.0);
                         if tactical_btn(ui, "HYP", COL_AROUSAL, self.naming_mode == NamingMode::Interpretation, None)
-                            .on_hover_text("Show candidate functional interpretations only.")
+                            .on_hover_text("Candidate functional interpretations only.")
                             .clicked()
                         {
                             self.naming_mode = NamingMode::Interpretation;
                         }
                         if tactical_btn(ui, "MEAS", COL_INERTIA, self.naming_mode == NamingMode::Measurement, None)
-                            .on_hover_text("Show strict empirical measurements & layer coordinates only.")
+                            .on_hover_text("Strict empirical measurements & coordinates only.")
                             .clicked()
                         {
                             self.naming_mode = NamingMode::Measurement;
                         }
                         if tactical_btn(ui, "DUAL", COL_VALENCE, self.naming_mode == NamingMode::Dual, None)
-                            .on_hover_text("Show BOTH empirical measurement and candidate interpretation side-by-side.")
+                            .on_hover_text("Empirical measurement + candidate interpretation side-by-side.")
                             .clicked()
                         {
                             self.naming_mode = NamingMode::Dual;
                         }
-                        ui.label(RichText::new("LABELS:").font(mono_font(10.5)).color(TEXT_DIM));
                     });
                 });
                 if let Some(ci) = close_ws_idx {
@@ -3661,22 +3623,41 @@ impl Qwen4ScopeApp {
 
 fn install_cyber_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
+    // Exact Kiroku Desktop typography discipline: SF Mono FIRST for razor-sharp macOS tabular telemetry!
     let mono_candidates = [
+        "/System/Library/Fonts/SFNSMono.ttf",
         "/Users/kirtaner/Library/Fonts/IosevkaTermNerdFont-Medium.ttf",
         "/Users/kirtaner/Library/Fonts/IosevkaTermNerdFont-Regular.ttf",
-        "/System/Library/Fonts/SFNSMono.ttf",
     ];
+    let mut loaded_mono = false;
     for p in mono_candidates {
         if let Ok(bytes) = std::fs::read(p) {
             fonts.font_data.insert("cyber_mono".into(), Arc::new(FontData::from_owned(bytes)));
             fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "cyber_mono".into());
-            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "cyber_mono".into());
+            loaded_mono = true;
             break;
         }
     }
+    // Crisp system sans for readable labels/prose (paired with SF Mono for numbers/telemetry!)
+    let sans_candidates = [
+        "/System/Library/Fonts/SFNS.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+    ];
+    let mut loaded_sans = false;
+    for p in sans_candidates {
+        if let Ok(bytes) = std::fs::read(p) {
+            fonts.font_data.insert("cyber_sans".into(), Arc::new(FontData::from_owned(bytes)));
+            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "cyber_sans".into());
+            loaded_sans = true;
+            break;
+        }
+    }
+    if !loaded_sans && loaded_mono {
+        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "cyber_mono".into());
+    }
     let display_candidates = [
         "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf",
-        "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
+        "/System/Library/Fonts/SFNSMono.ttf",
         "/Users/kirtaner/Library/Fonts/IosevkaTermNerdFont-Bold.ttf",
     ];
     let mut loaded_disp = false;
@@ -3723,18 +3704,81 @@ fn apply_tactical_theme(ctx: &egui::Context) {
     visuals.widgets.inactive.bg_fill = BG_CTRL;
     visuals.widgets.inactive.weak_bg_fill = BG_CTRL;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(22, 36, 62);
-    visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(22, 36, 62);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, COL_VALENCE);
-    visuals.widgets.active.bg_fill = Color32::from_rgb(28, 48, 80);
-    visuals.widgets.active.weak_bg_fill = Color32::from_rgb(28, 48, 80);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT_MID);
+    visuals.widgets.hovered.bg_fill = BG_HOVER;
+    visuals.widgets.hovered.weak_bg_fill = BG_HOVER;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, BORDER_HI);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT_HI);
+    visuals.widgets.active.bg_fill = Color32::from_rgb(26, 44, 62);
+    visuals.widgets.active.weak_bg_fill = Color32::from_rgb(26, 44, 62);
     visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, COL_VALENCE);
     visuals.widgets.open.bg_fill = BG_CTRL;
     visuals.widgets.open.weak_bg_fill = BG_CTRL;
     visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, COL_VALENCE);
-    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(0, 232, 255, 52);
+    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(24, 236, 255, 42);
     visuals.selection.stroke = Stroke::new(1.0_f32, COL_VALENCE);
     ctx.set_visuals(visuals);
+}
+
+/// Kiroku Desktop signature: razor-sharp 10px L-bracket HUD corners (`┌ ┐ └ ┘`) with soft subtle outer bloom.
+fn paint_hud_corners(p: &egui::Painter, rect: Rect, col: Color32, arm: f32) {
+    let glow = Stroke::new(3.2_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 36));
+    let crisp = Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 235));
+    let tl = rect.left_top() + Vec2::new(0.5, 0.5);
+    let tr = rect.right_top() + Vec2::new(-0.5, 0.5);
+    let bl = rect.left_bottom() + Vec2::new(0.5, -0.5);
+    let br = rect.right_bottom() + Vec2::new(-0.5, -0.5);
+    for st in [glow, crisp] {
+        p.line_segment([tl, tl + Vec2::new(arm, 0.0)], st);
+        p.line_segment([tl, tl + Vec2::new(0.0, arm)], st);
+        p.line_segment([tr, tr + Vec2::new(-arm, 0.0)], st);
+        p.line_segment([tr, tr + Vec2::new(0.0, arm)], st);
+        p.line_segment([bl, bl + Vec2::new(arm, 0.0)], st);
+        p.line_segment([bl, bl + Vec2::new(0.0, -arm)], st);
+        p.line_segment([br, br + Vec2::new(-arm, 0.0)], st);
+        p.line_segment([br, br + Vec2::new(0.0, -arm)], st);
+    }
+}
+
+/// Kiroku Desktop signature: crisp inverted high-contrast pill (`#f4f7fc` fill, `#0b0e14` text).
+fn inv_pill(ui: &mut egui::Ui, text: &str) {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), display_font(11.0), INV_FG);
+    let w = (gal.size().x + 14.0).ceil();
+    let h = 22.0_f32;
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+    let p = ui.painter_at(r);
+    p.rect_filled(r, CornerRadius::ZERO, INV_BG);
+    p.galley(Pos2::new(r.center().x - gal.size().x * 0.5, r.center().y - gal.size().y * 0.5), gal, INV_FG);
+}
+
+/// Kiroku Desktop signature: 45-degree diagonal-hatch tactical proportion track with crisp active fill.
+fn paint_diagonal_hatch_bar(p: &egui::Painter, rect: Rect, frac: f32, fill_col: Color32) {
+    let cp = p.with_clip_rect(rect);
+    cp.rect_filled(rect, CornerRadius::ZERO, BG_VOID);
+    // Subtle 45° tactical diagonal hatching across the empty track
+    let hatch_col = Color32::from_rgba_unmultiplied(210, 228, 255, 22);
+    let step = 7.0_f32;
+    let h = rect.height();
+    let mut x = rect.left() - h;
+    while x < rect.right() + h {
+        cp.line_segment(
+            [Pos2::new(x, rect.bottom()), Pos2::new(x + h, rect.top())],
+            Stroke::new(1.2_f32, hatch_col),
+        );
+        x += step;
+    }
+    let f = frac.clamp(0.0, 1.0);
+    if f > 0.002 {
+        let fw = (rect.width() - 2.0) * f;
+        let fr = Rect::from_min_size(Pos2::new(rect.left() + 1.0, rect.top() + 1.0), Vec2::new(fw.max(2.0), (h - 2.0).max(2.0)));
+        cp.rect_filled(fr, CornerRadius::ZERO, fill_col);
+        // Subtle crisp bright leading edge tick
+        cp.line_segment(
+            [Pos2::new(fr.right(), fr.top()), Pos2::new(fr.right(), fr.bottom())],
+            Stroke::new(1.5_f32, TEXT_HI),
+        );
+    }
+    p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER_HI), StrokeKind::Inside);
 }
 
 fn exact_cyber_panel(ui: &mut egui::Ui, size: Vec2, accent: Color32, add_contents: impl FnOnce(&mut egui::Ui)) {
@@ -3742,26 +3786,7 @@ fn exact_cyber_panel(ui: &mut egui::Ui, size: Vec2, accent: Color32, add_content
     let p = ui.painter();
     p.rect_filled(rect, CornerRadius::ZERO, BG_PANEL);
     p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
-
-    p.line_segment(
-        [Pos2::new(rect.left() + 10.0, rect.top() + 0.5), Pos2::new(rect.right() - 10.0, rect.top() + 0.5)],
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 72)),
-    );
-
-    let arm = 10.0_f32;
-    let st = Stroke::new(1.6_f32, Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 230));
-    let tl = rect.left_top() + Vec2::new(0.5, 0.5);
-    let tr = rect.right_top() + Vec2::new(-0.5, 0.5);
-    let bl = rect.left_bottom() + Vec2::new(0.5, -0.5);
-    let br = rect.right_bottom() + Vec2::new(-0.5, -0.5);
-    p.line_segment([tl, tl + Vec2::new(arm, 0.0)], st);
-    p.line_segment([tl, tl + Vec2::new(0.0, arm)], st);
-    p.line_segment([tr, tr + Vec2::new(-arm, 0.0)], st);
-    p.line_segment([tr, tr + Vec2::new(0.0, arm)], st);
-    p.line_segment([bl, bl + Vec2::new(arm, 0.0)], st);
-    p.line_segment([bl, bl + Vec2::new(0.0, -arm)], st);
-    p.line_segment([br, br + Vec2::new(-arm, 0.0)], st);
-    p.line_segment([br, br + Vec2::new(0.0, -arm)], st);
+    paint_hud_corners(p, rect, accent, 10.0);
 
     let inner = rect.shrink(11.0);
     let mut child = ui.new_child(
@@ -3774,40 +3799,41 @@ fn exact_cyber_panel(ui: &mut egui::Ui, size: Vec2, accent: Color32, add_content
 }
 
 fn tactical_btn_widget<'a>(label: &'a str, accent: Color32, active: bool, min_w: Option<f32>) -> egui::Button<'a> {
+    // Kiroku Desktop monochrome-first discipline: calm gunmetal when idle; surgical accent pop ONLY when active!
     let fill = if active {
-        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 44)
+        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 36)
     } else {
         BG_CTRL
     };
-    let border = if active { accent } else { BORDER_HI };
-    let text_col = if active { TEXT_HI } else { accent };
-    let mut b = egui::Button::new(RichText::new(label).font(mono_font(11.5)).color(text_col))
+    let border = if active { accent } else { BORDER };
+    let text_col = if active { TEXT_HI } else { TEXT_MID };
+    let mut b = egui::Button::new(RichText::new(label).font(mono_font(11.2)).color(text_col))
         .fill(fill)
         .stroke(Stroke::new(1.0_f32, border))
         .corner_radius(CornerRadius::ZERO);
     if let Some(w) = min_w {
-        b = b.min_size(Vec2::new(w, 28.0));
+        b = b.min_size(Vec2::new(w, 26.0));
     }
     b
 }
 
 fn tactical_btn(ui: &mut egui::Ui, label: &str, accent: Color32, active: bool, min_w: Option<f32>) -> egui::Response {
     let resp = ui.add(tactical_btn_widget(label, accent, active, min_w));
-    // Crisp zero-expansion hover/press visual feedback (stroke highlight + inner sheen, zero layout shift!)
+    // Crisp zero-expansion hover/press visual feedback (gunmetal lift -> accent border, zero layout shift!)
     if resp.is_pointer_button_down_on() {
         ui.painter().rect_filled(
             resp.rect,
             CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 36),
+            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 44),
         );
         ui.painter().rect_stroke(resp.rect, CornerRadius::ZERO, Stroke::new(1.2_f32, TEXT_HI), StrokeKind::Inside);
     } else if resp.hovered() {
         ui.painter().rect_filled(
             resp.rect,
             CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 20),
+            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 18),
         );
-        ui.painter().rect_stroke(resp.rect, CornerRadius::ZERO, Stroke::new(1.1_f32, accent), StrokeKind::Inside);
+        ui.painter().rect_stroke(resp.rect, CornerRadius::ZERO, Stroke::new(1.0_f32, if active { TEXT_HI } else { accent }), StrokeKind::Inside);
     }
     resp
 }
@@ -3818,32 +3844,31 @@ fn channel_toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, col: Color32) {
     }
 }
 
-fn hud_tag(ui: &mut egui::Ui, col: Color32, text: &str, pulsing: bool, pulse: f32) {
-    // Exact pixel-measured allocation so hud_tag NEVER stretches inside a right_to_left parent bar!
-    let gal = ui.painter().layout_no_wrap(text.to_string(), mono_font(11.0), TEXT_HI);
-    let w = (gal.size().x + 28.0).ceil();
+fn hud_tag(ui: &mut egui::Ui, col: Color32, text: &str, pulsing: bool, pulse: f32) -> egui::Response {
+    // Kiroku Desktop restrained telemetry pill: monochrome gunmetal frame + crisp 6px semantic square indicator
+    let gal = ui.painter().layout_no_wrap(text.to_string(), mono_font(10.8), TEXT_HI);
+    let w = (gal.size().x + 26.0).ceil();
     let h = 22.0_f32;
-    let (r, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
     let p = ui.painter_at(r);
     p.rect_filled(r, CornerRadius::ZERO, BG_CTRL);
-    p.rect_stroke(
-        r,
-        CornerRadius::ZERO,
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 145)),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(r, CornerRadius::ZERO, Stroke::new(1.0_f32, if pulsing { col } else { BORDER }), StrokeKind::Inside);
+    let a = if pulsing { (145.0 + pulse * 110.0) as u8 } else { 235 };
+    let sq_c = Pos2::new(r.left() + 10.0, r.center().y);
+    if pulsing {
+        p.rect_filled(
+            Rect::from_center_size(sq_c, Vec2::splat(10.0)),
+            CornerRadius::ZERO,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), (42.0 + pulse * 36.0) as u8),
+        );
+    }
     p.rect_filled(
-        Rect::from_min_max(r.left_top(), Pos2::new(r.left() + 3.0, r.bottom())),
-        CornerRadius::ZERO,
-        col,
-    );
-    let a = if pulsing { (140.0 + pulse * 115.0) as u8 } else { 235 };
-    p.rect_filled(
-        Rect::from_center_size(Pos2::new(r.left() + 11.5, r.center().y), Vec2::splat(6.0)),
+        Rect::from_center_size(sq_c, Vec2::splat(6.0)),
         CornerRadius::ZERO,
         Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a),
     );
-    p.galley(Pos2::new(r.left() + 20.0, r.center().y - gal.size().y * 0.5), gal, TEXT_HI);
+    p.galley(Pos2::new(r.left() + 19.0, r.center().y - gal.size().y * 0.5), gal, TEXT_HI);
+    resp
 }
 
 fn draw_prominent_turbulence_meter(
@@ -3853,25 +3878,22 @@ fn draw_prominent_turbulence_meter(
     latest: Option<&TelemetryEvent>,
     total_events: u64,
 ) {
+    // Kiroku Desktop focal KPI hero: lifted gunmetal well + crisp L-bracket HUD corners + 45° diagonal-hatch bar!
     p.rect_filled(rect, CornerRadius::ZERO, BG_WELL);
     p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
 
     let turb = smoother.turb;
     let (status_lbl, status_col) = if turb > 1.5 {
-        ("CRITICAL STRAIN", COL_KILL)
+        ("CRITICAL", COL_KILL)
     } else if turb > 0.95 {
-        ("HIGH TURBULENCE", COL_TURB)
+        ("HIGH", COL_TURB)
     } else if turb > 0.45 {
         ("ELEVATED", COL_AROUSAL)
     } else {
-        ("STABLE / CALM", COL_LEASE)
+        ("STABLE", COL_LEASE)
     };
 
-    p.rect_filled(
-        Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 4.5, rect.bottom())),
-        CornerRadius::ZERO,
-        status_col,
-    );
+    paint_hud_corners(&p, rect, status_col, 8.0);
 
     let top_emo = latest
         .and_then(|e| e.state.top5_l27.first())
@@ -3879,49 +3901,29 @@ fn draw_prominent_turbulence_meter(
         .unwrap_or_else(|| "STANDBY".into());
     let tps = latest.map(|e| e.tok_per_s).unwrap_or(0.0);
 
+    let sq_r = Rect::from_min_size(Pos2::new(rect.left() + 12.0, rect.top() + 11.0), Vec2::splat(7.0));
+    p.rect_filled(sq_r, CornerRadius::ZERO, status_col);
     text_pair(
         &p,
-        rect.left() + 13.0,
-        rect.right() - 11.0,
-        rect.top() + 7.0,
-        &format!("TURBULENCE {turb:.2} [{status_lbl}]"),
-        display_font(13.8),
-        status_col,
-        &format!("{top_emo} · {tps:.1} t/s (#{total_events})"),
-        mono_font(11.2),
+        rect.left() + 25.0,
+        rect.right() - 12.0,
+        rect.top() + 6.0,
+        &format!("TURBULENCE  {turb:.2}  [{status_lbl}]"),
+        display_font(15.0),
         TEXT_HI,
+        &format!("{top_emo} · {tps:.0} t/s · #{total_events}"),
+        mono_font(10.8),
+        TEXT_MID,
     );
 
-    let segs = 32usize;
     let bar_r = Rect::from_min_max(
-        Pos2::new(rect.left() + 13.0, rect.top() + 31.0),
-        Pos2::new(rect.right() - 11.0, rect.bottom() - 8.0),
+        Pos2::new(rect.left() + 12.0, rect.top() + 32.0),
+        Pos2::new(rect.right() - 12.0, rect.bottom() - 9.0),
     );
-    let sw = bar_r.width() / segs as f32;
-    let lit_n = ((turb / 2.2).clamp(0.0, 1.0) * segs as f32).round() as usize;
-    for i in 0..segs {
-        let sx0 = bar_r.left() + i as f32 * sw + 0.9;
-        let sx1 = (sx0 + sw - 2.0).max(sx0 + 1.0);
-        let sr = Rect::from_min_max(Pos2::new(sx0, bar_r.top()), Pos2::new(sx1, bar_r.bottom()));
-        let col = if i < lit_n {
-            let frac = i as f32 / segs as f32;
-            if frac > 0.72 {
-                COL_KILL
-            } else if frac > 0.45 {
-                COL_TURB
-            } else if frac > 0.22 {
-                COL_AROUSAL
-            } else {
-                COL_LEASE
-            }
-        } else {
-            Color32::from_rgb(16, 25, 42)
-        };
-        p.rect_filled(sr, CornerRadius::ZERO, col);
-    }
+    paint_diagonal_hatch_bar(&p, bar_r, (turb / 2.2).clamp(0.0, 1.0), status_col);
 }
 
-/// Strictly read-only aerospace annunciator (58px tall — clean 3-line vertical rhythm, zero crowding).
+/// Kiroku Desktop `.kpi-cell` discipline: calm monochrome gunmetal when standby; 2px top-edge semantic glow ONLY when lit!
 fn relief_status_tile(
     ui: &mut egui::Ui,
     w: f32,
@@ -3937,47 +3939,51 @@ fn relief_status_tile(
     let p = ui.painter_at(rect);
 
     let bg = if lit {
-        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 30)
+        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 26)
+    } else if resp.hovered() {
+        BG_CTRL
     } else {
         BG_WELL
     };
-    let border = if lit { accent } else { BORDER };
+    let border = if lit { accent } else if resp.hovered() { BORDER_HI } else { BORDER };
 
     p.rect_filled(rect, CornerRadius::ZERO, bg);
     p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, border), StrokeKind::Inside);
+
+    if lit || resp.hovered() {
+        p.rect_filled(
+            Rect::from_min_max(rect.left_top(), Pos2::new(rect.right(), rect.top() + 2.0)),
+            CornerRadius::ZERO,
+            accent,
+        );
+    }
+
+    let sq_a = if lit { (165.0 + pulse * 90.0) as u8 } else { 185 };
     p.rect_filled(
-        Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 4.0, rect.bottom())),
+        Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.top() + 9.0), Vec2::splat(6.0)),
         CornerRadius::ZERO,
-        accent,
+        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), sq_a),
     );
 
-    let led_r = Rect::from_min_size(Pos2::new(rect.right() - 14.0, rect.top() + 8.0), Vec2::splat(6.5));
-    let led_col = if lit {
-        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), (160.0 + pulse * 95.0) as u8)
-    } else {
-        Color32::from_rgb(28, 42, 64)
-    };
-    p.rect_filled(led_r, CornerRadius::ZERO, led_col);
-
     p.text(
-        Pos2::new(rect.left() + 10.0, rect.top() + 6.0),
+        Pos2::new(rect.left() + 21.0, rect.top() + 6.0),
         Align2::LEFT_TOP,
         title,
-        display_font(13.0),
-        if lit { TEXT_HI } else { accent },
+        mono_font(10.2),
+        if lit { TEXT_HI } else { TEXT_DIM },
     );
     p.text(
-        Pos2::new(rect.left() + 10.0, rect.top() + 24.0),
+        Pos2::new(rect.left() + 10.0, rect.top() + 23.0),
         Align2::LEFT_TOP,
         sub,
-        mono_font(11.6),
-        TEXT_HI,
+        display_font(13.2),
+        if lit { accent } else { TEXT_HI },
     );
     p.text(
         Pos2::new(rect.left() + 10.0, rect.bottom() - 5.0),
         Align2::LEFT_BOTTOM,
         tok,
-        mono_font(10.5),
+        mono_font(9.6),
         TEXT_DIM,
     );
 
@@ -4284,7 +4290,8 @@ fn draw_3d_emotion_manifold(
     };
 
     p.rect_filled(rect, CornerRadius::ZERO, BG_WELL);
-    p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, GRID_DIM), StrokeKind::Inside);
+    p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    paint_hud_corners(&p, rect, COL_VALENCE, 10.0);
 
     let yaw = if cam.top_down { 0.0 } else { cam.yaw };
     let pitch = if cam.top_down { 1.54 } else { cam.pitch };
@@ -4882,9 +4889,10 @@ fn draw_compact_future_oscilloscope(
     p.rect_stroke(
         rect,
         CornerRadius::ZERO,
-        Stroke::new(1.0_f32, if is_held { COL_AROUSAL } else { GRID_DIM }),
+        Stroke::new(1.0_f32, if is_held { COL_AROUSAL } else { BORDER }),
         StrokeKind::Inside,
     );
+    paint_hud_corners(&p, rect, if is_held { COL_AROUSAL } else { COL_VALENCE }, 9.0);
 
     let mut sy = rect.top() + 3.0;
     while sy < rect.bottom() - 2.0 {
@@ -5549,7 +5557,8 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     let p = ui.painter_at(rect);
 
     p.rect_filled(rect, CornerRadius::ZERO, BG_WELL);
-    p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, GRID_DIM), StrokeKind::Inside);
+    p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    paint_hud_corners(&p, rect, COL_VALENCE, 10.0);
 
     let pl = 44.0_f32;
     let pr = 44.0_f32;
@@ -5959,9 +5968,9 @@ fn draw_inner_thought_panel(
 
                     for (cr, hdr, e1, e2, v, a, accent) in cards {
                         let cp = p.with_clip_rect(cr);
-                        cp.rect_filled(cr, CornerRadius::ZERO, BG_CTRL);
-                        cp.rect_stroke(cr, CornerRadius::ZERO, Stroke::new(1.0_f32, accent), StrokeKind::Inside);
-                        cp.rect_filled(Rect::from_min_max(cr.left_top(), Pos2::new(cr.left() + 3.5, cr.bottom())), CornerRadius::ZERO, accent);
+                        cp.rect_filled(cr, CornerRadius::ZERO, BG_PANEL);
+                        cp.rect_stroke(cr, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+                        cp.rect_filled(Rect::from_min_max(cr.left_top(), Pos2::new(cr.left() + 3.0, cr.bottom())), CornerRadius::ZERO, accent);
                         cp.text(Pos2::new(cr.left() + 8.0, cr.top() + 4.0), Align2::LEFT_TOP, hdr, mono_font(9.6), accent);
                         let emo1 = e1
                             .map(|(n, s)| format!("{} {:.0}%", n.to_ascii_uppercase(), (s * 100.0).clamp(0.0, 99.0)))
@@ -6008,22 +6017,8 @@ fn draw_inner_thought_panel(
                     );
                     y += 18.0;
 
-                    let segs = 28usize;
                     let bar_r = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, (y + 12.0).min(t_rect.bottom())));
-                    let sw = bar_r.width() / segs as f32;
-                    let lit_n = ((gap_val / bar_scale.max(0.08)).clamp(0.0, 1.0) * segs as f32).round() as usize;
-                    for i in 0..segs {
-                        let sx0 = bar_r.left() + i as f32 * sw + 0.8;
-                        let sx1 = (sx0 + sw - 1.8).max(sx0 + 1.0);
-                        let sr = Rect::from_min_max(Pos2::new(sx0, bar_r.top()), Pos2::new(sx1, bar_r.bottom()));
-                        let col = if i < lit_n {
-                            let f = i as f32 / segs as f32;
-                            if f > 0.65 { COL_TURB } else if f > 0.35 { COL_AROUSAL } else { COL_L10 }
-                        } else {
-                            Color32::from_rgb(16, 25, 42)
-                        };
-                        p.rect_filled(sr, CornerRadius::ZERO, col);
-                    }
+                    paint_diagonal_hatch_bar(&p, bar_r, (gap_val / bar_scale.max(0.08)).clamp(0.0, 1.0), gap_col);
 
                     // Expandable Trays Control Bar: Strictly Separate HIDDEN LAYER DIFFS vs <THINK> SCRATCHPAD!
                     ui.add_space(7.0);
@@ -6365,10 +6360,10 @@ fn draw_inner_thought_panel(
             ),
         ];
 
-        // Keep each brake row crisp (max 48px) so resizing taller unlocks a live Filter History Timeline instead of stretching bars!
+        // Compact Kiroku-grade brake rows (zero inline prose slop — hover tooltips carry deep notes, freeing space for live timeline!)
         let avail_m_h = (r_rect.bottom() - ry - 10.0).max(110.0);
-        let row_step = (avail_m_h / 4.0).clamp(30.0, 48.0);
-        for (title, coord, desc, z_idx, _raw_v, accent) in meters {
+        let row_step = (avail_m_h / 4.0).clamp(28.0, 34.0);
+        for (title, coord, _desc, z_idx, _raw_v, accent) in meters {
             let z = smoother.champ_z[z_idx];
             let activity_tag = if z.abs() > 1.5 {
                 "ENGAGED"
@@ -6382,18 +6377,18 @@ fn draw_inner_thought_panel(
                 rx0,
                 rx1,
                 ry,
-                &format!("{title} ({coord})"),
-                mono_font(11.2),
+                &format!("{title}  {coord}"),
+                mono_font(10.8),
                 TEXT_HI,
                 &format!("{activity_tag} {z:+5.2}σ"),
-                mono_font(10.6),
-                if z.abs() > 0.7 { accent } else { TEXT_MID },
+                mono_font(10.4),
+                if z.abs() > 0.7 { accent } else { TEXT_DIM },
             );
-            let mr = Rect::from_min_max(Pos2::new(rx0, ry + 17.0), Pos2::new(rx1, ry + 27.0));
-            rp.rect_filled(mr, CornerRadius::ZERO, BG_CTRL);
+            let mr = Rect::from_min_max(Pos2::new(rx0, ry + 16.0), Pos2::new(rx1, ry + 25.0));
+            rp.rect_filled(mr, CornerRadius::ZERO, BG_VOID);
             rp.rect_stroke(mr, CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
             let mid_x = mr.center().x;
-            rp.line_segment([Pos2::new(mid_x, mr.top()), Pos2::new(mid_x, mr.bottom())], Stroke::new(1.1_f32, BORDER_HI));
+            rp.line_segment([Pos2::new(mid_x, mr.top()), Pos2::new(mid_x, mr.bottom())], Stroke::new(1.0_f32, BORDER_HI));
             let frac = (z / 3.0).clamp(-1.0, 1.0) * (mr.width() * 0.48);
             if frac.abs() > 1.0 {
                 let (bx0, bx1) = if frac >= 0.0 { (mid_x, mid_x + frac) } else { (mid_x + frac, mid_x) };
@@ -6402,9 +6397,6 @@ fn draw_inner_thought_panel(
                     CornerRadius::ZERO,
                     if frac >= 0.0 { accent } else { COL_KILL },
                 );
-            }
-            if row_step >= 44.0 {
-                rp.text(Pos2::new(rx0, ry + 30.0), Align2::LEFT_TOP, desc, mono_font(10.5), TEXT_DIM);
             }
             ry += row_step;
         }
