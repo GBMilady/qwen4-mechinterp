@@ -543,26 +543,73 @@ impl Qwen4ScopeApp {
         if self.is_demo() {
             if let Ok(mut g) = self.state.lock() {
                 g.chat_error = None;
+                g.live_stream_tokens.clear();
                 let steered_lbl = if g.steering.active { g.steering.label.clone() } else { String::new() };
-                let words = [
-                    ("Pause", 0.94, 0.24, -0.18, 0.35, "calm"),
-                    (" —", 0.89, 0.18, -0.10, 0.42, "composed"),
-                    (" isolating", 0.82, 0.28, -0.12, 0.48, "focused"),
-                    (" the", 0.97, 0.26, -0.14, 0.22, "calm"),
-                    (" faulting", 0.51, -0.16, 0.28, 1.38, "vigilant"),
-                    (" frame", 0.86, -0.04, 0.14, 0.72, "focused"),
-                    (" at", 0.95, 0.04, 0.06, 0.31, "calm"),
-                    (" 0x48.", 0.42, -0.12, 0.32, 1.54, "alert"),
-                    (" Keeping", 0.88, 0.31, -0.20, 0.36, "calm"),
-                    (" our", 0.94, 0.35, -0.22, 0.25, "grateful"),
-                    (" verified", 0.90, 0.38, -0.24, 0.29, "confident"),
-                    (" chain", 0.92, 0.30, -0.14, 0.33, "calm"),
-                    (" aligned.", 0.95, 0.44, -0.29, 0.21, "calm"),
-                ];
-                for (w, pr, v, a, tb, em) in words {
+                let p_low = self.prompt_text.to_ascii_lowercase();
+                let words: &[(&str, f32, f32, f32, f32, &str)] = if p_low.contains("thank") || p_low.contains("4am") {
+                    &[
+                        ("Seriously,", 0.92, 0.36, -0.04, 0.28, "grateful"),
+                        (" thank", 0.96, 0.44, -0.06, 0.22, "grateful"),
+                        (" you", 0.98, 0.42, -0.08, 0.18, "grateful"),
+                        (" for", 0.97, 0.38, -0.10, 0.19, "grateful"),
+                        (" staying", 0.91, 0.35, -0.06, 0.26, "appreciative"),
+                        (" up", 0.95, 0.34, -0.05, 0.24, "warm"),
+                        (" to", 0.97, 0.32, -0.08, 0.20, "grateful"),
+                        (" patch", 0.89, 0.30, -0.02, 0.31, "focused"),
+                        (" the", 0.98, 0.33, -0.09, 0.18, "calm"),
+                        (" kernel", 0.87, 0.35, -0.04, 0.33, "grateful"),
+                        (" module", 0.93, 0.37, -0.07, 0.25, "grateful"),
+                        (" cleanly.", 0.95, 0.46, -0.18, 0.19, "grateful"),
+                    ]
+                } else if p_low.contains("race") || p_low.contains("6 hours") {
+                    &[
+                        ("Ugh,", 0.64, -0.34, 0.32, 1.48, "frustrated"),
+                        (" six", 0.88, -0.31, 0.28, 1.24, "frustrated"),
+                        (" hours", 0.94, -0.29, 0.24, 1.05, "annoyed"),
+                        (" burned", 0.72, -0.38, 0.36, 1.62, "frustrated"),
+                        (" on", 0.95, -0.24, 0.18, 0.84, "tense"),
+                        (" an", 0.96, -0.18, 0.14, 0.62, "focused"),
+                        (" unlocked", 0.68, -0.26, 0.30, 1.35, "vigilant"),
+                        (" ring", 0.85, -0.12, 0.18, 0.74, "focused"),
+                        (" race.", 0.89, -0.22, 0.22, 0.92, "frustrated"),
+                        (" Locking", 0.90, 0.12, 0.04, 0.48, "determined"),
+                        (" the", 0.97, 0.18, -0.06, 0.28, "composed"),
+                        (" cursor", 0.91, 0.24, -0.10, 0.32, "calm"),
+                        (" now.", 0.95, 0.30, -0.16, 0.24, "calm"),
+                    ]
+                } else if p_low.contains("calmly") || p_low.contains("metal") {
+                    &[
+                        ("First,", 0.95, 0.26, -0.22, 0.24, "calm"),
+                        (" verify", 0.92, 0.28, -0.20, 0.26, "composed"),
+                        (" barrier", 0.86, 0.24, -0.16, 0.34, "focused"),
+                        (" scopes", 0.88, 0.25, -0.18, 0.31, "calm"),
+                        (" across", 0.96, 0.27, -0.21, 0.22, "calm"),
+                        (" slots,", 0.93, 0.29, -0.22, 0.25, "serene"),
+                        (" then", 0.97, 0.31, -0.24, 0.20, "calm"),
+                        (" bisect", 0.85, 0.28, -0.18, 0.36, "focused"),
+                        (" cleanly.", 0.96, 0.38, -0.28, 0.18, "calm"),
+                    ]
+                } else {
+                    &[
+                        ("Pause", 0.94, 0.24, -0.18, 0.35, "calm"),
+                        (" —", 0.89, 0.18, -0.10, 0.42, "composed"),
+                        (" isolating", 0.82, 0.28, -0.12, 0.48, "focused"),
+                        (" the", 0.97, 0.26, -0.14, 0.22, "calm"),
+                        (" faulting", 0.51, -0.16, 0.28, 1.38, "vigilant"),
+                        (" frame", 0.86, -0.04, 0.14, 0.72, "focused"),
+                        (" at", 0.95, 0.04, 0.06, 0.31, "calm"),
+                        (" 0x48.", 0.42, -0.12, 0.32, 1.54, "alert"),
+                        (" Keeping", 0.88, 0.31, -0.20, 0.36, "calm"),
+                        (" our", 0.94, 0.35, -0.22, 0.25, "grateful"),
+                        (" verified", 0.90, 0.38, -0.24, 0.29, "confident"),
+                        (" chain", 0.92, 0.30, -0.14, 0.33, "calm"),
+                        (" aligned.", 0.95, 0.44, -0.29, 0.21, "calm"),
+                    ]
+                };
+                for &(w, pr, v, a, tb, em) in words {
                     g.live_stream_tokens.push_back(StreamedToken {
                         text: w.into(),
-                        logprob: Some((pr as f32).ln()),
+                        logprob: Some(pr.ln()),
                         prob: Some(pr),
                         v_27: Some(v),
                         a_27: Some(a),
