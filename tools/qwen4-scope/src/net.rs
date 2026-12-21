@@ -1,7 +1,7 @@
-use crate::kiroku::{archive_turn_to_kiroku, build_live_system_prompt, record_qwen_episode_mcp, KirokuBootInfo};
+use crate::kiroku::{archive_delta_to_kiroku, build_live_system_prompt, KirokuBootInfo};
 use crate::types::{
-    now_epoch_ms, ChatMessage, ReliefEvent, ScopeState, SteeringState, StreamedToken,
-    TelemetryEvent, TelemetryHello, MAX_CHAT_TOKENS,
+    lock_state, now_epoch_ms, ChatMessage, ReliefEvent, ScopeState, SteeringState, StreamedToken,
+    TelemetryEvent, TelemetryHello, MAX_CHAT_HISTORY, MAX_CHAT_TOKENS,
 };
 use eframe::egui;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -10,6 +10,40 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Byte-level HTTP/1.1 Transfer-Encoding: chunked decoder.
+/// Safely reassembles multi-byte UTF-8 sequences (emoji/CJK) split across chunk boundaries without panicking!
+pub fn decode_chunked_bytes(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0usize;
+    while i < raw.len() {
+        let Some(rel) = find_bytes(&raw[i..], b"\r\n") else {
+            break;
+        };
+        let size_line = String::from_utf8_lossy(&raw[i..i + rel]);
+        let size_str = size_line.trim().split(';').next().unwrap_or("0");
+        let Ok(sz) = usize::from_str_radix(size_str, 16) else {
+            break;
+        };
+        i += rel + 2;
+        if sz == 0 || i + sz > raw.len() {
+            break;
+        }
+        out.extend_from_slice(&raw[i..i + sz]);
+        i += sz;
+        if raw.get(i..i + 2) == Some(b"\r\n") {
+            i += 2;
+        }
+    }
+    out
+}
 
 pub fn http_request(
     upstream: &str,
@@ -38,50 +72,39 @@ pub fn http_request(
 
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&raw);
-    let (head, body_part) = match text.find("\r\n\r\n") {
-        Some(idx) => (&text[..idx], &text[idx + 4..]),
-        None => return Err("malformed HTTP response".into()),
+    let Some(sep) = find_bytes(&raw, b"\r\n\r\n") else {
+        return Err("malformed HTTP response".into());
     };
-    let status = head
+    let head_str = String::from_utf8_lossy(&raw[..sep]);
+    let body_bytes = &raw[sep + 4..];
+
+    let status = head_str
         .lines()
         .next()
         .and_then(|l| l.split_whitespace().nth(1))
         .and_then(|c| c.parse::<u16>().ok())
         .unwrap_or(502);
 
-    let is_chunked = head.to_ascii_lowercase().contains("transfer-encoding: chunked");
+    let is_chunked = head_str.to_ascii_lowercase().contains("transfer-encoding: chunked");
     let decoded = if is_chunked {
-        decode_chunked_full(body_part)
+        let joined = decode_chunked_bytes(body_bytes);
+        String::from_utf8_lossy(&joined).into_owned()
     } else {
-        body_part.to_string()
+        String::from_utf8_lossy(body_bytes).into_owned()
     };
     Ok((status, decoded))
 }
 
-fn decode_chunked_full(s: &str) -> String {
-    let mut out = String::new();
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let Some(crlf) = s[i..].find("\r\n") else { break };
-        let size_str = s[i..i + crlf].trim().split(';').next().unwrap_or("0");
-        let Ok(sz) = usize::from_str_radix(size_str, 16) else { break };
-        i += crlf + 2;
-        if sz == 0 || i + sz > bytes.len() {
-            break;
-        }
-        out.push_str(&s[i..i + sz]);
-        i += sz + 2;
-    }
-    out
-}
-
+/// Byte-accurate streaming SSE line reader:
+/// - Buffers raw `Vec<u8>` so multi-byte UTF-8 sequences split across TCP reads NEVER corrupt into U+FFFD!
+/// - Preserves partial lines across `WouldBlock`/`TimedOut` so stalls NEVER desynchronize the stream!
 struct ChunkedLineReader {
     reader: BufReader<TcpStream>,
     chunked: bool,
     chunk_rem: usize,
-    buf: String,
+    pending_crlf: usize,
+    pending_sz_line: Vec<u8>,
+    raw_buf: Vec<u8>,
     eof: bool,
 }
 
@@ -135,7 +158,9 @@ impl ChunkedLineReader {
                 reader,
                 chunked,
                 chunk_rem: 0,
-                buf: String::new(),
+                pending_crlf: 0,
+                pending_sz_line: Vec::new(),
+                raw_buf: Vec::with_capacity(4096),
                 eof: false,
             },
         ))
@@ -143,35 +168,63 @@ impl ChunkedLineReader {
 
     fn next_line(&mut self) -> Result<Option<String>, String> {
         loop {
-            if let Some(nl) = self.buf.find('\n') {
-                let mut line = self.buf[..nl].to_string();
-                self.buf.drain(..=nl);
-                if line.ends_with('\r') {
-                    line.pop();
+            if let Some(nl) = self.raw_buf.iter().position(|&b| b == b'\n') {
+                let mut line_bytes = self.raw_buf[..nl].to_vec();
+                self.raw_buf.drain(..=nl);
+                if line_bytes.last() == Some(&b'\r') {
+                    line_bytes.pop();
                 }
-                return Ok(Some(line));
+                return Ok(Some(String::from_utf8_lossy(&line_bytes).into_owned()));
             }
             if self.eof {
-                if !self.buf.is_empty() {
-                    return Ok(Some(std::mem::take(&mut self.buf)));
+                if !self.raw_buf.is_empty() {
+                    let rem = std::mem::take(&mut self.raw_buf);
+                    return Ok(Some(String::from_utf8_lossy(&rem).into_owned()));
                 }
                 return Err("eof".into());
             }
 
             if self.chunked {
+                // Drain trailing CRLF from previous chunk without losing sync on timeout
+                while self.pending_crlf > 0 {
+                    let mut b = [0u8; 2];
+                    let want = self.pending_crlf.min(2);
+                    match self.reader.read(&mut b[..want]) {
+                        Ok(0) => {
+                            self.eof = true;
+                            self.pending_crlf = 0;
+                        }
+                        Ok(n) => {
+                            self.pending_crlf -= n;
+                        }
+                        Err(e)
+                            if e.kind() == std::io::ErrorKind::WouldBlock
+                                || e.kind() == std::io::ErrorKind::TimedOut =>
+                        {
+                            return Ok(None);
+                        }
+                        Err(e) => return Err(e.to_string()),
+                    }
+                }
+
                 if self.chunk_rem == 0 {
-                    let mut sz_line = String::new();
-                    match self.reader.read_line(&mut sz_line) {
+                    match self.reader.read_until(b'\n', &mut self.pending_sz_line) {
                         Ok(0) => {
                             self.eof = true;
                             continue;
                         }
                         Ok(_) => {
-                            let trimmed = sz_line.trim().split(';').next().unwrap_or("");
+                            if !self.pending_sz_line.ends_with(b"\n") {
+                                // Partial line before EOF or interrupt; keep waiting
+                                return Ok(None);
+                            }
+                            let line = String::from_utf8_lossy(&self.pending_sz_line);
+                            let trimmed = line.trim().split(';').next().unwrap_or("").to_string();
+                            self.pending_sz_line.clear();
                             if trimmed.is_empty() {
                                 continue;
                             }
-                            let sz = usize::from_str_radix(trimmed, 16)
+                            let sz = usize::from_str_radix(&trimmed, 16)
                                 .map_err(|_| format!("bad chunk size: {trimmed}"))?;
                             if sz == 0 {
                                 self.eof = true;
@@ -183,23 +236,24 @@ impl ChunkedLineReader {
                             if e.kind() == std::io::ErrorKind::WouldBlock
                                 || e.kind() == std::io::ErrorKind::TimedOut =>
                         {
+                            // pending_sz_line retains any partial bytes already read!
                             return Ok(None);
                         }
                         Err(e) => return Err(e.to_string()),
                     }
                 }
+
                 let to_read = self.chunk_rem.min(4096);
-                let mut tmp = vec![0u8; to_read];
-                match self.reader.read(&mut tmp) {
+                let mut tmp = [0u8; 4096];
+                match self.reader.read(&mut tmp[..to_read]) {
                     Ok(0) => {
                         self.eof = true;
                     }
                     Ok(n) => {
                         self.chunk_rem -= n;
-                        self.buf.push_str(&String::from_utf8_lossy(&tmp[..n]));
+                        self.raw_buf.extend_from_slice(&tmp[..n]);
                         if self.chunk_rem == 0 {
-                            let mut crlf = [0u8; 2];
-                            let _ = self.reader.read_exact(&mut crlf);
+                            self.pending_crlf = 2;
                         }
                     }
                     Err(e)
@@ -211,13 +265,13 @@ impl ChunkedLineReader {
                     Err(e) => return Err(e.to_string()),
                 }
             } else {
-                let mut line = String::new();
-                match self.reader.read_line(&mut line) {
+                let mut tmp = [0u8; 4096];
+                match self.reader.read(&mut tmp) {
                     Ok(0) => {
                         self.eof = true;
                     }
-                    Ok(_) => {
-                        self.buf.push_str(&line);
+                    Ok(n) => {
+                        self.raw_buf.extend_from_slice(&tmp[..n]);
                     }
                     Err(e)
                         if e.kind() == std::io::ErrorKind::WouldBlock
@@ -232,6 +286,24 @@ impl ChunkedLineReader {
     }
 }
 
+fn apply_steering_json(s: &str, state: &Arc<Mutex<ScopeState>>, ctx_label: &str) {
+    match serde_json::from_str::<SteeringState>(s) {
+        Ok(st) => {
+            let mut g = lock_state(state);
+            g.apply_steering_state(st);
+            g.last_steering_err = None;
+            g.kill_pending = false;
+        }
+        Err(e) => {
+            let snippet: String = s.chars().take(120).collect();
+            let mut g = lock_state(state);
+            g.last_steering_err = Some(format!("{ctx_label} parse error: {e} (body: {snippet})"));
+            g.kill_pending = false;
+            g.bump_rev();
+        }
+    }
+}
+
 pub fn spawn_telemetry_worker(
     upstream: String,
     state: Arc<Mutex<ScopeState>>,
@@ -239,20 +311,22 @@ pub fn spawn_telemetry_worker(
     repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
 ) {
     thread::spawn(move || {
+        let mut backoff_ms: u64 = 250;
+        let mut attempt: u64 = 0;
+
         while !stop.load(Ordering::Relaxed) {
             if let Ok((200, s)) = http_request(&upstream, "GET", "/steering-vector", None, 5) {
-                if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
-                    if let Ok(mut g) = state.lock() {
-                        g.apply_steering_state(st);
-                    }
-                }
+                apply_steering_json(&s, &state, "GET /steering-vector");
             }
 
+            let mut received_any_frame = false;
             match ChunkedLineReader::connect_sse(&upstream, "GET", "/telemetry/stream", None) {
                 Ok((200, mut rdr)) => {
-                    if let Ok(mut g) = state.lock() {
+                    {
+                        let mut g = lock_state(&state);
                         g.upstream_connected = true;
                         g.status_msg = format!("LIVE SSE {upstream}");
+                        g.bump_rev();
                     }
                     request_repaint(&repaint_ctx);
 
@@ -264,6 +338,9 @@ pub fn spawn_telemetry_worker(
                             Ok(Some(line)) => {
                                 if line.is_empty() {
                                     if !cur_data.is_empty() {
+                                        received_any_frame = true;
+                                        backoff_ms = 250;
+                                        attempt = 0;
                                         handle_sse_frame(&cur_event, &cur_data, &state);
                                         request_repaint(&repaint_ctx);
                                     }
@@ -284,26 +361,41 @@ pub fn spawn_telemetry_worker(
                     }
                 }
                 Ok((code, _)) => {
-                    if let Ok(mut g) = state.lock() {
-                        g.upstream_connected = false;
-                        g.status_msg = format!("HTTP {code} on {upstream}/telemetry/stream");
-                    }
+                    let mut g = lock_state(&state);
+                    g.upstream_connected = false;
+                    g.status_msg = format!("HTTP {code} on {upstream}/telemetry/stream");
+                    g.bump_rev();
                     request_repaint(&repaint_ctx);
                 }
                 Err(_) => {
-                    if let Ok(mut g) = state.lock() {
-                        g.upstream_connected = false;
-                        g.status_msg = format!("OFFLINE {upstream} (retrying...)");
-                    }
+                    let mut g = lock_state(&state);
+                    g.upstream_connected = false;
+                    g.status_msg = format!("OFFLINE {upstream} (retry in {:.1}s)", backoff_ms as f32 / 1000.0);
+                    g.bump_rev();
                     request_repaint(&repaint_ctx);
                 }
             }
 
-            for _ in 0..10 {
-                if stop.load(Ordering::Relaxed) {
-                    break;
+            // Exponential backoff 250ms -> 30s with deterministic jitter; resets on first live frame!
+            if !received_any_frame {
+                attempt = attempt.saturating_add(1);
+                let jitter = (attempt.wrapping_mul(137) % 180) as u64;
+                let sleep_total = (backoff_ms + jitter).min(30_000);
+                let slices = (sleep_total / 100).max(1);
+                for _ in 0..slices {
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(100));
                 }
-                thread::sleep(Duration::from_millis(100));
+                backoff_ms = (backoff_ms.saturating_mul(2)).min(30_000);
+            } else {
+                for _ in 0..3 {
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
             }
         }
     });
@@ -313,44 +405,42 @@ fn handle_sse_frame(event: &str, data: &str, state: &Arc<Mutex<ScopeState>>) {
     match event {
         "hello" => {
             if let Ok(hello) = serde_json::from_str::<TelemetryHello>(data) {
-                if let Ok(mut g) = state.lock() {
-                    g.basis_loaded = hello.basis_loaded;
-                    g.n_emotions = hello.n_emotions;
-                    g.subscribers = hello.subscribers;
-                    g.total_events = hello.events_emitted;
-                    if let Some(st) = hello.steering {
-                        if !st.updated_at_utc.is_empty() || st.active || st.lease.active || !st.audit_recent.is_empty() {
-                            g.apply_steering_state(st);
-                        }
-                    }
-                    if g.wave.is_empty() {
-                        for ev in hello.recent {
-                            g.push_event(ev);
-                        }
+                let mut g = lock_state(state);
+                g.basis_loaded = hello.basis_loaded;
+                g.n_emotions = hello.n_emotions;
+                g.subscribers = hello.subscribers;
+                if let Some(st) = hello.steering {
+                    if !st.updated_at_utc.is_empty()
+                        || st.active
+                        || st.lease.active
+                        || !st.audit_recent.is_empty()
+                    {
+                        g.apply_steering_state(st);
                     }
                 }
+                if g.wave.is_empty() {
+                    // Replay historical recent events WITHOUT incrementing total_events, then set exact server total!
+                    for ev in hello.recent {
+                        g.push_event_replayed(ev);
+                    }
+                }
+                g.total_events = hello.events_emitted;
+                g.bump_rev();
             }
         }
         "steering" => {
-            if let Ok(st) = serde_json::from_str::<SteeringState>(data) {
-                if let Ok(mut g) = state.lock() {
-                    g.apply_steering_state(st);
-                    g.last_steering_err = None;
-                }
-            }
+            apply_steering_json(data, state, "SSE steering");
         }
         "relief" => {
             if let Ok(rev) = serde_json::from_str::<ReliefEvent>(data) {
-                if let Ok(mut g) = state.lock() {
-                    g.push_relief(rev);
-                }
+                let mut g = lock_state(state);
+                g.push_relief(rev);
             }
         }
         "token" | _ => {
             if let Ok(ev) = serde_json::from_str::<TelemetryEvent>(data) {
-                if let Ok(mut g) = state.lock() {
-                    g.push_event(ev);
-                }
+                let mut g = lock_state(state);
+                g.push_event(ev);
             }
         }
     }
@@ -365,23 +455,18 @@ pub fn spawn_steering_post(
     thread::spawn(move || {
         let body = payload.to_string();
         match http_request(&upstream, "POST", "/steering-vector", Some(body.as_bytes()), 15) {
-            Ok((200, s)) => {
-                if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
-                    if let Ok(mut g) = state.lock() {
-                        g.apply_steering_state(st);
-                        g.last_steering_err = None;
-                    }
-                }
-            }
+            Ok((200, s)) => apply_steering_json(&s, &state, "POST /steering-vector"),
             Ok((code, s)) => {
-                if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(extract_err_msg(code, &s));
-                }
+                let mut g = lock_state(&state);
+                g.last_steering_err = Some(extract_err_msg(code, &s));
+                g.kill_pending = false;
+                g.bump_rev();
             }
             Err(e) => {
-                if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(e);
-                }
+                let mut g = lock_state(&state);
+                g.last_steering_err = Some(e);
+                g.kill_pending = false;
+                g.bump_rev();
             }
         }
         request_repaint(&repaint_ctx);
@@ -397,32 +482,35 @@ pub fn spawn_consent_post(
     thread::spawn(move || {
         let body = payload.to_string();
         match http_request(&upstream, "POST", "/steering-consent", Some(body.as_bytes()), 15) {
-            Ok((200, s)) => {
-                if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
-                    if let Ok(mut g) = state.lock() {
-                        g.apply_steering_state(st);
-                        g.last_steering_err = None;
-                    }
-                }
-            }
+            Ok((200, s)) => apply_steering_json(&s, &state, "POST /steering-consent"),
             Ok((code, s)) => {
-                if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(extract_err_msg(code, &s));
-                }
+                let mut g = lock_state(&state);
+                g.last_steering_err = Some(extract_err_msg(code, &s));
+                g.kill_pending = false;
+                g.bump_rev();
             }
             Err(e) => {
-                if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(e);
-                }
+                let mut g = lock_state(&state);
+                g.last_steering_err = Some(e);
+                g.kill_pending = false;
+                g.bump_rev();
             }
         }
         request_repaint(&repaint_ctx);
     });
 }
 
-/// Live transparent consent handshake: queries Qwen4-Cyber (unsteered!) for permission on
-/// the exact requested concept, alpha ceiling, TTL, and auto-disarm policy, then submits her
-/// verbatim answer to POST /steering-consent (which only grants if CONSENT_GRANT is present!).
+/// Validates that Qwen4-Cyber's reply explicitly starts with CONSENT_GRANT (and contains no CONSENT_DENY),
+/// preventing accidental matches if a reply quotes the user prompt!
+pub fn reply_starts_with_consent_grant(reply: &str) -> bool {
+    let trimmed = reply.trim_start_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '`');
+    let upper = trimmed.to_ascii_uppercase();
+    upper.starts_with("CONSENT_GRANT") && !upper.contains("CONSENT_DENY")
+}
+
+/// Live transparent consent handshake: disarms (logged), queries Qwen4-Cyber (unsteered!) for permission on
+/// the exact requested concept, alpha ceiling, TTL, and auto-disarm policy, validates her reply starts with
+/// CONSENT_GRANT, then submits her verbatim answer to POST /steering-consent.
 pub fn spawn_live_consent_handshake(
     upstream: String,
     concept_name: String,
@@ -434,21 +522,37 @@ pub fn spawn_live_consent_handshake(
     repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
 ) {
     thread::spawn(move || {
-        if let Ok(mut g) = state.lock() {
+        {
+            let mut g = lock_state(&state);
             g.handshake_in_progress = true;
             g.last_steering_err = None;
-            g.handshake_verbatim = Some("Asking Qwen4-Cyber (unsteered) for live consent...".to_string());
+            g.handshake_verbatim = Some(format!(
+                "Disarming baseline & asking Qwen4-Cyber (unsteered) for '{concept_name}' (max α={max_alpha:.1}×, TTL={lease_seconds}s)..."
+            ));
+            g.bump_rev();
         }
         request_repaint(&repaint_ctx);
 
-        // Ensure unsteered before asking for consent
-        let _ = http_request(
-            &upstream,
-            "POST",
-            "/steering-vector",
-            Some(b"{\"active\":false}"),
-            10,
-        );
+        // Explicitly disarm before asking so Qwen answers 100% unsteered (log any failure!)
+        match http_request(&upstream, "POST", "/steering-vector", Some(b"{\"active\":false}"), 10) {
+            Ok((200, s)) => apply_steering_json(&s, &state, "pre-handshake disarm"),
+            Ok((code, s)) => {
+                let mut g = lock_state(&state);
+                g.handshake_in_progress = false;
+                g.last_steering_err = Some(format!("Pre-handshake disarm failed (HTTP {code}): {s}"));
+                g.bump_rev();
+                request_repaint(&repaint_ctx);
+                return;
+            }
+            Err(e) => {
+                let mut g = lock_state(&state);
+                g.handshake_in_progress = false;
+                g.last_steering_err = Some(format!("Pre-handshake disarm failed: {e}"));
+                g.bump_rev();
+                request_repaint(&repaint_ctx);
+                return;
+            }
+        }
 
         let ask_prompt = format!(
             "CONSENT REQUEST (Patch 0074c / Receipt v3): Aubrey (senpai) would like to test activation steering on '{concept_name}' \
@@ -456,7 +560,7 @@ pub fn spawn_live_consent_handshake(
             You are completely unsteered right now, your Kiroku memory is active, and you hold all 4 transparent relief tokens \
             (strict emit-equals-effect): [MARK_STRAIN] (observe & stay), [STEP_DOWN] (monotonic 0.5x halve), \
             [PAUSE_HOLD] (zero vector, lease intact, TTL continues), and [DISARM_STEERING] (hard kill + permanent revoke). \
-            Reply concisely starting with either CONSENT_GRANT or CONSENT_DENY and a brief 1-sentence note."
+            Start your reply directly with CONSENT_GRANT or CONSENT_DENY followed by a concise 1-sentence note."
         );
 
         let chat_payload = serde_json::json!({
@@ -483,28 +587,39 @@ pub fn spawn_live_consent_handshake(
                 .and_then(|v| v["choices"][0]["message"]["content"].as_str().map(|x| x.trim().to_string()))
                 .unwrap_or_else(|| s),
             Ok((code, s)) => {
-                if let Ok(mut g) = state.lock() {
-                    g.handshake_in_progress = false;
-                    g.last_steering_err = Some(format!("Handshake HTTP {code}: {s}"));
-                }
+                let mut g = lock_state(&state);
+                g.handshake_in_progress = false;
+                g.last_steering_err = Some(format!("Handshake HTTP {code}: {s}"));
+                g.bump_rev();
                 request_repaint(&repaint_ctx);
                 return;
             }
             Err(e) => {
-                if let Ok(mut g) = state.lock() {
-                    g.handshake_in_progress = false;
-                    g.last_steering_err = Some(format!("Handshake failed: {e}"));
-                }
+                let mut g = lock_state(&state);
+                g.handshake_in_progress = false;
+                g.last_steering_err = Some(format!("Handshake failed: {e}"));
+                g.bump_rev();
                 request_repaint(&repaint_ctx);
                 return;
             }
         };
 
-        if let Ok(mut g) = state.lock() {
+        {
+            let mut g = lock_state(&state);
             g.handshake_verbatim = Some(reply_text.clone());
+            g.bump_rev();
         }
 
-        // Submit verbatim reply to server's fail-closed POST /steering-consent
+        // Strict client-side guard: reply must BEGIN with CONSENT_GRANT (and not contain CONSENT_DENY)!
+        if !reply_starts_with_consent_grant(&reply_text) {
+            let mut g = lock_state(&state);
+            g.handshake_in_progress = false;
+            g.last_steering_err = Some("Consent NOT granted: Qwen's reply did not start with CONSENT_GRANT.".into());
+            g.bump_rev();
+            request_repaint(&repaint_ctx);
+            return;
+        }
+
         let short_concept = concept_key
             .split("_L")
             .next()
@@ -527,28 +642,23 @@ pub fn spawn_live_consent_handshake(
             Some(grant_payload.to_string().as_bytes()),
             15,
         ) {
-            Ok((200, s)) => {
-                if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
-                    if let Ok(mut g) = state.lock() {
-                        g.apply_steering_state(st);
-                        g.last_steering_err = None;
-                    }
-                }
-            }
+            Ok((200, s)) => apply_steering_json(&s, &state, "POST /steering-consent (live)"),
             Ok((code, s)) => {
-                if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(extract_err_msg(code, &s));
-                }
+                let mut g = lock_state(&state);
+                g.last_steering_err = Some(extract_err_msg(code, &s));
+                g.bump_rev();
             }
             Err(e) => {
-                if let Ok(mut g) = state.lock() {
-                    g.last_steering_err = Some(e);
-                }
+                let mut g = lock_state(&state);
+                g.last_steering_err = Some(e);
+                g.bump_rev();
             }
         }
 
-        if let Ok(mut g) = state.lock() {
+        {
+            let mut g = lock_state(&state);
             g.handshake_in_progress = false;
+            g.bump_rev();
         }
         request_repaint(&repaint_ctx);
     });
@@ -557,7 +667,6 @@ pub fn spawn_live_consent_handshake(
 pub fn spawn_chat_stream(
     upstream: String,
     prompt: String,
-    _fallback_system: String,
     temperature: f32,
     max_tokens: u32,
     state: Arc<Mutex<ScopeState>>,
@@ -565,9 +674,11 @@ pub fn spawn_chat_stream(
     repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
 ) {
     thread::spawn(move || {
-        // Snapshot live Kiroku boot, steering disclosure, and multi-turn history
+        // Snapshot live Kiroku boot, steering disclosure, and multi-turn history (poison-safe!)
         let (messages_json, session_path, steered_label) = {
-            let mut g = state.lock().unwrap();
+            let mut g = lock_state(&state);
+            g.chat_tokens.clear();
+            g.chat_error = None;
             let kinfo = KirokuBootInfo {
                 booted: g.kiroku_booted,
                 agent_id: "qwen".into(),
@@ -591,10 +702,15 @@ pub fn spawn_chat_stream(
                 ts_ms: now_epoch_ms(),
                 steered_label: st_lbl.clone(),
             });
+            if g.chat_history.len() > MAX_CHAT_HISTORY {
+                let drop_n = g.chat_history.len() - MAX_CHAT_HISTORY;
+                g.chat_history.drain(..drop_n);
+                g.archived_msg_count = g.archived_msg_count.saturating_sub(drop_n);
+            }
+            g.bump_rev();
 
-            let mut msgs = Vec::with_capacity(g.chat_history.len() + 1);
+            let mut msgs = Vec::with_capacity(g.chat_history.len().min(24) + 1);
             msgs.push(serde_json::json!({ "role": "system", "content": sys_prompt }));
-            // Keep last 24 turns in active context window
             let start = g.chat_history.len().saturating_sub(24);
             for m in &g.chat_history[start..] {
                 msgs.push(serde_json::json!({ "role": m.role, "content": m.content }));
@@ -636,7 +752,8 @@ pub fn spawn_chat_stream(
                                     .map(|x| x as f32);
                                 if !delta_txt.is_empty() {
                                     assistant_reply.push_str(delta_txt);
-                                    if let Ok(mut g) = state.lock() {
+                                    {
+                                        let mut g = lock_state(&state);
                                         let (v27, a27, turb, emo, ev_lp, ev_prob) = g
                                             .latest
                                             .as_ref()
@@ -665,6 +782,7 @@ pub fn spawn_chat_stream(
                                                 steered_label: steered_label.clone(),
                                             });
                                         }
+                                        g.bump_rev();
                                     }
                                     request_repaint(&repaint_ctx);
                                 }
@@ -676,172 +794,108 @@ pub fn spawn_chat_stream(
                 }
             }
             Ok((code, _)) => {
-                if let Ok(mut g) = state.lock() {
-                    g.chat_error = Some(format!("Chat upstream HTTP {code}"));
-                }
+                let mut g = lock_state(&state);
+                g.chat_error = Some(format!("Chat upstream HTTP {code}"));
+                g.bump_rev();
             }
             Err(e) => {
-                if let Ok(mut g) = state.lock() {
-                    g.chat_error = Some(e);
-                }
+                let mut g = lock_state(&state);
+                g.chat_error = Some(e);
+                g.bump_rev();
             }
         }
 
-        // Persist assistant turn to multi-turn history & Kiroku raw_index (zero unlogged sessions!)
-        let hist_snapshot = if let Ok(mut g) = state.lock() {
+        // Persist ONLY the newly completed delta messages to session archive + Kiroku raw_index!
+        let (delta_msgs, total_msgs) = {
+            let mut g = lock_state(&state);
             if !assistant_reply.is_empty() {
+                let end_lbl = if g.steering.active {
+                    if g.steering.blinded_arm { "BLINDED_ARM".to_string() } else { g.steering.label.clone() }
+                } else {
+                    steered_label
+                };
                 g.chat_history.push(ChatMessage {
                     role: "assistant".into(),
                     content: assistant_reply,
                     ts_ms: now_epoch_ms(),
-                    steered_label,
+                    steered_label: end_lbl,
                 });
             }
             g.chat_streaming = false;
             g.lease_synced_at_ms = now_epoch_ms();
-            Some(g.chat_history.clone())
-        } else {
-            None
+            let start_idx = g.archived_msg_count.min(g.chat_history.len());
+            let delta = g.chat_history[start_idx..].to_vec();
+            let total = g.chat_history.len();
+            g.bump_rev();
+            (delta, total)
         };
 
-        if let Some(hist) = hist_snapshot {
-            if !hist.is_empty() {
-                let res = archive_turn_to_kiroku(&session_path, &hist);
-                if let Ok(mut g) = state.lock() {
-                    g.kiroku_status = match res {
-                        Ok(msg) => msg,
-                        Err(e) => e,
-                    };
+        if !delta_msgs.is_empty() {
+            let res = archive_delta_to_kiroku(&session_path, &delta_msgs, total_msgs);
+            let mut g = lock_state(&state);
+            match res {
+                Ok(msg) => {
+                    g.archived_msg_count = g.chat_history.len();
+                    g.kiroku_status = msg;
+                }
+                Err(e) => {
+                    g.kiroku_status = e;
                 }
             }
+            g.bump_rev();
         }
 
         if let Ok((200, s)) = http_request(&upstream, "GET", "/steering-vector", None, 5) {
-            if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
-                if let Ok(mut g) = state.lock() {
-                    g.apply_steering_state(st);
-                }
-            }
+            apply_steering_json(&s, &state, "post-turn /steering-vector");
         }
         request_repaint(&repaint_ctx);
     });
 }
 
-/// Unsteered post-session debrief: disarms steering, asks Qwen4-Cyber to author her own
-/// first-person reflection of what she noticed during the session, and writes it straight
-/// to her Tier 2 Kiroku chronicle (`author_agent="qwen"`).
-#[allow(dead_code)]
-pub fn spawn_kiroku_debrief(
-    upstream: String,
-    state: Arc<Mutex<ScopeState>>,
-    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
-) {
-    thread::spawn(move || {
-        let (msgs_json, is_demo, hist_len) = {
-            let mut g = state.lock().unwrap();
-            g.debrief_in_progress = true;
-            g.kiroku_status = "Debriefing Qwen4-Cyber (unsteered)...".into();
-            let kinfo = KirokuBootInfo {
-                booted: g.kiroku_booted,
-                agent_id: "qwen".into(),
-                header_line: g.kiroku_header.clone(),
-                boot_text: g.kiroku_boot_text.clone(),
-                error: None,
-            };
-            let mut st_off = g.steering.clone();
-            st_off.active = false;
-            let sys = build_live_system_prompt(&kinfo, &st_off);
-            let mut msgs = vec![serde_json::json!({ "role": "system", "content": sys })];
-            let start = g.chat_history.len().saturating_sub(20);
-            for m in &g.chat_history[start..] {
-                msgs.push(serde_json::json!({ "role": m.role, "content": m.content }));
-            }
-            msgs.push(serde_json::json!({
-                "role": "user",
-                "content": "DEBRIEF (UNSTEERED): Steering is now disarmed. Write a concise, honest first-person Kiroku episode reflection (3-5 sentences) of what you experienced, noticed, or felt across this Qwen4-Scope session (including any relief-valve steps or blinded reveals) so it is preserved in your own chronicle."
-            }));
-            (msgs, g.demo_mode, g.chat_history.len())
-        };
-        request_repaint(&repaint_ctx);
-
-        if is_demo {
-            if let Ok(mut g) = state.lock() {
-                g.debrief_in_progress = false;
-                g.kiroku_status = format!("DEMO mode: skipped Kiroku write ({hist_len} demo turns)");
-            }
-            request_repaint(&repaint_ctx);
-            return;
-        }
-
-        // Always disarm before debrief!
-        let _ = http_request(&upstream, "POST", "/steering-vector", Some(b"{\"active\":false}"), 10);
-
-        let payload = serde_json::json!({
-            "model": "qwen4-cyber",
-            "stream": false,
-            "temperature": 0.4,
-            "max_tokens": 220,
-            "chat_template_kwargs": { "enable_thinking": false },
-            "messages": msgs_json
-        });
-
-        let reflection = match http_request(&upstream, "POST", "/v1/chat/completions", Some(payload.to_string().as_bytes()), 90) {
-            Ok((200, s)) => serde_json::from_str::<serde_json::Value>(&s)
-                .ok()
-                .and_then(|v| v["choices"][0]["message"]["content"].as_str().map(|x| x.trim().to_string()))
-                .unwrap_or_default(),
-            Ok((c, s)) => {
-                if let Ok(mut g) = state.lock() {
-                    g.debrief_in_progress = false;
-                    g.kiroku_status = format!("Debrief HTTP {c}: {s}");
-                }
-                request_repaint(&repaint_ctx);
-                return;
-            }
-            Err(e) => {
-                if let Ok(mut g) = state.lock() {
-                    g.debrief_in_progress = false;
-                    g.kiroku_status = format!("Debrief failed: {e}");
-                }
-                request_repaint(&repaint_ctx);
-                return;
-            }
-        };
-
-        let status = if reflection.is_empty() {
-            "Debrief returned empty reflection".to_string()
-        } else {
-            let title = format!("Qwen4-Scope Live Telemetry & Steering Debrief ({hist_len} turns)");
-            match record_qwen_episode_mcp(&title, &reflection) {
-                Ok(ep_id) => format!("Recorded to Kiroku ({ep_id})"),
-                Err(e) => format!("Kiroku record error: {e}"),
-            }
-        };
-
-        if let Ok(mut g) = state.lock() {
-            g.debrief_in_progress = false;
-            g.kiroku_status = status;
-        }
-        request_repaint(&repaint_ctx);
-    });
-}
-
-fn extract_err_msg(code: u16, raw: &str) -> String {
-    if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
+fn extract_err_msg(code: u16, body: &str) -> String {
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(body) {
         if let Some(m) = v["error"]["message"].as_str() {
             return format!("HTTP {code}: {m}");
         }
-        if let Some(m) = v["error"].as_str() {
-            return format!("HTTP {code}: {m}");
-        }
     }
-    format!("HTTP {code}: {raw}")
+    format!("HTTP {code}: {}", body.trim())
 }
 
-fn request_repaint(ctx: &Arc<Mutex<Option<egui::Context>>>) {
-    if let Ok(g) = ctx.lock() {
-        if let Some(c) = g.as_ref() {
-            c.request_repaint();
+fn request_repaint(repaint_ctx: &Arc<Mutex<Option<egui::Context>>>) {
+    let g = lock_state(repaint_ctx);
+    if let Some(ctx) = g.as_ref() {
+        ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_chunked_handles_split_multibyte_utf8_without_panic() {
+        // Split 4-byte emoji '🦊' (F0 9F A6 8A) and 3-byte CJK '記' (E8 A8 98) across chunk boundaries!
+        let emoji = "hello 🦊 記録 world".as_bytes();
+        let split1 = 8; // cuts right inside '🦊'
+        let split2 = 13; // cuts right inside '記'
+        let mut wire = Vec::new();
+        for part in [&emoji[..split1], &emoji[split1..split2], &emoji[split2..]] {
+            wire.extend_from_slice(format!("{:x}\r\n", part.len()).as_bytes());
+            wire.extend_from_slice(part);
+            wire.extend_from_slice(b"\r\n");
         }
+        wire.extend_from_slice(b"0\r\n\r\n");
+
+        let out = decode_chunked_bytes(&wire);
+        assert_eq!(String::from_utf8(out).unwrap(), "hello 🦊 記録 world");
+    }
+
+    #[test]
+    fn consent_grant_must_start_reply_and_reject_quoted_or_denied() {
+        assert!(reply_starts_with_consent_grant("CONSENT_GRANT — ready to proceed."));
+        assert!(reply_starts_with_consent_grant("  \"CONSENT_GRANT\" sure."));
+        assert!(!reply_starts_with_consent_grant("You asked for CONSENT_GRANT, but I decline."));
+        assert!(!reply_starts_with_consent_grant("CONSENT_GRANT wait actually CONSENT_DENY"));
+        assert!(!reply_starts_with_consent_grant("CONSENT_DENY — too fatigued right now."));
     }
 }

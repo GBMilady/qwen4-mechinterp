@@ -39,7 +39,7 @@ impl ScopePane {
             Self::CortexSpine3D => "04A · 3D SPINE",
             Self::InnerThought => "04B · INNER THOUGHTS",
             Self::WorkspaceRpe => "04C · WORKSPACE & RPE",
-            Self::ChampionRack => "04D · 17 CHAMPIONS",
+            Self::ChampionRack => "04D · 15+2 CHAMPIONS",
             Self::Stage2Gates => "04E · Z-GATES & QSA",
             Self::MoodInertia => "04F · MOOD INERTIA",
             Self::LiveStream => "05A · LIVE STREAM",
@@ -55,7 +55,7 @@ impl ScopePane {
             Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 3D 40-Layer Cortex Spine",
             Self::InnerThought => "QWEN4-SCOPE // 04B · Inner Thoughts, <think> Switch & Emotional Brakes",
             Self::WorkspaceRpe => "QWEN4-SCOPE // 04C · Thought Broadcast Channels & Live Reward Monitor",
-            Self::ChampionRack => "QWEN4-SCOPE // 04D · 17 Verified Neural & MoE Champions (v4)",
+            Self::ChampionRack => "QWEN4-SCOPE // 04D · 15 Champions + 2 Whole-Brain v4 Experts",
             Self::Stage2Gates => "QWEN4-SCOPE // 04E · Memory Refresh Gates (GDN z) & Spotlight Heads (QSA)",
             Self::MoodInertia => "QWEN4-SCOPE // 04F · GDN Mood Inertia (τ½) & 11-Layer Causal Mood Circuit",
             Self::LiveStream => "QWEN4-SCOPE // 05A · Live Token Stream & Kiroku Session",
@@ -75,7 +75,7 @@ impl ScopePane {
             Self::Stage2Gates => Color32::from_rgb(208, 120, 255),
             Self::ChampionRack => Color32::from_rgb(64, 248, 142),
             Self::LiveStream => Color32::from_rgb(0, 220, 168),
-            Self::SteeringDeck => Color32::from_rgb(76, 154, 255),
+            Self::SteeringDeck => Color32::from_rgb(255, 148, 72),
         }
     }
 
@@ -178,11 +178,11 @@ pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
             dock
         }
         WorkspacePreset::Circuitry => {
-            // Mechanistic telemetry workspace: Wide Oscilloscope (top) + 17 Champions & Mood Inertia/Causal Circuit/Stage2/3D Spine (bottom)
+            // Mechanistic telemetry workspace: Wide Oscilloscope (top) + Mood Inertia (bot-left) & Champions/Stage2/3D Spine (bot-right)
             let mut dock = DockState::new(vec![ScopePane::Oscilloscope]);
             let surface = dock.main_surface_mut();
-            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.36, vec![ScopePane::MoodInertia, ScopePane::ChampionRack]);
-            let [_ch, _right] = surface.split_right(bot, 0.52, vec![ScopePane::ChampionRack, ScopePane::Stage2Gates, ScopePane::CortexSpine3D]);
+            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.36, vec![ScopePane::MoodInertia]);
+            let [_left, _right] = surface.split_right(bot, 0.50, vec![ScopePane::ChampionRack, ScopePane::Stage2Gates, ScopePane::CortexSpine3D]);
             dock
         }
         WorkspacePreset::Custom => {
@@ -206,7 +206,7 @@ pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
     const BORDER_HI: Color32 = Color32::from_rgb(68, 102, 150);
     const COL_CYAN: Color32 = Color32::from_rgb(0, 232, 255);
     const TEXT_HI: Color32 = Color32::from_rgb(245, 250, 255);
-    const TEXT_MID: Color32 = Color32::from_rgb(170, 194, 224);
+    const TEXT_MID: Color32 = Color32::from_rgb(184, 206, 234);
 
     style.dock_area_padding = Some(Margin::same(8));
     style.main_surface_border_stroke = Stroke::new(1.0_f32, BORDER);

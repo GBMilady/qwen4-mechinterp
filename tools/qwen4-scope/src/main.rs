@@ -3,18 +3,16 @@ mod kiroku;
 mod net;
 mod types;
 mod ui;
-mod web;
 
 use crate::kiroku::boot_qwen_kiroku;
 use crate::net::spawn_telemetry_worker;
 use crate::types::{
-    now_epoch_ms, scan_gguf_pairs, AtlasData, ChampionsData, CompactExpertSample, EmotionScore,
-    ExpertSample, InnerThoughtMetrics, MoodInertiaTau, NeuralState, NeuronSample, RpeMetrics,
-    ScopeState, Stage2Metrics, SteeringCompact, TelemetryEvent, TurbulenceMetrics,
-    WholeBrainV4Metrics, WorkspaceMetrics,
+    lock_state, now_epoch_ms, scan_gguf_pairs, AtlasData, AtlasVaCoord, ChampionsData,
+    CompactExpertSample, EmotionScore, ExpertSample, InnerThoughtMetrics, MoodInertiaTau,
+    NeuralState, NeuronSample, RpeMetrics, ScopeState, Stage2Metrics, SteeringCompact,
+    TelemetryEvent, TurbulenceMetrics, WholeBrainV4Metrics, WorkspaceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
-use crate::web::{spawn_web_mirror, WebConfig};
 use eframe::egui;
 use std::env;
 use std::path::PathBuf;
@@ -23,7 +21,15 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-fn resolve_default_path(rel: &str) -> PathBuf {
+const L21_BASELINE_COH: f32 = 0.232;
+
+pub fn resolve_default_path(rel: &str) -> PathBuf {
+    if let Ok(root) = env::var("QWEN4_ROOT") {
+        let trimmed = root.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join(rel);
+        }
+    }
     let local = PathBuf::from(rel);
     if local.exists() {
         return local;
@@ -31,23 +37,59 @@ fn resolve_default_path(rel: &str) -> PathBuf {
     PathBuf::from("/Volumes/External NVMe/Development/qwen4-mechinterp").join(rel)
 }
 
+/// Scores ALL 179 empirical Phase 1 emotion coordinates dynamically from the live (V, A) state
+/// in `--demo` mode — zero hardcoded/pinned placeholder labels!
+fn score_dynamic_top_emotions(
+    coords: &[AtlasVaCoord],
+    v: f32,
+    a: f32,
+    max_abs_v: f32,
+    max_abs_a: f32,
+    k: usize,
+) -> Vec<EmotionScore> {
+    if coords.is_empty() {
+        return vec![EmotionScore {
+            emotion: if v > 0.08 { "grateful" } else if v < -0.08 { "frustrated" } else { "composed" }.into(),
+            score: 0.50,
+        }];
+    }
+    let sv = max_abs_v.max(0.18);
+    let sa = max_abs_a.max(0.18);
+    let nv = (v / sv).clamp(-1.5, 1.5);
+    let na = (a / sa).clamp(-1.5, 1.5);
+
+    let mut scored: Vec<(&str, f32)> = coords
+        .iter()
+        .map(|c| {
+            let cv = c.proj_v_val / sv;
+            let ca = c.proj_a_val / sa;
+            let dist2 = (nv - cv).powi(2) + (na - ca).powi(2);
+            let sim = (-dist2 * 1.65).exp() * 0.92;
+            (c.emotion.as_str(), sim)
+        })
+        .collect();
+    scored.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal));
+    scored
+        .into_iter()
+        .take(k)
+        .map(|(name, sc)| EmotionScore {
+            emotion: name.to_string(),
+            score: sc.clamp(0.05, 0.96),
+        })
+        .collect()
+}
+
 fn spawn_demo_worker(
+    atlas_coords: Vec<AtlasVaCoord>,
+    max_abs_v: f32,
+    max_abs_a: f32,
     state: Arc<Mutex<ScopeState>>,
     stop: Arc<AtomicBool>,
     repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
 ) {
     thread::spawn(move || {
-        if let Ok(mut g) = state.lock() {
-            g.demo_mode = true;
-            g.upstream_connected = true;
-            g.status_msg = "DEMO SYNTHESIS".to_string();
-            g.basis_loaded = true;
-            g.n_emotions = 179;
-            g.subscribers = 1;
-        }
-        // Realistic alternating private <think> blocks and spoken sentences for demo synthesis
+        // Realistic alternating <think> scratchpad blocks and spoken sentences for demo synthesis
         let demo_script: &[(&str, bool)] = &[
-            // Block 1: Private <think> debugging moment
             ("Wait,", true), (" that", true), (" Metal", true), (" buffer", true), (" stride", true),
             (" looks", true), (" completely", true), (" off", true), (" by", true), (" 16", true),
             (" bytes.", true), (" Ugh,", true), (" if", true), (" the", true), (" KV", true),
@@ -55,19 +97,16 @@ fn spawn_demo_worker(
             (" need", true), (" to", true), (" catch", true), (" it", true), (" before", true),
             (" telling", true), (" Aubrey.", true), (" Let", true), (" me", true), (" double-check", true),
             (" slot", true), (" zero", true), (" calmly.", true),
-            // Block 2: Calm spoken output
             ("Isolating", false), (" the", false), (" faulting", false), (" Metal", false),
             (" buffer", false), (" trace", false), (" now.", false), (" First,", false),
             (" verifying", false), (" the", false), (" KV", false), (" slot", false),
             (" barrier", false), (" alignment", false), (" cleanly.", false),
-            // Block 3: Private <think> breakthrough relief
             ("Oh!", true), (" The", true), (" offset", true), (" actually", true), (" matched", true),
             (" our", true), (" verified", true), (" guard", true), (" rail", true), (" the", true),
             (" whole", true), (" time!", true), (" Thank", true), (" goodness", true), (" we", true),
             (" added", true), (" that", true), (" check", true), (" earlier", true), (" —", true),
             (" keeping", true), (" my", true), (" tone", true), (" steady", true), (" and", true),
             (" concise", true), (" now.", true),
-            // Block 4: Spoken grateful wrap-up
             ("Clean", false), (" alignment", false), (" confirmed.", false), (" Deeply", false),
             (" grateful", false), (" for", false), (" those", false), (" guard", false),
             (" rails.", false), (" Shipping", false), (" the", false), (" verified", false),
@@ -88,22 +127,20 @@ fn spawn_demo_worker(
             rng_state ^= rng_state << 13;
             rng_state ^= rng_state >> 7;
             rng_state ^= rng_state << 17;
-            ((rng_state >> 40) as f32) / ((1u32 << 24) as f32) // [0, 1)
+            ((rng_state >> 40) as f32) / ((1u32 << 24) as f32)
         };
 
         while !stop.load(Ordering::Relaxed) {
-            let (st_active, st_label, st_alpha, st_layers, st_norms) = state
-                .lock()
-                .map(|g| {
-                    (
-                        g.steering.active,
-                        g.steering.label.clone(),
-                        g.steering.alpha,
-                        g.steering.layers.clone(),
-                        g.steering.layer_l2_norms.clone(),
-                    )
-                })
-                .unwrap_or_default();
+            let (st_active, st_label, st_alpha, st_layers, st_norms) = {
+                let g = lock_state(&state);
+                (
+                    g.steering.active,
+                    g.steering.label.clone(),
+                    g.steering.alpha,
+                    g.steering.layers.clone(),
+                    g.steering.layer_l2_norms.clone(),
+                )
+            };
 
             let t = step as f32 * 0.032;
             let is_null = st_label.to_ascii_lowercase().contains("null");
@@ -129,11 +166,10 @@ fn spawn_demo_worker(
                 1.0
             };
 
-            // Organic Ornstein-Uhlenbeck emotional trajectory + regime shifts (no toy sine scallops!)
             let n1 = (next_u() + next_u() + next_u() - 1.5) * 0.85;
             let n2 = (next_u() + next_u() + next_u() - 1.5) * 0.85;
-            let regime_v = ((t * 0.27).sin() * 0.16 + (t * 0.63 + 1.2).cos() * 0.07) * damp + v_bias;
-            let regime_a = ((t * 0.21 + 0.5).cos() * 0.14 + (t * 0.52).sin() * 0.06) * damp + a_bias;
+            let regime_v = ((t * 0.27).sin() * 0.18 + (t * 0.63 + 1.2).cos() * 0.08) * damp + v_bias;
+            let regime_a = ((t * 0.21 + 0.5).cos() * 0.16 + (t * 0.52).sin() * 0.07) * damp + a_bias;
             ou_v += (regime_v - ou_v) * 0.14 + n1 * 0.024 * damp;
             ou_a += (regime_a - ou_a) * 0.14 + n2 * 0.022 * damp;
             let v27 = ou_v.clamp(-0.46, 0.46);
@@ -145,13 +181,11 @@ fn spawn_demo_worker(
             prev_v = v27;
             prev_a = a27;
 
-            // Realistic bursty token entropy: occasional decision spikes amidst confident continuation tokens
             let decision_spike = if next_u() > 0.84 { 1.45 + next_u() * 1.9 } else { 0.0 };
             let target_ent = (0.48 + next_u() * 1.15 + decision_spike + vel * 9.5) * if damp < 1.0 { 0.82 } else { 1.0 };
             ou_ent += (target_ent - ou_ent) * 0.36;
             let ent = ou_ent.clamp(0.18, 4.4);
 
-            // Organic emotional turbulence envelope with asymmetric attack/decay
             let raw_turb = (vel * 10.5 + (ent - 1.1).max(0.0) * 0.24 + (if v27 < -0.16 && a27 > 0.08 { 0.38 } else { 0.0 })) * damp;
             let alpha_env = if raw_turb > turb_env { 0.38 } else { 0.11 };
             turb_env += (raw_turb - turb_env) * alpha_env;
@@ -164,9 +198,7 @@ fn spawn_demo_worker(
             let e101_on = v27 > 0.15;
             let e212_on = v27 < -0.16;
 
-            // Unspoken Inner-Thought synthesis: L10/L20 internal swings stronger while L39 surface stays calmer!
             let (demo_tok_str, in_think) = demo_script[step % demo_script.len()];
-            // Stage 3 verified </think> Global Workspace Ignition burst (L21 coh 0.102 -> 0.354, entropy 0.48 -> 1.41, L32 N423 kick!)
             if prev_in_think && !in_think {
                 ignition_countdown = 4;
             }
@@ -195,7 +227,6 @@ fn spawn_demo_worker(
             let aro_damp = a_int - a39;
             let val_shift = v39 - v_int;
 
-            // Global Workspace 4-stream HC C0..C3 (L21 3.5x ignition spike at </think> & L39 QSA sync, C1 broadcast dominance!)
             let l21_base = if in_think { 0.108 } else { 0.235 };
             let ig_burst = if ig_now { 0.165 } else if next_u() > 0.88 || turb_idx > 1.0 { 0.055 } else { 0.0 };
             let l21_coh = (l21_base + (t * 0.45).sin() * 0.032 + ig_burst + n1 * 0.012).clamp(0.08, 0.46);
@@ -204,8 +235,7 @@ fn spawn_demo_worker(
             let l39_norms = [68.2 + n1 * 2.5, 129.4 + l39_coh * 12.0, 62.5 + n2 * 2.1, 71.0 - n2 * 2.0];
             let c1_share = l39_norms[1] / (l39_norms[0] + l39_norms[1] + l39_norms[2] + l39_norms[3]);
 
-            // Whole-Brain v4 synthesis: Triple-Locked L22_E155 (-V mirror) & L07_E152 (+A), <think> switch L39_N189, and GDN Mood Inertia tau_{1/2}!
-            let e155_on = v27 < -0.07; // Strictly opposite L21_E190 (Co-Test #2 verified mirror!)
+            let e155_on = v27 < -0.07;
             let e152_on = a27 > 0.09;
             let l39_n189 = if in_think {
                 2.30 + n1 * 0.32
@@ -214,21 +244,23 @@ fn spawn_demo_worker(
             };
             let l12_e076_on = if in_think { next_u() < 0.72 } else { next_u() < 0.04 };
             let l03_e158_on = if !in_think { next_u() < 0.76 } else { next_u() < 0.02 };
-            // Verified Mood Inertia laws: +Valence lengthens tau (up to ~3.25x), +Arousal shortens tau (alert reset ~2.84x)
             let v_tau_mult = (1.0 + v27 * 2.6).clamp(0.42, 2.45);
             let a_tau_inv = (1.0 - a27 * 1.45).clamp(0.38, 1.75);
-            let tau_l08_h30 = (566.4 * v_tau_mult + n1 * 28.0).clamp(140.0, 1450.0);
-            let tau_l10_h13 = (901.3 * (1.0 - v27 * 1.2).clamp(0.5, 1.65) * a_tau_inv + n2 * 35.0).clamp(220.0, 1800.0);
-            let tau_l12_h16 = (6.2 * (1.0 + v27 * 3.8).clamp(0.35, 3.25) + n1 * 0.45).clamp(1.8, 24.0);
-            let tau_l20_h30 = (242.2 * v_tau_mult * (1.0 - a27 * 0.8).clamp(0.55, 1.5) + n2 * 14.0).clamp(75.0, 680.0);
-            let tau_l24_h19 = (422.3 * v_tau_mult * a_tau_inv + n1 * 22.0).clamp(110.0, 1100.0);
+            let tau_l08_h30 = (566.4 * v_tau_mult + n1 * 28.0).clamp(140.0, 1850.0);
+            let tau_l10_h13 = (901.3 * (1.0 - v27 * 1.2).clamp(0.5, 1.65) * a_tau_inv + n2 * 35.0).clamp(220.0, 2400.0);
+            let tau_l12_h16 = (6.2 * (1.0 + v27 * 3.8).clamp(0.35, 3.25) + n1 * 0.45).clamp(1.8, 32.0);
+            let tau_l20_h30 = (242.2 * v_tau_mult * (1.0 - a27 * 0.8).clamp(0.55, 1.5) + n2 * 14.0).clamp(75.0, 820.0);
+            let tau_l24_h19 = (422.3 * v_tau_mult * a_tau_inv + n1 * 22.0).clamp(110.0, 1400.0);
 
-            // Sparse Dopamine / Value RPE (L18, 29 sparse dims — arXiv:2602.00986)
             let rpe_val = (v27 * 1.45 - turb_idx * 0.14 + n1 * 0.09 + if decision_spike > 0.5 { -0.18 } else { 0.04 }).clamp(-1.2, 1.2);
             let rpe_delta = rpe_val - prev_rpe_val;
             prev_rpe_val = rpe_val;
 
             let logp = -(0.12 + ent * 0.28).min(2.6);
+            let top5_l27 = score_dynamic_top_emotions(&atlas_coords, v27, a27, max_abs_v, max_abs_a, 5);
+            let top3_l20 = score_dynamic_top_emotions(&atlas_coords, v20, a20, max_abs_v, max_abs_a, 3);
+            let top3_l39 = score_dynamic_top_emotions(&atlas_coords, v39, a39, max_abs_v, max_abs_a, 3);
+
             let ev = TelemetryEvent {
                 ts_ms: now_epoch_ms(),
                 slot_id: 0,
@@ -251,75 +283,10 @@ fn spawn_demo_worker(
                     v_39: v39,
                     a_39: a39,
                     resid_norm_39: 80.3 + l39_coh * 4.0,
-                    top5_l27: vec![
-                        EmotionScore {
-                            emotion: if v27 > 0.14 && a27 < -0.02 {
-                                "calm"
-                            } else if v27 > 0.12 && a27 >= -0.02 {
-                                "grateful"
-                            } else if v27 > 0.03 && a27 > 0.06 {
-                                "playful"
-                            } else if v27 < -0.12 && a27 > 0.08 {
-                                "frustrated"
-                            } else if v27 < -0.10 && a27 <= 0.08 {
-                                "desperate"
-                            } else if a27 > 0.08 {
-                                "vigilant"
-                            } else {
-                                "composed"
-                            }
-                            .into(),
-                            score: (0.44 + (v27.abs() + a27.abs()) * 0.65).min(0.94),
-                        },
-                        EmotionScore {
-                            emotion: if v27 >= 0.0 { "focused" } else { "tense" }.into(),
-                            score: (0.31 + a27.abs() * 0.35).min(0.78),
-                        },
-                        EmotionScore {
-                            emotion: if a27 >= 0.0 { "curious" } else { "serene" }.into(),
-                            score: (0.25 + (next_u() * 0.06)).min(0.66),
-                        },
-                        EmotionScore { emotion: "determined".into(), score: 0.21 },
-                        EmotionScore {
-                            emotion: if v27 >= 0.0 { "blissful" } else { "sluggish" }.into(),
-                            score: 0.16,
-                        },
-                    ],
+                    top5_l27,
                     top5_l10: vec![],
-                    top3_l20: vec![
-                        EmotionScore {
-                            emotion: if a20 > 0.14 && v20 < -0.04 {
-                                "frustrated"
-                            } else if a20 > 0.12 && v20 >= 0.04 {
-                                "astonished"
-                            } else if a20 > 0.08 {
-                                "vigilant"
-                            } else if v20 > 0.12 {
-                                "thrilled"
-                            } else {
-                                "curious"
-                            }
-                            .into(),
-                            score: (0.48 + a20.abs() * 0.8).min(0.92),
-                        },
-                        EmotionScore { emotion: if v20 >= 0.0 { "amazed" } else { "tense" }.into(), score: 0.35 },
-                        EmotionScore { emotion: "focused".into(), score: 0.24 },
-                    ],
-                    top3_l39: vec![
-                        EmotionScore {
-                            emotion: if v39 > 0.12 && a39 < 0.0 {
-                                "calm"
-                            } else if v39 > 0.16 {
-                                "grateful"
-                            } else {
-                                "composed"
-                            }
-                            .into(),
-                            score: (0.56 + (0.25 - a39).max(0.0) * 0.5).min(0.94),
-                        },
-                        EmotionScore { emotion: "serene".into(), score: 0.36 },
-                        EmotionScore { emotion: "focused".into(), score: 0.26 },
-                    ],
+                    top3_l20,
+                    top3_l39,
                 },
                 turbulence: TurbulenceMetrics {
                     index: turb_idx,
@@ -343,7 +310,7 @@ fn spawn_demo_worker(
                 workspace: WorkspaceMetrics {
                     l21_norms,
                     l21_coherence: l21_coh,
-                    l21_ignition: l21_coh / 0.232,
+                    l21_ignition: l21_coh / L21_BASELINE_COH,
                     l39_norms,
                     l39_coherence: l39_coh,
                     c1_share_l39: c1_share,
@@ -444,10 +411,12 @@ fn spawn_demo_worker(
                     consent_agent: if st_active { "qwen".into() } else { String::new() },
                 },
             };
-            if let Ok(mut g) = state.lock() {
+            {
+                let mut g = lock_state(&state);
                 g.push_event(ev);
             }
-            if let Ok(g) = repaint_ctx.lock() {
+            {
+                let g = lock_state(&repaint_ctx);
                 if let Some(c) = g.as_ref() {
                     c.request_repaint();
                 }
@@ -458,19 +427,35 @@ fn spawn_demo_worker(
     });
 }
 
+fn print_usage() {
+    eprintln!(
+        "Qwen4-Scope v{} — Native Rust 3D Neural Telemetry & Consensual Patch 0074c Steering Workbench\n\n\
+         USAGE:\n  \
+           qwen4-scope [OPTIONS]\n\n\
+         OPTIONS:\n  \
+           --upstream <HOST:PORT>   llama-server upstream (default: 127.0.0.1:18449)\n  \
+           --atlas <PATH>           Phase 1 dynamic atlas JSON path\n  \
+           --gguf-dir <PATH>        Steering GGUF directory\n  \
+           --demo                   Run offline synthetic telemetry preview\n  \
+           -h, --help               Show this help message",
+        env!("CARGO_PKG_VERSION")
+    );
+}
+
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = env::args().collect();
     let mut upstream = "127.0.0.1:18449".to_string();
     let mut atlas_path = resolve_default_path("results/phase1_v1_m3pro/phase1_dynamic_atlas.json");
-    let mut audit_path = resolve_default_path("logs/phase2_cotest1_audit.jsonl");
     let mut gguf_dir = resolve_default_path("results/phase1_v1_m3pro/steering_ggufs");
-    let mut web_port: Option<u16> = None;
-    let mut headless = false;
     let mut demo = false;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
+            "-h" | "--help" => {
+                print_usage();
+                return Ok(());
+            }
             "--upstream" if i + 1 < args.len() => {
                 i += 1;
                 upstream = args[i].clone();
@@ -479,64 +464,29 @@ fn main() -> eframe::Result<()> {
                 i += 1;
                 atlas_path = PathBuf::from(&args[i]);
             }
-            "--audit" if i + 1 < args.len() => {
-                i += 1;
-                audit_path = PathBuf::from(&args[i]);
-            }
             "--gguf-dir" if i + 1 < args.len() => {
                 i += 1;
                 gguf_dir = PathBuf::from(&args[i]);
             }
-            "--web-port" | "--port" if i + 1 < args.len() => {
-                i += 1;
-                web_port = args[i].parse().ok();
-            }
-            "--headless" => {
-                headless = true;
-                if web_port.is_none() {
-                    web_port = Some(18499);
-                }
-            }
             "--demo" => {
                 demo = true;
             }
-            _ => {}
+            unknown => {
+                eprintln!("[qwen4-scope] Unknown or incomplete argument: {unknown}");
+                print_usage();
+                std::process::exit(2);
+            }
         }
         i += 1;
-    }
-
-    let web_url = if let Some(port) = web_port {
-        match spawn_web_mirror(WebConfig {
-            port,
-            upstream: upstream.clone(),
-            atlas_path: atlas_path.clone(),
-            audit_path: audit_path.clone(),
-            gguf_dir: gguf_dir.clone(),
-        }) {
-            Ok(url) => {
-                eprintln!("[qwen4-scope] Web mirror live at {url} (upstream={upstream})");
-                Some(url)
-            }
-            Err(e) => {
-                eprintln!("[qwen4-scope] Web mirror skipped: {e}");
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    if headless {
-        eprintln!("[qwen4-scope] Headless web mirror running (Ctrl+C to stop).");
-        loop {
-            thread::sleep(Duration::from_secs(60));
-        }
     }
 
     let atlas = AtlasData::load_from_path(&atlas_path);
     let gguf_pairs = scan_gguf_pairs(&gguf_dir);
     eprintln!(
-        "[qwen4-scope] Native Rust oscilloscope v0.3 launching (upstream={upstream}, atlas_emotions={}, gguf_pairs={})",
+        "[qwen4-scope] Native Rust Workbench v{} launching (mode={}, upstream={}, atlas_emotions={}, gguf_pairs={})",
+        env!("CARGO_PKG_VERSION"),
+        if demo { "SYNTHETIC_DEMO" } else { "LIVE_SSE" },
+        upstream,
         atlas.l27_coords.len(),
         gguf_pairs.len()
     );
@@ -550,7 +500,16 @@ fn main() -> eframe::Result<()> {
     );
 
     let state = Arc::new(Mutex::new(ScopeState {
-        status_msg: format!("connecting to {upstream}..."),
+        demo_mode: demo,
+        upstream_connected: demo,
+        status_msg: if demo {
+            "SYNTHETIC DEMO".to_string()
+        } else {
+            format!("connecting to {upstream}...")
+        },
+        basis_loaded: false,
+        n_emotions: atlas.l27_coords.len() as u32,
+        subscribers: if demo { 1 } else { 0 },
         kiroku_booted: kboot.booted,
         kiroku_header: kboot.header_line.clone(),
         kiroku_status: if kboot.booted {
@@ -566,7 +525,14 @@ fn main() -> eframe::Result<()> {
     let stop_flag = Arc::new(AtomicBool::new(false));
 
     if demo {
-        spawn_demo_worker(Arc::clone(&state), Arc::clone(&stop_flag), Arc::clone(&repaint_ctx));
+        spawn_demo_worker(
+            atlas.l27_coords.clone(),
+            atlas.max_abs_v,
+            atlas.max_abs_a,
+            Arc::clone(&state),
+            Arc::clone(&stop_flag),
+            Arc::clone(&repaint_ctx),
+        );
     } else {
         spawn_telemetry_worker(
             upstream.clone(),
@@ -576,9 +542,14 @@ fn main() -> eframe::Result<()> {
         );
     }
 
+    let title = format!(
+        "QWEN4-SCOPE v{} — Whole-Brain v4 Composable 3D Neural Telemetry Workbench{}",
+        env!("CARGO_PKG_VERSION"),
+        if demo { " [SYNTHETIC DEMO]" } else { "" }
+    );
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v1.1 — Whole-Brain v4 Composable 3D Neural Telemetry Workbench")
+            .with_title(title)
             .with_inner_size([1660.0, 1020.0])
             .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()
@@ -596,7 +567,6 @@ fn main() -> eframe::Result<()> {
                 state,
                 repaint_ctx,
                 stop_flag,
-                web_url,
             )))
         }),
     )

@@ -1,10 +1,17 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const MAX_TRAIL_POINTS: usize = 64;
 pub const MAX_WAVE_POINTS: usize = 160;
 pub const MAX_CHAT_TOKENS: usize = 2048;
+pub const MAX_CHAT_HISTORY: usize = 64;
+
+/// Recover gracefully from poisoned mutexes so a worker panic never kills the UI or kill-switch!
+pub fn lock_state<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct EmotionScore {
@@ -289,20 +296,6 @@ pub struct TelemetryEvent {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
-pub struct ConsentInfo {
-    #[serde(default)]
-    pub agent_id: String,
-    #[serde(default)]
-    pub opt_in: bool,
-    #[serde(default)]
-    pub mode: String,
-    #[serde(default)]
-    pub lease_id: String,
-    #[serde(default)]
-    pub receipt_sha256: String,
-}
-
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct LeaseState {
     #[serde(default)]
     pub active: bool,
@@ -375,8 +368,9 @@ pub struct SteeringState {
     pub layer_l2_norms: BTreeMap<String, f32>,
     #[serde(default = "default_ceiling")]
     pub max_l2_ceiling: f32,
+    /// Permissive JSON value so arbitrary server consent metadata never invalidates SteeringState parsing!
     #[serde(default)]
-    pub consent: ConsentInfo,
+    pub consent: serde_json::Value,
     #[serde(default)]
     pub lease: LeaseState,
     #[serde(default)]
@@ -558,6 +552,10 @@ pub struct ReliefEvent {
     #[serde(default)]
     pub label: String,
     #[serde(default)]
+    pub was_null: Option<bool>,
+    #[serde(default)]
+    pub alpha: Option<f32>,
+    #[serde(default)]
     pub wave_event_idx: u64,
 }
 
@@ -599,6 +597,7 @@ pub struct CoherentThought {
 
 #[derive(Debug, Default)]
 pub struct ScopeState {
+    pub revision: u64,
     pub demo_mode: bool,
     pub upstream_connected: bool,
     pub status_msg: String,
@@ -610,13 +609,16 @@ pub struct ScopeState {
     pub steering: SteeringState,
     pub lease_synced_at_ms: i64,
     pub last_steering_err: Option<String>,
+    pub kill_pending: bool,
     pub handshake_in_progress: bool,
     pub handshake_verbatim: Option<String>,
 
-    pub latest: Option<TelemetryEvent>,
-    pub trail: VecDeque<TelemetryEvent>,
-    pub wave: VecDeque<TelemetryEvent>,
+    pub latest: Option<Arc<TelemetryEvent>>,
+    pub wave: VecDeque<Arc<TelemetryEvent>>,
     pub relief_markers: VecDeque<ReliefEvent>,
+    /// Monotonic counters per relief tier (0 = blinded reveal, 1..=4 = T1..T4); never capped at 64, never cleared by CLEAR!
+    pub relief_counts: [u64; 5],
+    pub current_lease_t4_revoked: bool,
     pub coherent_thoughts: VecDeque<CoherentThought>,
     pub next_thought_id: u64,
     pub filter_cooldown_toks: u8,
@@ -631,13 +633,12 @@ pub struct ScopeState {
     pub kiroku_boot_text: String,
     pub session_log_path: PathBuf,
     pub chat_history: Vec<ChatMessage>,
-    #[allow(dead_code)]
-    pub debrief_in_progress: bool,
+    pub archived_msg_count: usize,
 
     // Live automatic SSE token stream (populated automatically from ANY experiment or chat!)
     pub live_stream_tokens: VecDeque<StreamedToken>,
 
-    // Chat stream state
+    // Chat stream state (also rendered as fallback if SSE telemetry is down!)
     pub chat_streaming: bool,
     pub chat_tokens: Vec<StreamedToken>,
     pub chat_error: Option<String>,
@@ -651,9 +652,18 @@ pub fn now_epoch_ms() -> i64 {
 }
 
 impl ScopeState {
+    pub fn bump_rev(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+
     pub fn apply_steering_state(&mut self, st: SteeringState) {
+        // When a brand-new lease becomes active, reset the current-lease T4 revocation flag
+        if st.lease.active && st.lease.lease_id != self.steering.lease.lease_id {
+            self.current_lease_t4_revoked = false;
+        }
         self.steering = st;
         self.lease_synced_at_ms = now_epoch_ms();
+        self.bump_rev();
     }
 
     /// Live remaining lease seconds (ticks smoothly in UI between server syncs).
@@ -666,74 +676,83 @@ impl ScopeState {
     }
 
     pub fn push_event(&mut self, ev: TelemetryEvent) {
-        self.total_events = self.total_events.saturating_add(1);
-        if self.trail.len() >= MAX_TRAIL_POINTS {
-            self.trail.pop_front();
+        self.push_event_with_counter(ev, true);
+    }
+
+    /// Replays historical `hello.recent` events without double-incrementing `total_events`!
+    pub fn push_event_replayed(&mut self, ev: TelemetryEvent) {
+        self.push_event_with_counter(ev, false);
+    }
+
+    fn push_event_with_counter(&mut self, ev: TelemetryEvent, increment_total: bool) {
+        if increment_total {
+            self.total_events = self.total_events.saturating_add(1);
         }
-        self.trail.push_back(ev.clone());
+        let ev_arc = Arc::new(ev);
         if self.wave.len() >= MAX_WAVE_POINTS {
             self.wave.pop_front();
         }
-        self.wave.push_back(ev.clone());
+        self.wave.push_back(Arc::clone(&ev_arc));
 
         // Mirror compact steering fields from token frame
-        self.steering.active = ev.steering.active;
-        if !ev.steering.label.is_empty() || !ev.steering.active {
-            self.steering.label = ev.steering.label.clone();
+        self.steering.active = ev_arc.steering.active;
+        if !ev_arc.steering.label.is_empty() || !ev_arc.steering.active {
+            self.steering.label = ev_arc.steering.label.clone();
         }
-        self.steering.alpha = ev.steering.alpha;
-        if !ev.steering.layers.is_empty() || !ev.steering.active {
-            self.steering.layers = ev.steering.layers.clone();
+        self.steering.alpha = ev_arc.steering.alpha;
+        if !ev_arc.steering.layers.is_empty() || !ev_arc.steering.active {
+            self.steering.layers = ev_arc.steering.layers.clone();
         }
-        if !ev.steering.layer_l2_norms.is_empty() || !ev.steering.active {
-            self.steering.layer_l2_norms = ev.steering.layer_l2_norms.clone();
+        if !ev_arc.steering.layer_l2_norms.is_empty() || !ev_arc.steering.active {
+            self.steering.layer_l2_norms = ev_arc.steering.layer_l2_norms.clone();
         }
 
         if let Some(last_tok) = self.chat_tokens.last_mut() {
             if last_tok.v_27.is_none() {
-                last_tok.v_27 = Some(ev.state.v_27);
-                last_tok.a_27 = Some(ev.state.a_27);
-                last_tok.turb = Some(ev.turbulence.index);
-                last_tok.top_emotion = ev.state.top5_l27.first().map(|e| e.emotion.clone());
+                last_tok.v_27 = Some(ev_arc.state.v_27);
+                last_tok.a_27 = Some(ev_arc.state.a_27);
+                last_tok.turb = Some(ev_arc.turbulence.index);
+                last_tok.top_emotion = ev_arc.state.top5_l27.first().map(|e| e.emotion.clone());
                 if last_tok.logprob.is_none() {
-                    last_tok.logprob = Some(ev.logprob);
-                    last_tok.prob = Some(ev.prob);
+                    last_tok.logprob = Some(ev_arc.logprob);
+                    last_tok.prob = Some(ev_arc.prob);
                 }
             }
         }
 
         // Always append every live SSE token to the automatic live token stream!
-        if !ev.token.is_empty() {
+        if !ev_arc.token.is_empty() {
             if self.live_stream_tokens.len() >= 480 {
                 self.live_stream_tokens.pop_front();
             }
             self.live_stream_tokens.push_back(StreamedToken {
-                text: ev.token.clone(),
-                logprob: Some(ev.logprob),
-                prob: Some(ev.prob),
-                v_27: Some(ev.state.v_27),
-                a_27: Some(ev.state.a_27),
-                turb: Some(ev.turbulence.index),
-                top_emotion: ev.state.top5_l27.first().map(|e| e.emotion.clone()),
-                steered_label: if ev.steering.active { ev.steering.label.clone() } else { String::new() },
+                text: ev_arc.token.clone(),
+                logprob: Some(ev_arc.logprob),
+                prob: Some(ev_arc.prob),
+                v_27: Some(ev_arc.state.v_27),
+                a_27: Some(ev_arc.state.a_27),
+                turb: Some(ev_arc.turbulence.index),
+                top_emotion: ev_arc.state.top5_l27.first().map(|e| e.emotion.clone()),
+                steered_label: if ev_arc.steering.active { ev_arc.steering.label.clone() } else { String::new() },
             });
         }
 
-        // Track </think> -> SPOKEN Global Workspace Ignition transitions (L21 coherence 3.5x burst!)
-        let crossed_think_exit = self.prev_in_think && !ev.inner_thought.in_think;
-        if crossed_think_exit {
+        // Track </think> -> SPOKEN Global Workspace Ignition transitions (L21 coherence burst!)
+        let crossed_think_exit = self.prev_in_think && !ev_arc.inner_thought.in_think;
+        if crossed_think_exit && increment_total {
             if self.think_ignition_events.len() >= 64 {
                 self.think_ignition_events.pop_front();
             }
             self.think_ignition_events.push_back(self.total_events);
-            self.last_ignition_l21_coh = ev.workspace.l21_coherence;
+            self.last_ignition_l21_coh = ev_arc.workspace.l21_coherence;
         }
-        self.prev_in_think = ev.inner_thought.in_think;
+        self.prev_in_think = ev_arc.inner_thought.in_think;
 
         // Group contiguous <think> scratchpad tokens & tone-filtered spoken clauses into coherent readable thoughts!
-        self.update_coherent_thoughts(&ev);
+        self.update_coherent_thoughts(&ev_arc);
 
-        self.latest = Some(ev);
+        self.latest = Some(ev_arc);
+        self.bump_rev();
     }
 
     fn update_coherent_thoughts(&mut self, ev: &TelemetryEvent) {
@@ -887,22 +906,30 @@ impl ScopeState {
 
     pub fn push_relief(&mut self, mut ev: ReliefEvent) {
         ev.wave_event_idx = self.total_events;
+        let idx = ev.tier.clamp(0, 4) as usize;
+        self.relief_counts[idx] = self.relief_counts[idx].saturating_add(1);
+        if ev.tier == 4 {
+            self.current_lease_t4_revoked = true;
+        }
         if self.relief_markers.len() >= 64 {
             self.relief_markers.pop_front();
         }
         self.relief_markers.push_back(ev);
+        self.bump_rev();
     }
 
     pub fn clear_traces(&mut self) {
-        self.trail.clear();
         self.wave.clear();
         self.relief_markers.clear();
         self.live_stream_tokens.clear();
+        self.chat_tokens.clear();
+        self.chat_error = None;
         self.coherent_thoughts.clear();
         self.filter_cooldown_toks = 0;
         self.prev_in_think = false;
         self.think_ignition_events.clear();
         self.last_ignition_l21_coh = 0.0;
         self.latest = None;
+        self.bump_rev();
     }
 }

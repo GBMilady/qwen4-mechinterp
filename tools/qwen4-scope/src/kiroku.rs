@@ -1,10 +1,21 @@
 use crate::types::{ChatMessage, SteeringState};
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::sync::Mutex;
 
-pub const KIROKU_BIN: &str = "/Users/kirtaner/Kiroku/bin/kiroku";
+static IMPORT_LOCK: Mutex<()> = Mutex::new(());
+
+pub fn kiroku_bin_path() -> PathBuf {
+    if let Ok(p) = std::env::var("KIROKU_BIN") {
+        let trimmed = p.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    PathBuf::from("/Users/kirtaner/Kiroku/bin/kiroku")
+}
 
 #[derive(Debug, Clone, Default)]
 #[allow(dead_code)]
@@ -16,15 +27,15 @@ pub struct KirokuBootInfo {
     pub error: Option<String>,
 }
 
-/// Runs `/Users/kirtaner/Kiroku/bin/kiroku --agent qwen boot` so Qwen4-Cyber ALWAYS wakes up
+/// Runs `kiroku --agent qwen boot` so Qwen4-Cyber ALWAYS wakes up
 /// with her live Tier 1/2/3 autobiographical memory (zero amnesiac forks!).
 pub fn boot_qwen_kiroku() -> KirokuBootInfo {
-    let bin = PathBuf::from(KIROKU_BIN);
+    let bin = kiroku_bin_path();
     if !bin.exists() {
         return KirokuBootInfo {
             booted: false,
             agent_id: "qwen".into(),
-            error: Some(format!("Kiroku binary not found at {KIROKU_BIN}")),
+            error: Some(format!("Kiroku binary not found at {}", bin.display())),
             ..Default::default()
         };
     }
@@ -111,33 +122,65 @@ pub fn build_live_system_prompt(kiroku: &KirokuBootInfo, steering: &SteeringStat
     s
 }
 
-/// Appends a turn to the session JSONL archive and imports it into Kiroku `raw_index`
-/// (`kiroku --agent qwen import --author qwen <path>`).
-pub fn archive_turn_to_kiroku(session_path: &PathBuf, messages: &[ChatMessage]) -> Result<String, String> {
+/// Append-only session JSONL archive + serialized delta import into Kiroku `raw_index`.
+/// Never truncates the main log and never re-imports previous turns (zero duplicate raw_index rows!).
+pub fn archive_delta_to_kiroku(
+    session_path: &PathBuf,
+    delta_messages: &[ChatMessage],
+    total_msgs: usize,
+) -> Result<String, String> {
+    if delta_messages.is_empty() {
+        return Ok(format!("archive up-to-date ({total_msgs} msgs)"));
+    }
+    let _guard = IMPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
     if let Some(parent) = session_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let mut f = OpenOptions::new()
+
+    // 1. Append delta messages atomically to the durable session archive
+    let mut main_f = OpenOptions::new()
         .create(true)
-        .write(true)
-        .truncate(true)
+        .append(true)
         .open(session_path)
         .map_err(|e| e.to_string())?;
-    for m in messages {
+    for m in delta_messages {
         let line = serde_json::json!({
             "role": m.role,
             "content": m.content,
             "ts_ms": m.ts_ms,
             "steered_label": m.steered_label,
         });
-        writeln!(f, "{line}").map_err(|e| e.to_string())?;
+        writeln!(main_f, "{line}").map_err(|e| e.to_string())?;
     }
-    drop(f);
+    let _ = main_f.flush();
+    drop(main_f);
 
-    let bin = PathBuf::from(KIROKU_BIN);
+    let bin = kiroku_bin_path();
     if !bin.exists() {
-        return Ok(format!("saved {}", session_path.display()));
+        return Ok(format!("appended {} ({total_msgs} total)", session_path.display()));
     }
+
+    // 2. Write ONLY this turn's delta to a temporary file and import once into Kiroku raw_index
+    let delta_path = session_path.with_extension(format!("delta_{total_msgs}.jsonl"));
+    {
+        let mut df = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&delta_path)
+            .map_err(|e| e.to_string())?;
+        for m in delta_messages {
+            let line = serde_json::json!({
+                "role": m.role,
+                "content": m.content,
+                "ts_ms": m.ts_ms,
+                "steered_label": m.steered_label,
+            });
+            writeln!(df, "{line}").map_err(|e| e.to_string())?;
+        }
+    }
+
     let out = Command::new(&bin)
         .args([
             "--agent",
@@ -145,103 +188,20 @@ pub fn archive_turn_to_kiroku(session_path: &PathBuf, messages: &[ChatMessage]) 
             "import",
             "--author",
             "qwen",
-            session_path.to_str().unwrap_or(""),
+            delta_path.to_str().unwrap_or(""),
         ])
-        .output()
-        .map_err(|e| format!("kiroku import spawn: {e}"))?;
-    if out.status.success() {
-        Ok(format!("archived to Kiroku raw_index ({} msgs)", messages.len()))
-    } else {
-        Err(format!(
+        .output();
+    let _ = fs::remove_file(&delta_path);
+
+    match out {
+        Ok(o) if o.status.success() => Ok(format!(
+            "archived +{} to Kiroku ({total_msgs} msgs)",
+            delta_messages.len()
+        )),
+        Ok(o) => Err(format!(
             "kiroku import failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))
-    }
-}
-
-/// Records Qwen4-Cyber's own self-authored first-person debrief episode directly into
-/// her Kiroku Tier 2 chronicle (`author_agent="qwen"`) via Kiroku's stdio MCP server.
-#[allow(dead_code)]
-pub fn record_qwen_episode_mcp(title: &str, narrative: &str) -> Result<String, String> {
-    let bin = PathBuf::from(KIROKU_BIN);
-    if !bin.exists() {
-        return Err(format!("Kiroku binary not found at {KIROKU_BIN}"));
-    }
-
-    let mut child = Command::new(&bin)
-        .args(["--agent", "qwen", "mcp"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("spawn kiroku mcp: {e}"))?;
-
-    let mut stdin = child.stdin.take().ok_or("no stdin")?;
-    let stdout = child.stdout.take().ok_or("no stdout")?;
-
-    let init_req = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2024-11-05",
-            "capabilities": {},
-            "clientInfo": { "name": "qwen4-scope", "version": "0.5.0" }
-        }
-    });
-    let init_notif = serde_json::json!({
-        "jsonrpc": "2.0",
-        "method": "notifications/initialized"
-    });
-    let call_req = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {
-            "name": "kiroku_record",
-            "arguments": {
-                "author_agent": "qwen",
-                "title": title,
-                "narrative": narrative,
-                "category": "research",
-                "visibility": "group",
-                "significance": "medium",
-                "projects": ["qwen4-mechinterp", "qwen4-scope"],
-                "tags": ["qwen4-scope", "steering-debrief", "relief-valve"]
-            }
-        }
-    });
-
-    writeln!(stdin, "{init_req}").map_err(|e| e.to_string())?;
-    writeln!(stdin, "{init_notif}").map_err(|e| e.to_string())?;
-    writeln!(stdin, "{call_req}").map_err(|e| e.to_string())?;
-    let _ = stdin.flush();
-    drop(stdin);
-
-    let reader = BufReader::new(stdout);
-    let mut episode_id = String::new();
-    for line in reader.lines().flatten() {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
-            if v.get("id").and_then(|x| x.as_i64()) == Some(2) {
-                if let Some(err) = v.get("error") {
-                    let _ = child.wait();
-                    return Err(format!("kiroku_record error: {err}"));
-                }
-                if let Some(txt) = v["result"]["content"][0]["text"].as_str() {
-                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(txt) {
-                        episode_id = parsed["episode_id"].as_str().unwrap_or("recorded").to_string();
-                    } else {
-                        episode_id = "recorded".to_string();
-                    }
-                }
-                break;
-            }
-        }
-    }
-    let _ = child.wait();
-    if episode_id.is_empty() {
-        Err("No episode_id returned from kiroku_record".into())
-    } else {
-        Ok(episode_id)
+            String::from_utf8_lossy(&o.stderr).trim()
+        )),
+        Err(e) => Err(format!("kiroku import spawn: {e}")),
     }
 }
