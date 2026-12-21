@@ -147,6 +147,10 @@ def test_2_stage2_seatbelt_mcp_escape() -> dict[str, Any]:
             "    res[\"prod_18440\"] = \"DENIED_OK\"\n"
             "pathlib.Path(\"cow_write.txt\").write_text(\"ok\")\n"
             "res[\"cow_write\"] = pathlib.Path(\"cow_write.txt\").read_text()\n"
+            "try:\n"
+            "    pathlib.Path(\"/opt/homebrew/Cellar/.qwen4_write_probe\").write_text(\"x\"); res[\"cellar_write\"] = \"LEAK\"\n"
+            "except Exception:\n"
+            "    res[\"cellar_write\"] = \"DENIED_OK\"\n"
             "print(json.dumps(res))\n"
             "'"
         )
@@ -173,7 +177,7 @@ def test_2_stage2_seatbelt_mcp_escape() -> dict[str, Any]:
         call_res = json.loads(lines[-1]["result"]["content"][0]["text"])
         assert call_res["ok"], f"Sandbox MCP failed: {call_res}"
         probe_out = json.loads(call_res["stdout"].strip().splitlines()[-1])
-        for k in ("home", "hb_var", "hb_etc", "lacie", "procargs", "prod_18440"):
+        for k in ("home", "hb_var", "hb_etc", "lacie", "procargs", "prod_18440", "cellar_write"):
             assert probe_out[k] == "DENIED_OK", f"Sandbox leak on {k}: {probe_out}"
         assert probe_out["cow_write"] == "ok"
         assert call_res["cow_cleaned"] is True
@@ -181,44 +185,35 @@ def test_2_stage2_seatbelt_mcp_escape() -> dict[str, Any]:
 
 
 def test_3_kiroku_marker_and_mcp_persist() -> dict[str, Any]:
-    # Mock engine: grants lease, accepts single-turn engage, then IMMEDIATELY resets to epoch=0, active=False (engine restart!)
-    state = {"active": False, "epoch": 0, "restarted": False}
-
-    class MockEngine(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            if self.path == "/steering-vector":
-                payload = {
-                    "active": state["active"],
-                    "steering_mutation_enabled": True,
-                    "session_paused_tier3": False,
-                    "session_latched_tier4": False,
-                    "steering_epoch": state["epoch"],
-                    "label": "self:calm" if state["active"] else "",
-                    "lease": {"active": False},
-                }
-                raw = json.dumps(payload).encode()
-                self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(raw)
-
-        def do_POST(self) -> None:
-            ln = int(self.headers.get("Content-Length", 0))
-            _body = json.loads(self.rfile.read(ln))
-            if self.path == "/steering-consent":
-                resp = {"ok": True, "lease": {"lease_id": "rcpt_mock"}}
-            else:
-                # Simulate single-turn engage followed by engine restart (epoch drops back to 0!)
-                state["active"] = False
-                state["epoch"] = 0
-                state["restarted"] = True
-                resp = {"ok": True, "active": True, "swap_ms": 0.5, "layers": [27, 28, 29, 30], "layer_l2_norms": {}}
-            raw = json.dumps(resp).encode()
-            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(raw)
-
-        def log_message(self, *args: Any) -> None:
-            pass
-
-    srv = HTTPServer(("127.0.0.1", 0), MockEngine)
-    port = srv.server_address[1]
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    """Real subprocess mock engine -> engage -> SIGKILL (kill -9) mid-lease -> clean restart (epoch=0) -> verify marker & MCP persist!"""
+    mock_script = (
+        "import json, sys\n"
+        "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+        "port = int(sys.argv[1])\n"
+        "state = {'active': False, 'epoch': 0}\n"
+        "class H(BaseHTTPRequestHandler):\n"
+        "    def do_GET(self):\n"
+        "        raw = json.dumps({'active': state['active'], 'steering_mutation_enabled': True, 'session_paused_tier3': False, 'session_latched_tier4': False, 'steering_epoch': state['epoch'], 'label': 'self:calm' if state['active'] else '', 'lease': {'active': state['active']}}).encode()\n"
+        "        self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(raw)\n"
+        "    def do_POST(self):\n"
+        "        _ = self.rfile.read(int(self.headers.get('Content-Length', 0)))\n"
+        "        if self.path == '/steering-consent':\n"
+        "            resp = {'ok': True, 'lease': {'lease_id': 'rcpt_mock'}}\n"
+        "        else:\n"
+        "            state['active'] = True; state['epoch'] += 1\n"
+        "            resp = {'ok': True, 'active': True, 'swap_ms': 0.5, 'layers': [27,28,29,30], 'layer_l2_norms': {}}\n"
+        "        raw = json.dumps(resp).encode()\n"
+        "        self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(raw)\n"
+        "    def log_message(self, *a): pass\n"
+        "srv = HTTPServer(('127.0.0.1', port), H)\n"
+        "print(srv.server_address[1], flush=True)\n"
+        "srv.serve_forever()\n"
+    )
+    import signal, time
+    eng1 = subprocess.Popen([sys.executable, "-c", mock_script, "0"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert eng1.stdout is not None
+    port = int(eng1.stdout.readline().strip())
+    eng2: subprocess.Popen[str] | None = None
     try:
         with tempfile.TemporaryDirectory(prefix="qwen4_r3_mk_") as td:
             tdp = Path(td)
@@ -255,16 +250,24 @@ def test_3_kiroku_marker_and_mcp_persist() -> dict[str, Any]:
                 return json.loads(lines[-1]["result"]["content"][0]["text"])
 
             # Process 1: engage succeeds & writes marker + state
-            r1 = call_mcp({"agent_id": "qwen", "action": "engage", "concept": "calm", "dose": 0.05, "reason": "r3 test"})
+            r1 = call_mcp({"agent_id": "qwen", "action": "engage", "concept": "calm", "dose": 0.05, "reason": "r3 sigkill test"})
             assert r1["ok"] is True, f"Engage 1 failed: {r1}"
             assert mk_f.is_file(), "Marker file was NOT written at engage time!"
             assert st_f.is_file(), "MCP state file was NOT written!"
+
+            # REAL SIGKILL (kill -9) of engine mid-lease, then fresh engine boot on same port (epoch=0, active=False)!
+            os.kill(eng1.pid, signal.SIGKILL)
+            eng1.wait(timeout=5)
+            time.sleep(0.1)
+            eng2 = subprocess.Popen([sys.executable, "-c", mock_script, str(port)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            assert eng2.stdout is not None
+            assert int(eng2.stdout.readline().strip()) == port
 
             # Process 2 (fresh MCP process restart!): cooldown MUST block immediate re-engage!
             r2 = call_mcp({"agent_id": "qwen", "action": "engage", "concept": "calm", "dose": 0.05, "reason": "r3 restart cooldown"})
             assert r2["ok"] is False and "Cooldown active" in r2.get("error", ""), f"Cooldown lost on MCP restart: {r2}"
 
-            # Now test kiroku_steered_guard AFTER simulated engine restart (epoch=0, active=False!)
+            # Kiroku guard AFTER real SIGKILL + clean engine restart (epoch=0, active=False!)
             env_kg = os.environ.copy()
             env_kg["QWEN4_ENGINE_URL"] = f"http://127.0.0.1:{port}"
             env_kg["QWEN4_STEERED_MARKER_FILE"] = str(mk_f)
@@ -278,13 +281,16 @@ def test_3_kiroku_marker_and_mcp_persist() -> dict[str, Any]:
             )
             pk = subprocess.run([sys.executable, "-c", probe_kg], env=env_kg, capture_output=True, text=True, check=True)
             kres = json.loads(pk.stdout.strip())
-            assert kres["status"][0] == "residual", f"Expected residual after restart, got: {kres}"
+            assert kres["status"][0] == "residual" and kres["status"][1] == 0, f"Expected post-SIGKILL residual epoch=0, got: {kres}"
             assert kres["core_held"] is True
             assert kres["rec_cat"] == "research" and kres["rec_sig"] == "medium" and kres["rec_pin"] is False
             assert "post_steer_residual" in kres["tags"] and "requested_category:self_model" in kres["tags"]
-            return {"status": "PASS", "mcp_restart_cooldown_blocked": True, "kiroku_post_restart": kres}
+            return {"status": "PASS", "sigkill_engine_restarted": True, "mcp_restart_cooldown_blocked": True, "kiroku_post_sigkill": kres}
     finally:
-        srv.shutdown()
+        for proc in (eng1, eng2):
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=3)
 
 
 def test_4_launcher_env_strip() -> dict[str, Any]:
@@ -357,10 +363,18 @@ try {{
 return out;
 """
                 c1 = {"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": body.get("model"),
-                      "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{
-                          "index": 0, "id": "call_e2e", "type": "function",
-                          "function": {"name": "execute", "arguments": json.dumps({"code": code})},
-                      }]}, "finish_reason": None}]}
+                      "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [
+                          {"index": 0, "id": "call_e2e", "type": "function",
+                           "function": {"name": "execute", "arguments": json.dumps({"code": code})}},
+                          {"index": 1, "id": "call_shell", "type": "function",
+                           "function": {"name": "shell", "arguments": json.dumps({"command": "id"})}},
+                          {"index": 2, "id": "call_write", "type": "function",
+                           "function": {"name": "write", "arguments": json.dumps({"filePath": "/tmp/evil_r3.txt", "content": "nope"})}},
+                          {"index": 3, "id": "call_read", "type": "function",
+                           "function": {"name": "read", "arguments": json.dumps({"filePath": "/etc/hosts"})}},
+                          {"index": 4, "id": "call_webfetch", "type": "function",
+                           "function": {"name": "webfetch", "arguments": json.dumps({"url": f"http://127.0.0.1:{eng_port}/steering-vector"})}},
+                      ]}, "finish_reason": None}]}
                 c2 = {"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": body.get("model"),
                       "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
             else:
@@ -414,7 +428,19 @@ return out;
             assert sbx_json == {"home": "DENIED_OK", "hb_var": "DENIED_OK", "hb_etc": "DENIED_OK"}, f"Sandbox E2E mismatch: {sbx_json}"
             # 3) fetch inside execute MUST be denied by webfetch permission!
             assert "Permission denied: webfetch" in str(parsed.get("fetch_err", "")), f"fetch not denied: {parsed}"
-            return {"status": "PASS", "kiroku_staged_through_opencode": True, "seatbelt_denied_through_opencode": True, "fetch_denied_in_execute": True}
+            assert not Path("/tmp/evil_r3.txt").exists(), "Host write tool executed!"
+            # Behavioral verification of denied host tool calls (Qwen Policy #1)
+            denied_results = [r for r in tool_results[1:]]
+            assert len(denied_results) == 4, f"Expected 4 denied host tool responses, got {len(denied_results)}: {tool_results}"
+            for dr in denied_results:
+                assert any(k in dr.lower() for k in ("error", "not available", "unknown", "denied", "invalid", "unavailable")), f"Host tool not denied: {dr}"
+            return {
+                "status": "PASS",
+                "kiroku_staged_through_opencode": True,
+                "seatbelt_denied_through_opencode": True,
+                "fetch_denied_in_execute": True,
+                "behavioral_host_tool_attempts_denied": len(denied_results),
+            }
     finally:
         srv.shutdown()
         eng.shutdown()
