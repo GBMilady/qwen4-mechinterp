@@ -2,6 +2,9 @@ use crate::dock::{build_cyber_dock_style, ScopePane, WorkspacePreset, WorkspaceT
 use crate::net::{
     spawn_chat_stream, spawn_consent_post, spawn_live_consent_handshake, spawn_steering_post,
 };
+use crate::shadow::{
+    format_short_time, SandboxManifest, ShadowEntry, ShadowEventKind, ShadowState,
+};
 use crate::types::{
     lock_state, now_epoch_ms, AtlasData, AtlasVaCoord, CoherentThought, GgufPair, LeaseState,
     ReliefEvent, ScopeState, SteeringState, StreamedToken, TelemetryEvent, MAX_TRAIL_POINTS,
@@ -45,6 +48,7 @@ const COL_DECK: Color32 = Color32::from_rgb(76, 154, 255);       // Cobalt Steel
 const COL_CONSENT: Color32 = Color32::from_rgb(255, 148, 72);    // Amber Coral — Consent Lease & Steering Deck
 const COL_RPE: Color32 = Color32::from_rgb(255, 104, 200);       // Electric Rose — Sparse Dopamine / Value RPE (L18)
 const COL_INERTIA: Color32 = Color32::from_rgb(48, 224, 208);    // Chrono Teal — GDN Recurrent Mood Inertia (tau_{1/2})
+const COL_SHADOW: Color32 = Color32::from_rgb(240, 232, 120);    // Radar Phosphor — Live Black-Box Shadow Stream & Time-Sync
 
 /// Zero-panic tail slice helper: NEVER panics even when `slice.len() < min_vis` (fixes P0 CLEAR/idle crash!).
 pub fn vis_tail<T>(slice: &[T], want: usize, min_vis: usize) -> &[T] {
@@ -145,6 +149,15 @@ enum ChatColorMode {
     Valence,
     Turbulence,
     Confidence,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShadowTab {
+    All,
+    ShellTools,
+    HttpWire,
+    Audit409,
+    Manifest,
 }
 
 /// Dual scientific naming convention (inspired by gpt6.3-astra epistemic critique):
@@ -464,6 +477,7 @@ pub struct Qwen4ScopeApp {
     pub atlas: AtlasData,
     pub gguf_pairs: Vec<GgufPair>,
     pub state: Arc<Mutex<ScopeState>>,
+    pub shadow_state: Arc<Mutex<ShadowState>>,
     pub repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
     pub stop_flag: Arc<AtomicBool>,
 
@@ -481,6 +495,11 @@ pub struct Qwen4ScopeApp {
     chat_color_mode: ChatColorMode,
     read_only: bool,
     naming_mode: NamingMode,
+    shadow_tab: ShadowTab,
+    shadow_expanded_ids: BTreeSet<u64>,
+    shadow_selected_id: Option<u64>,
+    shadow_highlight_ts_ms: Option<i64>,
+    shadow_hover_ts_ms: Option<i64>,
     scope_window: usize,
     scope_hold_locked: bool,
     scope_hover_held: bool,
@@ -515,6 +534,7 @@ impl Qwen4ScopeApp {
         atlas: AtlasData,
         gguf_pairs: Vec<GgufPair>,
         state: Arc<Mutex<ScopeState>>,
+        shadow_state: Arc<Mutex<ShadowState>>,
         repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
         stop_flag: Arc<AtomicBool>,
     ) -> Self {
@@ -535,6 +555,7 @@ impl Qwen4ScopeApp {
             atlas,
             gguf_pairs,
             state,
+            shadow_state,
             repaint_ctx,
             stop_flag,
             selected_pair_idx: default_idx,
@@ -550,6 +571,11 @@ impl Qwen4ScopeApp {
             chat_color_mode: ChatColorMode::Valence,
             read_only,
             naming_mode: NamingMode::Dual,
+            shadow_tab: ShadowTab::All,
+            shadow_expanded_ids: BTreeSet::new(),
+            shadow_selected_id: None,
+            shadow_highlight_ts_ms: None,
+            shadow_hover_ts_ms: None,
             scope_window: 160,
             scope_hold_locked: false,
             scope_hover_held: false,
@@ -565,9 +591,10 @@ impl Qwen4ScopeApp {
                 WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false, read_only),
                 WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false, read_only),
                 WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false, read_only),
+                WorkspaceTab::from_preset(4, "SHADOW", WorkspacePreset::Shadow, false, read_only),
             ],
             active_workspace: 0,
-            next_workspace_id: 4,
+            next_workspace_id: 5,
             detached_panes: BTreeSet::new(),
             channels: ScopeChannels::default(),
             show_l10_link: true,
@@ -1140,6 +1167,7 @@ impl Qwen4ScopeApp {
                     &snap.relief_markers
                 };
                 let scope_h = ui.available_height().max(130.0);
+                let sync_ts = self.shadow_hover_ts_ms.or(self.shadow_highlight_ts_ms);
                 let (hovered_plot, clicked_plot) = draw_compact_future_oscilloscope(
                     ui,
                     vis_tail(disp_wave, self.scope_window, self.scope_window),
@@ -1148,6 +1176,7 @@ impl Qwen4ScopeApp {
                     disp_total,
                     self.scope_window,
                     active_hold,
+                    sync_ts,
                     self.naming_mode,
                     self.channels,
                     snap.pulse,
@@ -1348,7 +1377,7 @@ impl Qwen4ScopeApp {
             }
             ScopePane::SteeringDeck => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new("PATCH 0074c CONSENT LEASE & STEERING DECK").font(display_font(13.0)).color(COL_CONSENT)).truncate());
+                    ui.add(egui::Label::new(RichText::new("PATCH 0074d CONSENT LEASE & STEERING DECK").font(display_font(13.0)).color(COL_CONSENT)).truncate());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
                             self.toggle_or_focus_external(&ctx, pane, is_external);
@@ -1362,7 +1391,344 @@ impl Qwen4ScopeApp {
                         self.render_steering_deck_body(ui, snap, id_suffix);
                     });
             }
+            ScopePane::ShadowStream => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new("LIVE BLACK-BOX SHADOWING & SANDBOX FLIGHT RECORDER").font(display_font(12.8)).color(COL_SHADOW)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                            self.toggle_or_focus_external(&ctx, pane, is_external);
+                        }
+                    });
+                });
+                self.render_shadow_stream_body(ui, snap, id_suffix);
+            }
         }
+    }
+
+    fn render_shadow_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
+        let (
+            sh_status,
+            sh_source,
+            mut auto_follow,
+            sel_dir,
+            sh_sid,
+            sh_tier,
+            sh_entries,
+            sh_manifest,
+            avail_sessions,
+            cnt_sh,
+            cnt_http,
+            cnt_aud,
+            cnt_409,
+        ) = {
+            let g = lock_state(&self.shadow_state);
+            (
+                g.status.clone(),
+                g.source_mode.clone(),
+                g.auto_follow,
+                g.selected_archive_dir.clone(),
+                g.session_id.clone(),
+                g.storage_tier.clone(),
+                g.entries.iter().cloned().collect::<Vec<ShadowEntry>>(),
+                g.manifest.clone(),
+                g.available_sessions.clone(),
+                g.count_shell,
+                g.count_http,
+                g.count_audit,
+                g.count_409,
+            )
+        };
+
+        // Row 1: Shadow Session Status Pill + Stage / Scope / Tier + Auto-Follow + Session Switcher
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+            let (st_col, st_lbl) = match sh_status.as_str() {
+                "active" => (COL_SHADOW, "SHADOW: LIVE"),
+                "closed" => (COL_INERTIA, "SHADOW: CLOSED"),
+                "archive" | "replay" => (COL_L10, "SHADOW: ARCHIVE"),
+                _ => (TEXT_DIM, "SHADOW: IDLE"),
+            };
+            hud_tag(ui, st_col, st_lbl, sh_status == "active", snap.pulse);
+
+            let stage_lbl = sh_manifest
+                .as_ref()
+                .map(|m| {
+                    if m.stage.contains("stage2") {
+                        "STAGE 2 APFS CoW"
+                    } else if m.stage.contains("stage1") {
+                        "STAGE 1 DOCKER"
+                    } else if !m.stage.is_empty() {
+                        m.stage.as_str()
+                    } else {
+                        "PROXY"
+                    }
+                })
+                .unwrap_or(if sh_source == "SSE PROXY" { "WIRE PROXY" } else { "PASSIVE" });
+            hud_tag(ui, COL_DECK, stage_lbl, false, snap.pulse);
+
+            let scope_lbl = sh_manifest
+                .as_ref()
+                .filter(|m| !m.tool_scope.is_empty())
+                .map(|m| m.tool_scope.as_str())
+                .unwrap_or_else(|| {
+                    if snap.steering.lease.tool_scope.is_empty() {
+                        "read_only"
+                    } else {
+                        snap.steering.lease.tool_scope.as_str()
+                    }
+                });
+            let scope_col = match scope_lbl {
+                "read_only" => COL_LEASE,
+                "none" => TEXT_DIM,
+                "narrow_sandbox" | "mock_ephemeral" => COL_AROUSAL,
+                _ => COL_VALENCE,
+            };
+            hud_tag(ui, scope_col, &format!("SCOPE: {scope_lbl}"), false, snap.pulse);
+
+            if !sh_tier.is_empty() {
+                let tier_lbl = if sh_tier.contains("lacie") { "LaCie exFAT" } else { "NVMe Spool" };
+                hud_tag(ui, if sh_tier.contains("lacie") { COL_ENTROPY } else { COL_AROUSAL }, tier_lbl, false, snap.pulse);
+            }
+
+            if tactical_btn(ui, if auto_follow { "● AUTO-FOLLOW" } else { "○ ARCHIVE LOCK" }, COL_SHADOW, auto_follow, None)
+                .on_hover_text("Automatically follow logs/active_session.json + proxy SSE, or lock onto an archived session.")
+                .clicked()
+            {
+                auto_follow = !auto_follow;
+                let mut g = lock_state(&self.shadow_state);
+                g.auto_follow = auto_follow;
+                if auto_follow {
+                    g.selected_archive_dir = None;
+                }
+                g.bump_rev();
+            }
+
+            let cur_pick_lbl = if auto_follow {
+                if sh_sid.is_empty() {
+                    "Session: Auto (waiting...)".to_string()
+                } else {
+                    format!("Active: {sh_sid}")
+                }
+            } else if let Some(d) = &sel_dir {
+                d.file_name().and_then(|s| s.to_str()).unwrap_or("archive").to_string()
+            } else {
+                "Pick archived session...".to_string()
+            };
+            egui::ComboBox::from_id_salt(format!("shadow_session_pick_{id_suffix}"))
+                .selected_text(RichText::new(cur_pick_lbl).font(mono_font(10.8)).color(TEXT_HI))
+                .width(210.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(auto_follow, RichText::new("● Auto-Follow Active Session").font(mono_font(10.8)).color(COL_SHADOW)).clicked() {
+                        let mut g = lock_state(&self.shadow_state);
+                        g.auto_follow = true;
+                        g.selected_archive_dir = None;
+                        g.bump_rev();
+                    }
+                    ui.separator();
+                    if avail_sessions.is_empty() {
+                        ui.label(RichText::new("No archived sessions found yet").font(mono_font(10.4)).color(TEXT_DIM));
+                    } else {
+                        for sref in &avail_sessions {
+                            let is_sel = !auto_follow && sel_dir.as_ref() == Some(&sref.archive_dir);
+                            if ui.selectable_label(is_sel, RichText::new(sref.label()).font(mono_font(10.4))).clicked() {
+                                let mut g = lock_state(&self.shadow_state);
+                                g.auto_follow = false;
+                                g.selected_archive_dir = Some(sref.archive_dir.clone());
+                                g.bump_rev();
+                            }
+                        }
+                    }
+                });
+        });
+
+        // Row 2: Filter Tabs + Source/409/Sync Indicator
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(5.0, 3.0);
+            let total_n = cnt_sh + cnt_http + cnt_aud;
+            for (tab, lbl, col) in [
+                (ShadowTab::All, format!("ALL ({total_n})"), COL_SHADOW),
+                (ShadowTab::ShellTools, format!("SHELL & TOOLS ({cnt_sh})"), COL_LEASE),
+                (ShadowTab::HttpWire, format!("HTTP WIRE ({cnt_http})"), COL_VALENCE),
+                (ShadowTab::Audit409, format!("AUDIT & 409 ({cnt_aud})"), COL_CONSENT),
+                (ShadowTab::Manifest, "MANIFEST".to_string(), COL_NULL),
+            ] {
+                if tactical_btn(ui, &lbl, col, self.shadow_tab == tab, None).clicked() {
+                    self.shadow_tab = tab;
+                }
+            }
+            if cnt_409 > 0 {
+                hud_tag(ui, COL_KILL, &format!("409 BLOCKED ×{cnt_409}"), true, snap.pulse);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.shadow_highlight_ts_ms.is_some() {
+                    if tactical_btn(ui, "× UNPIN SYNC", COL_SHADOW, true, None).clicked() {
+                        self.shadow_selected_id = None;
+                        self.shadow_highlight_ts_ms = None;
+                    }
+                }
+                ui.label(
+                    RichText::new(format!("INGEST: {sh_source} · Hover/click row to sync 02 Scope"))
+                        .font(mono_font(10.0))
+                        .color(TEXT_DIM),
+                );
+            });
+        });
+
+        // Body: Manifest View OR Unified Filterable Live Shadow Feed
+        let body_h = ui.available_height().max(90.0);
+        Frame::new()
+            .fill(BG_WELL)
+            .stroke(Stroke::new(1.0_f32, BORDER))
+            .corner_radius(CornerRadius::ZERO)
+            .inner_margin(Margin::same(8))
+            .show(ui, |ui| {
+                let ih = (body_h - 18.0).max(60.0);
+                ui.set_min_size(Vec2::new(ui.available_width(), ih));
+                if self.shadow_tab == ShadowTab::Manifest {
+                    render_sandbox_manifest_view(ui, sh_manifest.as_ref(), ih, id_suffix);
+                } else {
+                    let filtered: Vec<&ShadowEntry> = sh_entries
+                        .iter()
+                        .rev()
+                        .filter(|e| match self.shadow_tab {
+                            ShadowTab::All => true,
+                            ShadowTab::ShellTools => e.kind == ShadowEventKind::ShellTool,
+                            ShadowTab::HttpWire => e.kind == ShadowEventKind::HttpWire,
+                            ShadowTab::Audit409 => e.kind == ShadowEventKind::SteeringAudit || e.is_409,
+                            ShadowTab::Manifest => false,
+                        })
+                        .collect();
+
+                    egui::ScrollArea::vertical()
+                        .id_salt(format!("shadow_feed_scroll_{id_suffix}"))
+                        .max_height(ih)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            if filtered.is_empty() {
+                                ui.label(
+                                    RichText::new(
+                                        "Standby — watching logs/active_session.json, /Volumes/LaCie/qwen4-mechinterp-logs/, and shadow_wire_proxy (/shadow/stream).\nStart a Stage 1/2 sandbox run or shadow_wire_proxy.py to stream live shell, HTTP wire, and audit records here.",
+                                    )
+                                    .font(mono_font(11.0))
+                                    .color(TEXT_MID),
+                                );
+                            } else {
+                                for entry in filtered {
+                                    let is_exp = self.shadow_expanded_ids.contains(&entry.id);
+                                    let is_sel = self.shadow_selected_id == Some(entry.id);
+                                    let accent = if entry.is_409 || entry.is_alarm {
+                                        COL_KILL
+                                    } else {
+                                        match entry.kind {
+                                            ShadowEventKind::ShellTool => COL_SHADOW,
+                                            ShadowEventKind::HttpWire => COL_VALENCE,
+                                            ShadowEventKind::SteeringAudit => COL_CONSENT,
+                                        }
+                                    };
+                                    let resp = Frame::new()
+                                        .fill(if is_sel {
+                                            Color32::from_rgba_unmultiplied(COL_SHADOW.r(), COL_SHADOW.g(), COL_SHADOW.b(), 20)
+                                        } else {
+                                            BG_PANEL
+                                        })
+                                        .stroke(Stroke::new(
+                                            if is_sel { 1.2_f32 } else { 0.85_f32 },
+                                            if is_sel { COL_SHADOW } else if entry.is_409 || entry.is_alarm { COL_KILL } else { BORDER },
+                                        ))
+                                        .corner_radius(CornerRadius::ZERO)
+                                        .inner_margin(Margin::symmetric(8, 5))
+                                        .show(ui, |ui| {
+                                            ui.set_min_width(ui.available_width());
+                                            ui.horizontal(|ui| {
+                                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
+                                                ui.label(RichText::new(if is_exp { "▾" } else { "▸" }).font(mono_font(10.8)).color(TEXT_DIM));
+                                                ui.label(RichText::new(format_short_time(&entry.ts_utc)).font(mono_font(10.2)).color(TEXT_DIM));
+                                                ui.label(RichText::new(format!("[{}]", entry.kind.tag())).font(display_font(10.6)).color(accent));
+                                                ui.add(egui::Label::new(RichText::new(&entry.headline).font(mono_font(11.2)).color(TEXT_HI)).truncate());
+
+                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                    let bcol = if entry.is_409 || entry.is_alarm {
+                                                        COL_KILL
+                                                    } else if entry.status_ok == Some(true) {
+                                                        COL_ENTROPY
+                                                    } else if entry.status_ok == Some(false) {
+                                                        COL_TURB
+                                                    } else {
+                                                        TEXT_MID
+                                                    };
+                                                    ui.label(RichText::new(&entry.status_badge).font(display_font(10.5)).color(bcol));
+                                                    if let Some(ms) = entry.duration_ms {
+                                                        ui.label(RichText::new(format!("{ms:.1}ms")).font(mono_font(10.0)).color(TEXT_DIM));
+                                                    }
+                                                });
+                                            });
+                                            if !entry.subline.is_empty() || !entry.turn_id.is_empty() {
+                                                let meta_line = if !entry.turn_id.is_empty() && !entry.subline.is_empty() {
+                                                    format!("{}  ·  {}", entry.turn_id, entry.subline)
+                                                } else if !entry.turn_id.is_empty() {
+                                                    entry.turn_id.clone()
+                                                } else {
+                                                    entry.subline.clone()
+                                                };
+                                                ui.add(egui::Label::new(RichText::new(meta_line).font(mono_font(10.0)).color(TEXT_MID)).truncate());
+                                            }
+                                            if is_exp {
+                                                ui.add_space(4.0);
+                                                Frame::new()
+                                                    .fill(BG_VOID)
+                                                    .stroke(Stroke::new(0.8_f32, GRID_DIM))
+                                                    .corner_radius(CornerRadius::ZERO)
+                                                    .inner_margin(Margin::same(6))
+                                                    .show(ui, |ui| {
+                                                        ui.set_min_width(ui.available_width());
+                                                        if !entry.cwd.is_empty() {
+                                                            ui.label(RichText::new(format!("CWD: {}", entry.cwd)).font(mono_font(10.0)).color(COL_L10));
+                                                        }
+                                                        if !entry.git_status.is_empty() {
+                                                            ui.label(RichText::new(format!("GIT STATUS:\n{}", entry.git_status)).font(mono_font(10.0)).color(COL_AROUSAL));
+                                                        }
+                                                        if !entry.stdout.is_empty() {
+                                                            let preview: String = entry.stdout.chars().take(1200).collect();
+                                                            ui.label(RichText::new(format!("STDOUT (redacted):\n{preview}")).font(mono_font(10.0)).color(COL_ENTROPY));
+                                                        }
+                                                        if !entry.stderr.is_empty() {
+                                                            let preview: String = entry.stderr.chars().take(1200).collect();
+                                                            ui.label(RichText::new(format!("STDERR (redacted):\n{preview}")).font(mono_font(10.0)).color(COL_TURB));
+                                                        }
+                                                        if entry.stdout.is_empty() && entry.stderr.is_empty() && !entry.detail_text.is_empty() {
+                                                            let preview: String = entry.detail_text.chars().take(1400).collect();
+                                                            ui.label(RichText::new(preview).font(mono_font(9.8)).color(TEXT_MID));
+                                                        }
+                                                    });
+                                            }
+                                        })
+                                        .response
+                                        .interact(Sense::click());
+
+                                    if resp.hovered() {
+                                        self.shadow_hover_ts_ms = entry.ts_ms;
+                                    }
+                                    if resp.clicked() {
+                                        if is_exp {
+                                            self.shadow_expanded_ids.remove(&entry.id);
+                                        } else {
+                                            self.shadow_expanded_ids.insert(entry.id);
+                                        }
+                                        if is_sel {
+                                            self.shadow_selected_id = None;
+                                            self.shadow_highlight_ts_ms = None;
+                                        } else {
+                                            self.shadow_selected_id = Some(entry.id);
+                                            self.shadow_highlight_ts_ms = entry.ts_ms;
+                                        }
+                                    }
+                                    ui.add_space(3.0);
+                                }
+                            }
+                        });
+                }
+            });
     }
 
     fn render_live_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
@@ -1958,6 +2324,7 @@ impl Qwen4ScopeApp {
         let mut snap = self.cached_snap.take().unwrap();
         snap.pulse = pulse;
         snap.time_s = time_s;
+        self.shadow_hover_ts_ms = None;
 
         // Smart repaint cadence: ~30fps when animating/streaming, 1 Hz when lease ticks, idle when quiet!
         if (self.cam.auto_orbit && !self.cam.top_down)
@@ -2092,6 +2459,23 @@ impl Qwen4ScopeApp {
                                 false,
                                 pulse,
                             );
+                        }
+                        if top_w >= 1240.0 {
+                            let (sh_st, sh_409) = {
+                                let g = lock_state(&self.shadow_state);
+                                (g.status.clone(), g.count_409)
+                            };
+                            let (scol, slbl) = if sh_409 > 0 {
+                                (COL_KILL, format!("SHADOW: 409 ×{sh_409}"))
+                            } else {
+                                match sh_st.as_str() {
+                                    "active" => (COL_SHADOW, "SHADOW: LIVE".to_string()),
+                                    "closed" => (COL_INERTIA, "SHADOW: CLOSED".to_string()),
+                                    "archive" | "replay" => (COL_L10, "SHADOW: ARCHIVE".to_string()),
+                                    _ => (TEXT_DIM, "SHADOW: IDLE".to_string()),
+                                }
+                            };
+                            hud_tag(ui, scol, &slbl, sh_st == "active", pulse);
                         }
                     });
                 });
@@ -3476,7 +3860,7 @@ fn draw_top5_bar_strip(ui: &mut egui::Ui, latest: Option<&TelemetryEvent>) {
 
 /// Tektronix-Grade Precision Oscilloscope with Left Y-Axis Numeric Scales, Dedicated Stationary
 /// Top Status / Flicker-Free [HOLD] Hover Inspector Rail, Top-Rail Event Ticks (Zero Moving Blur!),
-/// and Dual Measurement/Interpretation Channel Titles.
+/// Time-Synced Shadow Cross-Highlight, and Dual Measurement/Interpretation Channel Titles.
 #[allow(clippy::too_many_arguments)]
 fn draw_compact_future_oscilloscope(
     ui: &mut egui::Ui,
@@ -3486,6 +3870,7 @@ fn draw_compact_future_oscilloscope(
     total_events: u64,
     window_toks: usize,
     is_held: bool,
+    shadow_sync_ts_ms: Option<i64>,
     naming: NamingMode,
     ch: ScopeChannels,
     pulse: f32,
@@ -3854,6 +4239,39 @@ fn draw_compact_future_oscilloscope(
         }
     }
 
+    // Time-Synced Cross-Highlight from 06 · SHADOW STREAM onto the exact neural token timestamp!
+    let mut synced_ev_idx: Option<usize> = None;
+    if let Some(hts) = shadow_sync_ts_ms {
+        let first_ts = wave.first().map(|e| e.ts_ms).unwrap_or(0);
+        let last_ts = wave.last().map(|e| e.ts_ms).unwrap_or(0);
+        if first_ts > 0 && last_ts > 0 && hts >= first_ts - 15_000 && hts <= last_ts + 15_000 {
+            if let Some((best_i, _)) = wave
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, e)| (e.ts_ms - hts).abs())
+            {
+                synced_ev_idx = Some(best_i);
+                let sx = x_at(best_i);
+                p.line_segment(
+                    [Pos2::new(sx, inner.top()), Pos2::new(sx, inner.bottom())],
+                    Stroke::new(4.5_f32, Color32::from_rgba_unmultiplied(COL_SHADOW.r(), COL_SHADOW.g(), COL_SHADOW.b(), 44)),
+                );
+                p.line_segment([Pos2::new(sx, inner.top()), Pos2::new(sx, inner.bottom())], Stroke::new(1.6_f32, COL_SHADOW));
+                let cy = inner.top();
+                p.add(Shape::convex_polygon(
+                    vec![
+                        Pos2::new(sx, cy - 5.0),
+                        Pos2::new(sx + 5.0, cy),
+                        Pos2::new(sx, cy + 5.0),
+                        Pos2::new(sx - 5.0, cy),
+                    ],
+                    COL_SHADOW,
+                    Stroke::new(0.9_f32, BG_VOID),
+                ));
+            }
+        }
+    }
+
     // Dedicated Stationary Top Status Rail OR Flicker-Free [HOLD] Hover Inspector!
     if hovered_plot {
         if let Some(hp) = resp.hover_pos() {
@@ -3882,6 +4300,27 @@ fn draw_compact_future_oscilloscope(
             let rp = p.with_clip_rect(top_rail);
             rp.text(Pos2::new(top_rail.left() + 6.0, top_rail.center().y), Align2::LEFT_CENTER, info, mono_font(10.3), TEXT_HI);
         }
+    } else if let Some(sidx) = synced_ev_idx {
+        let sev = &wave[sidx];
+        let top_e = sev.state.top5_l27.first().map(|e| e.emotion.as_str()).unwrap_or("--");
+        let tok_clean = sev.token.replace('\n', "↵");
+        let info = format!(
+            "[SHADOW SYNC] #{}: {:?} | {} | V{:+.2} A{:+.2} T{:.2} H{:.2}b L18 {:+.2} (δ{:+.2}) | E190 {}",
+            sev.n_gen,
+            tok_clean,
+            top_e.to_ascii_uppercase(),
+            sev.state.v_27,
+            sev.state.a_27,
+            sev.turbulence.index,
+            sev.turbulence.entropy_bits,
+            sev.rpe.value,
+            sev.rpe.delta,
+            if sev.champions.L21_E190.in_top8 { "FIRE" } else { "idle" }
+        );
+        p.rect_filled(top_rail, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(16, 16, 8, 244));
+        p.rect_stroke(top_rail, CornerRadius::ZERO, Stroke::new(1.0_f32, COL_SHADOW), StrokeKind::Inside);
+        let rp = p.with_clip_rect(top_rail);
+        rp.text(Pos2::new(top_rail.left() + 6.0, top_rail.center().y), Align2::LEFT_CENTER, info, mono_font(10.2), COL_SHADOW);
     } else {
         p.rect_filled(top_rail, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(6, 10, 18, 220));
         let lhs = format!(
@@ -6076,6 +6515,100 @@ fn draw_champion_rack(
         });
 }
 
+fn render_sandbox_manifest_view(ui: &mut egui::Ui, manifest: Option<&SandboxManifest>, max_h: f32, id_suffix: &str) {
+    egui::ScrollArea::vertical()
+        .id_salt(format!("shadow_manifest_scroll_{id_suffix}"))
+        .max_height(max_h)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            let Some(m) = manifest else {
+                ui.label(
+                    RichText::new("No sandbox_manifest.json recorded for this session yet.\nManifest populates automatically on Stage 1 Docker or Stage 2 APFS CoW sandbox runs.")
+                        .font(mono_font(11.0))
+                        .color(TEXT_MID),
+                );
+                return;
+            };
+
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(10.0, 4.0);
+                let clean_lbl = match m.cow_cleaned {
+                    Some(true) => ("✓ CoW CLEANED", COL_ENTROPY),
+                    Some(false) => ("⚠ CoW ACTIVE", COL_KILL),
+                    None => ("CoW: N/A", TEXT_DIM),
+                };
+                ui.label(RichText::new(clean_lbl.0).font(display_font(12.0)).color(clean_lbl.1));
+                if let Some(ms) = m.cow_clone_ms {
+                    ui.label(RichText::new(format!("APFS CLONE: {ms:.1} ms")).font(mono_font(10.8)).color(COL_VALENCE));
+                }
+                if let Some(n) = m.secret_denylist_count {
+                    ui.label(RichText::new(format!("DENYLIST: {n} secret rules")).font(mono_font(10.8)).color(COL_AROUSAL));
+                }
+                if let Some(rc) = m.exit_code {
+                    ui.label(RichText::new(format!("EXIT: {rc}")).font(mono_font(10.8)).color(if rc == 0 { COL_ENTROPY } else { COL_KILL }));
+                }
+                if let Some(sec) = m.elapsed_sec {
+                    ui.label(RichText::new(format!("ELAPSED: {sec:.2}s")).font(mono_font(10.8)).color(TEXT_MID));
+                }
+            });
+            ui.add_space(4.0);
+            for (k, v) in [
+                ("STAGE", m.stage.as_str()),
+                ("TOOL SCOPE", m.tool_scope.as_str()),
+                ("STORAGE TIER", m.storage_tier.as_str()),
+                ("SOURCE DIR", m.source_dir.as_str()),
+                ("CoW SANDBOX", m.cow_dir.as_str()),
+                ("ARCHIVE DIR", m.archive_dir.as_str()),
+                ("DOCKER IMAGE", m.image.as_str()),
+            ] {
+                if !v.is_empty() {
+                    ui.label(RichText::new(format!("{k:<13}: {v}")).font(mono_font(10.4)).color(TEXT_MID));
+                }
+            }
+            if let Some(loc) = m.allow_localhost {
+                ui.label(
+                    RichText::new(format!(
+                        "NETWORK      : external DENIED · localhost {}",
+                        if loc { "ALLOWED (:18440 / Kiroku)" } else { "DENIED" }
+                    ))
+                    .font(mono_font(10.4))
+                    .color(COL_L10),
+                );
+            }
+
+            if !m.post_git_status.is_empty() || !m.post_git_diff.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new("POST-RUN GIT DIFF").font(display_font(11.4)).color(COL_AROUSAL));
+                Frame::new()
+                    .fill(BG_VOID)
+                    .stroke(Stroke::new(0.85_f32, GRID_DIM))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(6))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        if !m.post_git_status.is_empty() {
+                            ui.label(RichText::new(m.post_git_status.trim_end()).font(mono_font(10.2)).color(COL_AROUSAL));
+                        }
+                        if !m.post_git_diff.is_empty() {
+                            let diff_preview: String = m.post_git_diff.chars().take(4000).collect();
+                            ui.label(RichText::new(diff_preview).font(mono_font(9.8)).color(TEXT_HI));
+                        }
+                    });
+            }
+            if !m.stdout_preview.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new("STDOUT PREVIEW").font(display_font(11.0)).color(COL_ENTROPY));
+                ui.label(RichText::new(m.stdout_preview.trim_end()).font(mono_font(10.0)).color(TEXT_MID));
+            }
+            if !m.stderr_preview.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new("STDERR PREVIEW").font(display_font(11.0)).color(COL_TURB));
+                ui.label(RichText::new(m.stderr_preview.trim_end()).font(mono_font(10.0)).color(COL_TURB));
+            }
+        });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6134,6 +6667,7 @@ mod tests {
             atlas: AtlasData::default(),
             gguf_pairs: Vec::new(),
             state: Arc::clone(&state),
+            shadow_state: Arc::new(Mutex::new(ShadowState::default())),
             repaint_ctx: Arc::new(Mutex::new(Some(ctx.clone()))),
             stop_flag: Arc::new(AtomicBool::new(false)),
             selected_pair_idx: 0,
@@ -6149,6 +6683,11 @@ mod tests {
             chat_color_mode: ChatColorMode::Valence,
             read_only: false,
             naming_mode: NamingMode::Dual,
+            shadow_tab: ShadowTab::All,
+            shadow_expanded_ids: BTreeSet::new(),
+            shadow_selected_id: None,
+            shadow_highlight_ts_ms: None,
+            shadow_hover_ts_ms: None,
             scope_window: 160,
             scope_hold_locked: false,
             scope_hover_held: false,
@@ -6164,9 +6703,10 @@ mod tests {
                 WorkspaceTab::from_preset(1, "CORE LAB", WorkspacePreset::CoreLab, false, false),
                 WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false, false),
                 WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false, false),
+                WorkspaceTab::from_preset(4, "SHADOW", WorkspacePreset::Shadow, false, false),
             ],
             active_workspace: 0,
-            next_workspace_id: 4,
+            next_workspace_id: 5,
             detached_panes: BTreeSet::new(),
             channels: ScopeChannels::default(),
             show_l10_link: true,
@@ -6192,7 +6732,7 @@ mod tests {
                     g.push_event(ev);
                 }
             }
-            for ws_idx in 0..3 {
+            for ws_idx in 0..4 {
                 app.active_workspace = ws_idx;
                 for (w, h) in [(1080.0_f32, 680.0_f32), (1660.0_f32, 1020.0_f32)] {
                     let raw = egui::RawInput {

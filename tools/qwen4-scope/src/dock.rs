@@ -14,10 +14,11 @@ pub enum ScopePane {
     ChampionRack,
     LiveStream,
     SteeringDeck,
+    ShadowStream,
 }
 
 impl ScopePane {
-    pub const ALL: [ScopePane; 11] = [
+    pub const ALL: [ScopePane; 12] = [
         ScopePane::Manifold3D,
         ScopePane::Oscilloscope,
         ScopePane::SteeringTelemetry,
@@ -29,6 +30,7 @@ impl ScopePane {
         ScopePane::ChampionRack,
         ScopePane::LiveStream,
         ScopePane::SteeringDeck,
+        ScopePane::ShadowStream,
     ];
 
     pub fn tab_title(self) -> &'static str {
@@ -44,6 +46,7 @@ impl ScopePane {
             Self::MoodInertia => "04F · MOOD INERTIA",
             Self::LiveStream => "05A · LIVE STREAM",
             Self::SteeringDeck => "05B · CONSENT DECK",
+            Self::ShadowStream => "06 · SHADOW STREAM",
         }
     }
 
@@ -52,14 +55,15 @@ impl ScopePane {
             Self::Manifold3D => "QWEN4-SCOPE // 01 · 3D Holographic Emotion Manifold (L27)",
             Self::Oscilloscope => "QWEN4-SCOPE // 02 · Precision Neural Oscilloscope",
             Self::SteeringTelemetry => "QWEN4-SCOPE // 03 · Self-Steering & 4-Tier Relief Telemetry",
-            Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 3D 40-Layer Cortex Spine",
+            Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 40-Layer Cortex Architecture Profiler",
             Self::InnerThought => "QWEN4-SCOPE // 04B · Inner Thoughts, <think> Switch & Emotional Brakes",
-            Self::WorkspaceRpe => "QWEN4-SCOPE // 04C · Thought Broadcast Channels & Live Reward Monitor",
-            Self::ChampionRack => "QWEN4-SCOPE // 04D · 15 Champions + 2 Whole-Brain v4 Experts",
+            Self::WorkspaceRpe => "QWEN4-SCOPE // 04C · Thought Broadcast Channels & Dopamine / Reward Monitor",
+            Self::ChampionRack => "QWEN4-SCOPE // 04D · 17 Verified Telemetry Instruments",
             Self::Stage2Gates => "QWEN4-SCOPE // 04E · Memory Refresh Gates (GDN z) & Spotlight Heads (QSA)",
-            Self::MoodInertia => "QWEN4-SCOPE // 04F · GDN Mood Inertia (τ½) & 11-Layer Causal Mood Circuit",
+            Self::MoodInertia => "QWEN4-SCOPE // 04F · GDN Mood Inertia (τ½) & 11-Layer Causal Circuit",
             Self::LiveStream => "QWEN4-SCOPE // 05A · Live Token Stream & Kiroku Session",
-            Self::SteeringDeck => "QWEN4-SCOPE // 05B · Patch 0074c Consent Lease & Steering Deck",
+            Self::SteeringDeck => "QWEN4-SCOPE // 05B · Patch 0074d Consent Lease & Steering Deck",
+            Self::ShadowStream => "QWEN4-SCOPE // 06 · Live Black-Box Shadowing & Sandbox Flight Recorder",
         }
     }
 
@@ -76,6 +80,7 @@ impl ScopePane {
             Self::ChampionRack => Color32::from_rgb(64, 248, 142),
             Self::LiveStream => Color32::from_rgb(0, 220, 168),
             Self::SteeringDeck => Color32::from_rgb(255, 148, 72),
+            Self::ShadowStream => Color32::from_rgb(240, 232, 120),
         }
     }
 
@@ -92,6 +97,7 @@ impl ScopePane {
             Self::ChampionRack => [960.0, 520.0],
             Self::LiveStream => [820.0, 540.0],
             Self::SteeringDeck => [760.0, 520.0],
+            Self::ShadowStream => [980.0, 560.0],
         }
     }
 }
@@ -101,6 +107,7 @@ pub enum WorkspacePreset {
     CoreLab,
     InnerMind,
     Circuitry,
+    Shadow,
     Custom,
 }
 
@@ -142,14 +149,14 @@ impl WorkspaceTab {
 
 pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<ScopePane> {
     let session_tabs = if read_only {
-        vec![ScopePane::LiveStream]
+        vec![ScopePane::LiveStream, ScopePane::ShadowStream]
     } else {
-        vec![ScopePane::LiveStream, ScopePane::SteeringDeck]
+        vec![ScopePane::LiveStream, ScopePane::ShadowStream, ScopePane::SteeringDeck]
     };
     match preset {
         WorkspacePreset::CoreLab => {
             // Left: 3D Manifold (top) / Cortex Tabs (bottom)
-            // Right: Oscilloscope (top) / Self-Steering (mid) / Live Stream (+ Consent Deck in lab mode)
+            // Right: Oscilloscope (top) / Self-Steering (mid) / Live Stream + Shadow Stream (+ Consent Deck in lab mode)
             let mut dock = DockState::new(vec![ScopePane::Manifold3D]);
             let surface = dock.main_surface_mut();
             let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Oscilloscope]);
@@ -190,10 +197,18 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
             let [_left, _right] = surface.split_right(bot, 0.50, vec![ScopePane::ChampionRack, ScopePane::Stage2Gates, ScopePane::CortexSpine3D]);
             dock
         }
+        WorkspacePreset::Shadow => {
+            // Dedicated Live Shadowing Flight Recorder: Wide Oscilloscope (top, time-synced!) + Shadow Stream (bot-left) + Self-Steering & Live Stream (bot-right)
+            let mut dock = DockState::new(vec![ScopePane::Oscilloscope]);
+            let surface = dock.main_surface_mut();
+            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.34, vec![ScopePane::ShadowStream]);
+            let [_left, _right] = surface.split_right(bot, 0.62, vec![ScopePane::SteeringTelemetry, ScopePane::LiveStream]);
+            dock
+        }
         WorkspacePreset::Custom => {
             let mut dock = DockState::new(vec![ScopePane::Manifold3D, ScopePane::Oscilloscope]);
             let surface = dock.main_surface_mut();
-            let [_l, _r] = surface.split_right(NodeIndex::root(), 0.50, vec![ScopePane::LiveStream, ScopePane::InnerThought]);
+            let [_l, _r] = surface.split_right(NodeIndex::root(), 0.50, vec![ScopePane::LiveStream, ScopePane::ShadowStream, ScopePane::InnerThought]);
             dock
         }
     }

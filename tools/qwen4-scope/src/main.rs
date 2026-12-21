@@ -1,11 +1,13 @@
 mod dock;
 mod kiroku;
 mod net;
+mod shadow;
 mod types;
 mod ui;
 
 use crate::kiroku::boot_qwen_kiroku;
 use crate::net::spawn_telemetry_worker;
+use crate::shadow::{spawn_shadow_worker, ShadowState};
 use crate::types::{
     lock_state, now_epoch_ms, scan_gguf_pairs, AtlasData, AtlasVaCoord, ChampionsData,
     CompactExpertSample, EmotionScore, ExpertSample, InnerThoughtMetrics, MoodInertiaTau,
@@ -655,8 +657,17 @@ fn main() -> eframe::Result<()> {
         session_log_path: session_path,
         ..ScopeState::default()
     }));
+    let shadow_state = Arc::new(Mutex::new(ShadowState::default()));
     let repaint_ctx: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
     let stop_flag = Arc::new(AtomicBool::new(false));
+
+    spawn_shadow_worker(
+        Arc::clone(&shadow_state),
+        Arc::clone(&stop_flag),
+        Arc::clone(&repaint_ctx),
+        demo,
+        replay_path.clone(),
+    );
 
     let is_replay = replay_path.is_some();
     if let Some(rp) = replay_path {
@@ -709,6 +720,7 @@ fn main() -> eframe::Result<()> {
                 atlas,
                 gguf_pairs,
                 state,
+                shadow_state,
                 repaint_ctx,
                 stop_flag,
             )))
