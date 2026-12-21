@@ -771,6 +771,7 @@ pub fn spawn_chat_stream(
                                         let use_lp = lp.or(ev_lp);
                                         let use_prob = lp.map(|x| x.exp()).or(ev_prob);
                                         if g.chat_tokens.len() < MAX_CHAT_TOKENS {
+                                            let next_n = (g.chat_tokens.len() as u64) + 1;
                                             g.chat_tokens.push(StreamedToken {
                                                 text: delta_txt.to_string(),
                                                 logprob: use_lp,
@@ -780,6 +781,8 @@ pub fn spawn_chat_stream(
                                                 turb,
                                                 top_emotion: emo,
                                                 steered_label: steered_label.clone(),
+                                                n_gen: next_n,
+                                                in_think: false,
                                             });
                                         }
                                         g.bump_rev();

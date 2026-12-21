@@ -661,6 +661,8 @@ pub struct StreamedToken {
     pub turb: Option<f32>,
     pub top_emotion: Option<String>,
     pub steered_label: String,
+    pub n_gen: u64,
+    pub in_think: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -819,6 +821,9 @@ impl ScopeState {
             }
         }
 
+        // Track </think> -> SPOKEN Global Workspace Ignition transitions (explicit tag OR strict neural triad!)
+        let cur_in_think = effective_in_think(&ev_arc);
+
         // Always append every live SSE token to the automatic live token stream!
         if !ev_arc.token.is_empty() {
             if self.live_stream_tokens.len() >= 480 {
@@ -833,11 +838,11 @@ impl ScopeState {
                 turb: Some(ev_arc.turbulence.index),
                 top_emotion: ev_arc.state.top5_l27.first().map(|e| e.emotion.clone()),
                 steered_label: if ev_arc.steering.active { ev_arc.steering.label.clone() } else { String::new() },
+                n_gen: ev_arc.n_gen.max(0) as u64,
+                in_think: cur_in_think,
             });
         }
 
-        // Track </think> -> SPOKEN Global Workspace Ignition transitions (explicit tag OR L39·N189 neural switch!)
-        let cur_in_think = effective_in_think(&ev_arc);
         let crossed_think_exit = self.prev_in_think && !cur_in_think;
         if crossed_think_exit && increment_total {
             if self.think_ignition_events.len() >= 64 {

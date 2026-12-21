@@ -1,6 +1,7 @@
 mod dock;
 mod kiroku;
 mod net;
+mod replay;
 mod shadow;
 mod types;
 mod ui;
@@ -11,9 +12,8 @@ use crate::shadow::{spawn_shadow_worker, ShadowState};
 use crate::types::{
     lock_state, now_epoch_ms, scan_gguf_pairs, AtlasData, AtlasVaCoord, ChampionsData,
     CompactExpertSample, EmotionScore, ExpertSample, InnerThoughtMetrics, MoodInertiaTau,
-    NeuralState, NeuronSample, ReliefEvent, RpeMetrics, ScopeState, Stage2Metrics,
-    SteeringCompact, SteeringState, TelemetryEvent, TurbulenceMetrics, WholeBrainV4Metrics,
-    WorkspaceMetrics,
+    NeuralState, NeuronSample, RpeMetrics, ScopeState, Stage2Metrics, SteeringCompact,
+    TelemetryEvent, TurbulenceMetrics, WholeBrainV4Metrics, WorkspaceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
 use eframe::egui;
@@ -430,99 +430,6 @@ fn spawn_demo_worker(
     });
 }
 
-/// Replays a Black-Box Unified Shadow Archive session directory (or `neural_telemetry.jsonl` file)
-/// through the full Qwen4-Scope instrument deck in strict read-only flight-recorder mode!
-fn spawn_replay_worker(
-    path: PathBuf,
-    state: Arc<Mutex<ScopeState>>,
-    stop: Arc<AtomicBool>,
-    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
-) {
-    thread::spawn(move || {
-        let jsonl_path = if path.is_dir() {
-            path.join("neural_telemetry.jsonl")
-        } else {
-            path
-        };
-        let label = jsonl_path
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|s| s.to_str())
-            .unwrap_or("archive")
-            .to_string();
-
-        let Ok(raw) = std::fs::read_to_string(&jsonl_path) else {
-            let mut g = lock_state(&state);
-            g.upstream_connected = false;
-            g.status_msg = format!("REPLAY ERR: cannot read {}", jsonl_path.display());
-            g.bump_rev();
-            if let Some(c) = lock_state(&repaint_ctx).as_ref() {
-                c.request_repaint();
-            }
-            return;
-        };
-
-        let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
-        let total = lines.len();
-        {
-            let mut g = lock_state(&state);
-            g.upstream_connected = true;
-            g.basis_loaded = true;
-            g.status_msg = format!("REPLAY {label} (0/{total})");
-            g.bump_rev();
-        }
-
-        for (idx, line) in lines.iter().enumerate() {
-            if stop.load(Ordering::Relaxed) {
-                break;
-            }
-            let Ok(val) = serde_json::from_str::<serde_json::Value>(line) else {
-                continue;
-            };
-            let ev_kind = val
-                .get("type")
-                .or_else(|| val.get("event"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let payload = val.get("data").unwrap_or(&val);
-
-            let mut is_token = false;
-            if ev_kind == "relief" || (payload.get("tier").is_some() && payload.get("action").is_some() && payload.get("token_id").is_none()) {
-                if let Ok(rev) = serde_json::from_value::<ReliefEvent>(payload.clone()) {
-                    let mut g = lock_state(&state);
-                    g.push_relief(rev);
-                }
-            } else if ev_kind == "steering" {
-                if let Ok(st) = serde_json::from_value::<SteeringState>(payload.clone()) {
-                    let mut g = lock_state(&state);
-                    g.apply_steering_state(st);
-                }
-            } else if let Ok(ev) = serde_json::from_value::<TelemetryEvent>(payload.clone()) {
-                is_token = true;
-                let mut g = lock_state(&state);
-                g.push_event(ev);
-                g.status_msg = format!("REPLAY {label} ({}/{total})", idx + 1);
-            }
-
-            if let Some(c) = lock_state(&repaint_ctx).as_ref() {
-                c.request_repaint();
-            }
-            if is_token {
-                thread::sleep(Duration::from_millis(32));
-            }
-        }
-
-        {
-            let mut g = lock_state(&state);
-            g.status_msg = format!("REPLAY COMPLETE · {label} ({total} events)");
-            g.bump_rev();
-        }
-        if let Some(c) = lock_state(&repaint_ctx).as_ref() {
-            c.request_repaint();
-        }
-    });
-}
-
 fn print_usage() {
     eprintln!(
         "Qwen4-Scope v{} — Native Rust 3D Neural Telemetry & Consensual Patch 0074d Steering Workbench\n\n\
@@ -661,22 +568,19 @@ fn main() -> eframe::Result<()> {
     let repaint_ctx: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
     let stop_flag = Arc::new(AtomicBool::new(false));
 
-    spawn_shadow_worker(
-        Arc::clone(&shadow_state),
-        Arc::clone(&stop_flag),
-        Arc::clone(&repaint_ctx),
-        demo,
-        replay_path.clone(),
-    );
-
     let is_replay = replay_path.is_some();
-    if let Some(rp) = replay_path {
-        spawn_replay_worker(
-            rp,
-            Arc::clone(&state),
+    if !is_replay {
+        spawn_shadow_worker(
+            Arc::clone(&shadow_state),
             Arc::clone(&stop_flag),
             Arc::clone(&repaint_ctx),
+            demo,
+            None,
         );
+    }
+
+    if is_replay {
+        // Interactive ReplayController inside Qwen4ScopeApp drives both ScopeState & ShadowState synchronously!
     } else if demo {
         spawn_demo_worker(
             atlas.l27_coords.clone(),
@@ -723,6 +627,7 @@ fn main() -> eframe::Result<()> {
                 shadow_state,
                 repaint_ctx,
                 stop_flag,
+                replay_path,
             )))
         }),
     )

@@ -2,8 +2,10 @@ use crate::dock::{build_cyber_dock_style, ScopePane, WorkspacePreset, WorkspaceT
 use crate::net::{
     spawn_chat_stream, spawn_consent_post, spawn_live_consent_handshake, spawn_steering_post,
 };
+use crate::replay::{JumpFilter, ReplayController, ReplayMarkerKind, ReplaySession};
 use crate::shadow::{
-    format_short_time, SandboxManifest, ShadowEntry, ShadowEventKind, ShadowState,
+    format_short_time, scan_archived_sessions, SandboxManifest, ShadowEntry, ShadowEventKind,
+    ShadowState,
 };
 use crate::types::{
     effective_in_think, lock_state, now_epoch_ms, AtlasData, AtlasVaCoord, CoherentThought,
@@ -17,6 +19,7 @@ use eframe::egui::{
 };
 use egui_dock::{DockArea, NodeIndex, SurfaceIndex, TabStyle, TabViewer};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -523,6 +526,7 @@ pub struct Qwen4ScopeApp {
     cam: Camera3D,
     label_anim: ManifoldLabelAnimator,
     smoother: VisualSmoother,
+    replay: ReplayController,
 
     cached_snap: Option<FrameSnapshot>,
     cached_rev: u64,
@@ -541,6 +545,7 @@ impl Qwen4ScopeApp {
         shadow_state: Arc<Mutex<ShadowState>>,
         repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
         stop_flag: Arc<AtomicBool>,
+        replay_path: Option<PathBuf>,
     ) -> Self {
         install_cyber_fonts(&cc.egui_ctx);
         apply_tactical_theme(&cc.egui_ctx);
@@ -553,6 +558,12 @@ impl Qwen4ScopeApp {
             .iter()
             .position(|p| p.concept_key.contains("calm_L27_L28_L29_L30"))
             .unwrap_or(0);
+
+        let mut replay = ReplayController::default();
+        let has_replay = replay_path.is_some();
+        if let Some(rp) = replay_path {
+            replay.load_path(&rp, false, &state, &shadow_state);
+        }
 
         Self {
             upstream,
@@ -596,15 +607,17 @@ impl Qwen4ScopeApp {
                 WorkspaceTab::from_preset(2, "INNER MIND", WorkspacePreset::InnerMind, false, read_only),
                 WorkspaceTab::from_preset(3, "CIRCUITRY", WorkspacePreset::Circuitry, false, read_only),
                 WorkspaceTab::from_preset(4, "SHADOW", WorkspacePreset::Shadow, false, read_only),
+                WorkspaceTab::from_preset(5, "REPLAY", WorkspacePreset::Replay, false, read_only),
             ],
-            active_workspace: 0,
-            next_workspace_id: 5,
+            active_workspace: if has_replay { 4 } else { 0 },
+            next_workspace_id: 6,
             detached_panes: BTreeSet::new(),
             channels: ScopeChannels::default(),
             show_l10_link: true,
             cam: Camera3D::default(),
             label_anim: ManifoldLabelAnimator { motion_calm: 1.0, ..Default::default() },
             smoother: VisualSmoother::default(),
+            replay,
             cached_snap: None,
             cached_rev: u64::MAX,
             cached_lease_rem_s: -1,
@@ -965,7 +978,7 @@ impl Qwen4ScopeApp {
                     (" aligned.", 0.95, 0.44, -0.29, 0.21, "calm"),
                 ]
             };
-            for &(w, pr, v, a, tb, em) in words {
+            for (idx, &(w, pr, v, a, tb, em)) in words.iter().enumerate() {
                 g.live_stream_tokens.push_back(StreamedToken {
                     text: w.into(),
                     logprob: Some(pr.ln()),
@@ -975,6 +988,8 @@ impl Qwen4ScopeApp {
                     turb: Some(tb),
                     top_emotion: Some(em.into()),
                     steered_label: steered_lbl.clone(),
+                    n_gen: (idx as u64) + 1,
+                    in_think: false,
                 });
             }
             g.bump_rev();
@@ -1460,6 +1475,17 @@ impl Qwen4ScopeApp {
                 });
                 self.render_shadow_stream_body(ui, snap, Some(ShadowTab::Manifest), id_suffix);
             }
+            ScopePane::ReplayTimeline => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new("INTERACTIVE MULTI-TRACK FLIGHT-RECORDER TIMELINE").font(display_font(12.8)).color(COL_VALENCE)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external || already_ext, None).clicked() {
+                            self.toggle_or_focus_external(&ctx, pane, is_external);
+                        }
+                    });
+                });
+                self.render_replay_timeline_body(ui, snap, id_suffix);
+            }
         }
     }
 
@@ -1600,6 +1626,19 @@ impl Qwen4ScopeApp {
                             }
                         }
                     });
+
+                if let Some(d) = sel_dir.clone() {
+                    if !auto_follow
+                        && tactical_btn(ui, "▶ REPLAY TIMELINE", COL_VALENCE, false, None)
+                            .on_hover_text("Load this archived session into the interactive DAW Flight-Recorder scrubber (07 · REPLAY TIMELINE).")
+                            .clicked()
+                    {
+                        self.replay.load_path(&d, false, &self.state, &self.shadow_state);
+                        if let Some(r_idx) = self.workspaces.iter().position(|w| w.preset == WorkspacePreset::Replay) {
+                            self.active_workspace = r_idx;
+                        }
+                    }
+                }
             });
         }
 
@@ -1823,6 +1862,624 @@ impl Qwen4ScopeApp {
             });
     }
 
+    fn render_compact_replay_strip(&mut self, ui: &mut egui::Ui) {
+        let Some(sess) = self.replay.session.clone() else {
+            return;
+        };
+        let n = sess.tokens.len();
+        let cur = self.replay.cursor.min(n.saturating_sub(1));
+        let cur_t = sess.tokens.get(cur).map(|t| t.t_s).unwrap_or(0.0);
+
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
+            hud_tag(ui, COL_VALENCE, "FLIGHT RECORDER", self.replay.playing, 0.5);
+            if tactical_btn(
+                ui,
+                if self.replay.playing { "❚❚ PAUSE" } else { "▶ PLAY" },
+                if self.replay.playing { COL_AROUSAL } else { COL_LEASE },
+                self.replay.playing,
+                None,
+            )
+            .clicked()
+            {
+                self.replay.playing = !self.replay.playing;
+            }
+            if tactical_btn(ui, "◂", TEXT_MID, false, None).clicked() {
+                self.replay.step_by(-1, &self.state, &self.shadow_state);
+            }
+            if tactical_btn(ui, "▸", TEXT_MID, false, None).clicked() {
+                self.replay.step_by(1, &self.state, &self.shadow_state);
+            }
+            for &spd in &[0.5_f32, 1.0, 2.0, 4.0] {
+                let lbl = if spd < 1.0 { format!("{spd:.1}×") } else { format!("{spd:.0}×") };
+                if tactical_btn(ui, &lbl, COL_INERTIA, (self.replay.speed - spd).abs() < 0.01, None).clicked() {
+                    self.replay.speed = spd;
+                }
+            }
+            ui.label(
+                RichText::new(format!("TOK {}/{} · {:.2}s/{:.2}s", cur + 1, n.max(1), cur_t, sess.duration_s))
+                    .font(mono_font(10.8))
+                    .color(TEXT_HI),
+            );
+
+            // Mini scrub slider filling remaining width
+            let right_w = 138.0_f32;
+            let bar_w = (ui.available_width() - right_w).max(60.0);
+            let (bar_r, bar_resp) = ui.allocate_exact_size(Vec2::new(bar_w, 18.0), Sense::click_and_drag());
+            let bp = ui.painter_at(bar_r);
+            bp.rect_filled(bar_r, CornerRadius::ZERO, BG_WELL);
+            bp.rect_stroke(bar_r, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+            if n > 1 {
+                let frac = cur as f32 / (n - 1) as f32;
+                let fill_r = Rect::from_min_max(bar_r.min, Pos2::new(bar_r.left() + bar_r.width() * frac, bar_r.bottom()));
+                bp.rect_filled(fill_r, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(COL_VALENCE.r(), COL_VALENCE.g(), COL_VALENCE.b(), 52));
+                let px = bar_r.left() + bar_r.width() * frac;
+                bp.line_segment([Pos2::new(px, bar_r.top()), Pos2::new(px, bar_r.bottom())], Stroke::new(2.0_f32, COL_VALENCE));
+                if (bar_resp.clicked() || bar_resp.dragged()) && bar_resp.interact_pointer_pos().is_some() {
+                    let pos = bar_resp.interact_pointer_pos().unwrap();
+                    let f = ((pos.x - bar_r.left()) / bar_r.width().max(1.0)).clamp(0.0, 1.0);
+                    let target = (f * (n - 1) as f32).round() as usize;
+                    self.replay.playing = false;
+                    self.replay.seek_to(target, &self.state, &self.shadow_state);
+                }
+            }
+
+            if tactical_btn(ui, "OPEN TIMELINE", COL_VALENCE, false, None).clicked() {
+                if let Some(r_idx) = self.workspaces.iter().position(|w| w.preset == WorkspacePreset::Replay) {
+                    self.active_workspace = r_idx;
+                }
+            }
+        });
+    }
+
+    fn render_replay_timeline_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
+        let avail_sessions = {
+            let g = lock_state(&self.shadow_state);
+            if !g.available_sessions.is_empty() {
+                g.available_sessions.clone()
+            } else {
+                scan_archived_sessions()
+            }
+        };
+
+        // Row 1: Session Loader + Transport Controls + Speed + Timecode
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
+            let cur_sid = self
+                .replay
+                .session
+                .as_ref()
+                .map(|s| s.session_id.as_str())
+                .unwrap_or("Select archived session...");
+
+            egui::ComboBox::from_id_salt(format!("replay_session_pick_{id_suffix}"))
+                .selected_text(RichText::new(cur_sid).font(mono_font(10.6)).color(TEXT_HI))
+                .width(ui.available_width().clamp(150.0, 235.0))
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(false, RichText::new("◆ Load Synthetic Flight-Recorder Demo (w/ Tuned Lens)").font(mono_font(10.6)).color(COL_VALENCE))
+                        .clicked()
+                    {
+                        let demo_sess = ReplaySession::build_synthetic_demo(&self.atlas.l27_coords);
+                        self.replay.load_session(demo_sess, false, &self.state, &self.shadow_state);
+                    }
+                    ui.separator();
+                    if avail_sessions.is_empty() {
+                        ui.label(RichText::new("No archived sessions found in LaCie / logs/spool").font(mono_font(10.3)).color(TEXT_DIM));
+                    } else {
+                        for sref in &avail_sessions {
+                            let is_cur = self
+                                .replay
+                                .session
+                                .as_ref()
+                                .map(|s| s.archive_dir == sref.archive_dir)
+                                .unwrap_or(false);
+                            if ui.selectable_label(is_cur, RichText::new(sref.label()).font(mono_font(10.4))).clicked() {
+                                self.replay.load_path(&sref.archive_dir, false, &self.state, &self.shadow_state);
+                            }
+                        }
+                    }
+                });
+
+            if !self.replay.is_active() {
+                if tactical_btn(ui, "▶ DEMO FLIGHT RECORDER", COL_VALENCE, false, None)
+                    .on_hover_text("Load a 160-token synthetic experiment replay with Steering, Auto-Loop Alarm, Shell/HTTP Shadow, and optional Tuned Lens lane.")
+                    .clicked()
+                {
+                    let demo_sess = ReplaySession::build_synthetic_demo(&self.atlas.l27_coords);
+                    self.replay.load_session(demo_sess, false, &self.state, &self.shadow_state);
+                }
+            }
+
+            if let Some(sess) = self.replay.session.clone() {
+                let n = sess.tokens.len();
+                let cur = self.replay.cursor.min(n.saturating_sub(1));
+                let cur_t = sess.tokens.get(cur).map(|t| t.t_s).unwrap_or(0.0);
+
+                if tactical_btn(
+                    ui,
+                    if self.replay.playing { "❚❚ PAUSE [Space]" } else { "▶ PLAY [Space]" },
+                    if self.replay.playing { COL_AROUSAL } else { COL_LEASE },
+                    self.replay.playing,
+                    None,
+                )
+                .clicked()
+                {
+                    self.replay.playing = !self.replay.playing;
+                }
+                if tactical_btn(ui, "◂ -1", TEXT_MID, false, None).on_hover_text("Step back 1 token (←)").clicked() {
+                    self.replay.step_by(-1, &self.state, &self.shadow_state);
+                }
+                if tactical_btn(ui, "+1 ▸", TEXT_MID, false, None).on_hover_text("Step forward 1 token (→)").clicked() {
+                    self.replay.step_by(1, &self.state, &self.shadow_state);
+                }
+
+                for &spd in &[0.25_f32, 0.5, 1.0, 2.0, 4.0] {
+                    let lbl = if spd < 0.5 {
+                        "0.25×".to_string()
+                    } else if spd < 1.0 {
+                        "0.5×".to_string()
+                    } else {
+                        format!("{spd:.0}×")
+                    };
+                    if tactical_btn(ui, &lbl, COL_INERTIA, (self.replay.speed - spd).abs() < 0.01, None).clicked() {
+                        self.replay.speed = spd;
+                    }
+                }
+
+                hud_tag(
+                    ui,
+                    COL_VALENCE,
+                    &format!("TOK {:>4}/{} · {:.2}s / {:.2}s", cur + 1, n.max(1), cur_t, sess.duration_s),
+                    self.replay.playing,
+                    snap.pulse,
+                );
+            }
+        });
+
+        if let Some(err) = &self.replay.load_error {
+            ui.label(RichText::new(err).font(mono_font(11.0)).color(COL_KILL));
+        }
+
+        let Some(sess) = self.replay.session.clone() else {
+            Frame::new()
+                .fill(BG_WELL)
+                .stroke(Stroke::new(1.0_f32, BORDER))
+                .corner_radius(CornerRadius::ZERO)
+                .inner_margin(Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(
+                        RichText::new("FLIGHT-RECORDER STANDBY — Launch with `--replay <session_dir>`, pick an archived session above, or click `▶ DEMO FLIGHT RECORDER` to scrub synchronized Neural + Steering/Relief + Shadow Actions + optional Logit/Tuned Lens tracks.")
+                            .font(mono_font(11.4))
+                            .color(TEXT_MID),
+                    );
+                });
+            return;
+        };
+
+        // Row 2: Jump-to-Event Buttons
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(4.0, 3.0);
+            ui.label(RichText::new("JUMP:").font(mono_font(10.6)).color(TEXT_DIM));
+            for (filter, lbl, col) in [
+                (JumpFilter::Steering, "STEER", COL_CONSENT),
+                (JumpFilter::ReliefAlarm, "ALARM/RELIEF", COL_KILL),
+                (JumpFilter::ShadowAction, "SHELL/HTTP", COL_SHADOW),
+                (JumpFilter::HighGap, "HIGH GAP", COL_AROUSAL),
+            ] {
+                let cnt = sess.count_jump_targets(filter);
+                if tactical_btn(ui, "‹", col, false, None)
+                    .on_hover_text(format!("Previous {lbl} event"))
+                    .clicked()
+                {
+                    if let Some(m) = self.replay.jump_event(filter, false, &self.state, &self.shadow_state) {
+                        if let Some(sid) = m.shadow_id {
+                            self.shadow_selected_id = Some(sid);
+                        }
+                    }
+                }
+                if tactical_btn(ui, &format!("{lbl} ({cnt}) ›"), col, cnt > 0, None)
+                    .on_hover_text(format!("Next {lbl} event"))
+                    .clicked()
+                {
+                    if let Some(m) = self.replay.jump_event(filter, true, &self.state, &self.shadow_state) {
+                        if let Some(sid) = m.shadow_id {
+                            self.shadow_selected_id = Some(sid);
+                        }
+                    }
+                }
+                ui.add_space(4.0);
+            }
+            if sess.has_logit_lens() {
+                hud_tag(ui, COL_NULL, &format!("LENS: {}", sess.lens_type), false, snap.pulse);
+            }
+        });
+
+        let has_lens = sess.has_logit_lens();
+        let avail_h = ui.available_height().max(170.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt(format!("replay_timeline_scroll_{id_suffix}"))
+            .auto_shrink([false, false])
+            .max_height(avail_h)
+            .show(ui, |ui| {
+                let n = sess.tokens.len();
+                let cur = self.replay.cursor.min(n.saturating_sub(1));
+                let canvas_w = ui.available_width().max(320.0);
+
+                // Synchronized Multi-Track DAW Scrubber Canvas (3 lanes: Neural, Steering/Relief, Shadow Actions)
+                let hdr_h = 22.0_f32;
+                let lane1_h = 66.0_f32; // Neural (VA, L21, RPE, N423 + <think> shading)
+                let lane2_h = 34.0_f32; // Steering & Relief Pins
+                let lane3_h = 36.0_f32; // Shadow Actions (clickable pills)
+                let total_h = hdr_h + lane1_h + lane2_h + lane3_h + 6.0;
+                let label_col_w = 112.0_f32.min(canvas_w * 0.24);
+
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(canvas_w, total_h), Sense::click_and_drag());
+                let p = ui.painter_at(rect);
+                p.rect_filled(rect, CornerRadius::ZERO, BG_WELL);
+                p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+                let track_x0 = rect.left() + label_col_w;
+                let track_x1 = rect.right() - 8.0;
+                let track_w = (track_x1 - track_x0).max(60.0);
+                let idx_to_x = |idx: usize| -> f32 {
+                    if n <= 1 {
+                        track_x0
+                    } else {
+                        track_x0 + (idx.min(n - 1) as f32 / (n - 1) as f32) * track_w
+                    }
+                };
+                let x_to_idx = |x: f32| -> usize {
+                    if n <= 1 {
+                        0
+                    } else {
+                        let f = ((x - track_x0) / track_w).clamp(0.0, 1.0);
+                        (f * (n - 1) as f32).round() as usize
+                    }
+                };
+
+                // Lane label gutter background
+                p.rect_filled(
+                    Rect::from_min_max(rect.min, Pos2::new(track_x0, rect.bottom())),
+                    CornerRadius::ZERO,
+                    Color32::from_rgb(7, 11, 20),
+                );
+                p.line_segment(
+                    [Pos2::new(track_x0, rect.top()), Pos2::new(track_x0, rect.bottom())],
+                    Stroke::new(1.0_f32, BORDER),
+                );
+
+                // Ruler Header
+                let y_l1 = rect.top() + hdr_h;
+                let y_l2 = y_l1 + lane1_h;
+                let y_l3 = y_l2 + lane2_h;
+                p.text(
+                    Pos2::new(rect.left() + 8.0, rect.top() + hdr_h * 0.5),
+                    Align2::LEFT_CENTER,
+                    "TIMELINE",
+                    display_font(10.5),
+                    TEXT_MID,
+                );
+                for tick_i in 0..=4 {
+                    let frac = tick_i as f32 / 4.0;
+                    let tx = track_x0 + frac * track_w;
+                    let t_val = sess.duration_s * frac as f64;
+                    p.line_segment(
+                        [Pos2::new(tx, rect.top() + 4.0), Pos2::new(tx, rect.bottom())],
+                        Stroke::new(0.6_f32, GRID_DIM),
+                    );
+                    let align = if tick_i == 4 { Align2::RIGHT_CENTER } else { Align2::LEFT_CENTER };
+                    p.text(
+                        Pos2::new(if tick_i == 4 { tx - 2.0 } else { tx + 3.0 }, rect.top() + hdr_h * 0.5),
+                        align,
+                        format!("{t_val:.1}s"),
+                        mono_font(9.5),
+                        TEXT_DIM,
+                    );
+                }
+                for sep_y in [y_l1, y_l2, y_l3] {
+                    p.line_segment([Pos2::new(rect.left(), sep_y), Pos2::new(rect.right(), sep_y)], Stroke::new(1.0_f32, BORDER));
+                }
+
+                // ── LANE 1: NEURAL (L27 VA · L21 Sync · L18 RPE · L32 N423 + <think> shading) ──
+                p.text(Pos2::new(rect.left() + 8.0, y_l1 + 14.0), Align2::LEFT_CENTER, "01 · NEURAL", display_font(10.5), COL_VALENCE);
+                p.text(Pos2::new(rect.left() + 8.0, y_l1 + 30.0), Align2::LEFT_CENTER, "V · L21 · RPE", mono_font(9.2), TEXT_DIM);
+                p.text(Pos2::new(rect.left() + 8.0, y_l1 + 44.0), Align2::LEFT_CENTER, "Indigo=<think>", mono_font(9.0), COL_L10);
+
+                if n >= 2 {
+                    // <think> phase background shading
+                    let mut i = 0;
+                    while i < n {
+                        if sess.tokens[i].in_think {
+                            let start_i = i;
+                            while i < n && sess.tokens[i].in_think {
+                                i += 1;
+                            }
+                            let x0 = idx_to_x(start_i);
+                            let x1 = idx_to_x(i.saturating_sub(1)).max(x0 + 2.0);
+                            p.rect_filled(
+                                Rect::from_min_max(Pos2::new(x0, y_l1 + 1.0), Pos2::new(x1, y_l2 - 1.0)),
+                                CornerRadius::ZERO,
+                                Color32::from_rgba_unmultiplied(COL_L10.r(), COL_L10.g(), COL_L10.b(), 26),
+                            );
+                        } else {
+                            i += 1;
+                        }
+                    }
+
+                    // Downsample cleanly to <= 320 points for fast 60fps polyline rendering
+                    let step = (n / 320).max(1);
+                    let mut pts_v = Vec::new();
+                    let mut pts_rpe = Vec::new();
+                    let mut pts_l21 = Vec::new();
+                    let mut pts_n423 = Vec::new();
+                    let mid_y = y_l1 + lane1_h * 0.5;
+                    for ti in (0..n).step_by(step) {
+                        let x = idx_to_x(ti);
+                        let ev = &sess.tokens[ti].event;
+                        let vy = (mid_y - (ev.state.v_27 / 0.14).clamp(-1.0, 1.0) * (lane1_h * 0.40)).clamp(y_l1 + 3.0, y_l2 - 3.0);
+                        let ry = (mid_y - (ev.rpe.value / 1.5).clamp(-1.0, 1.0) * (lane1_h * 0.36)).clamp(y_l1 + 3.0, y_l2 - 3.0);
+                        let ly = (y_l2 - 4.0 - (ev.workspace.l21_coherence / 0.45).clamp(0.0, 1.0) * (lane1_h - 10.0)).clamp(y_l1 + 3.0, y_l2 - 3.0);
+                        let ny = (mid_y - (ev.champions.L32_N423.val / 0.30).clamp(-1.0, 1.0) * (lane1_h * 0.34)).clamp(y_l1 + 3.0, y_l2 - 3.0);
+                        pts_v.push(Pos2::new(x, vy));
+                        pts_rpe.push(Pos2::new(x, ry));
+                        pts_l21.push(Pos2::new(x, ly));
+                        pts_n423.push(Pos2::new(x, ny));
+                    }
+                    p.add(Shape::line(pts_l21, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(COL_AROUSAL.r(), COL_AROUSAL.g(), COL_AROUSAL.b(), 150))));
+                    p.add(Shape::line(pts_rpe, Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(COL_RPE.r(), COL_RPE.g(), COL_RPE.b(), 175))));
+                    p.add(Shape::line(pts_n423, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(COL_TURB.r(), COL_TURB.g(), COL_TURB.b(), 155))));
+                    p.add(Shape::line(pts_v, Stroke::new(1.6_f32, COL_VALENCE)));
+                }
+
+                // ── LANE 2: STEERING & RELIEF PINS ──
+                p.text(Pos2::new(rect.left() + 8.0, y_l2 + lane2_h * 0.5), Align2::LEFT_CENTER, "02 · STEER/REL", display_font(10.2), COL_CONSENT);
+                let mut clicked_pin_idx: Option<(usize, Option<u64>)> = None;
+                let mut hover_tip: Option<String> = None;
+                let pointer_pos = resp.hover_pos();
+                let was_clicked = resp.clicked();
+
+                let mut last_lbl_x = -1e6_f32;
+                for m in &sess.markers {
+                    let is_lane2 = matches!(
+                        m.kind,
+                        ReplayMarkerKind::SteeringEngage
+                            | ReplayMarkerKind::SteeringDisarm
+                            | ReplayMarkerKind::ReliefStepDown
+                            | ReplayMarkerKind::ReliefPause
+                            | ReplayMarkerKind::LoopAlarm
+                            | ReplayMarkerKind::Conflict409
+                            | ReplayMarkerKind::HighSuppressionGap
+                    );
+                    if !is_lane2 {
+                        continue;
+                    }
+                    let mx = idx_to_x(m.token_idx);
+                    let col = match m.kind {
+                        ReplayMarkerKind::SteeringEngage => COL_LEASE,
+                        ReplayMarkerKind::SteeringDisarm => COL_KILL,
+                        ReplayMarkerKind::ReliefStepDown => COL_VALENCE,
+                        ReplayMarkerKind::ReliefPause => COL_NULL,
+                        ReplayMarkerKind::LoopAlarm | ReplayMarkerKind::Conflict409 => COL_KILL,
+                        ReplayMarkerKind::HighSuppressionGap => COL_AROUSAL,
+                        _ => TEXT_MID,
+                    };
+                    p.line_segment([Pos2::new(mx, y_l2 + 3.0), Pos2::new(mx, y_l3 - 3.0)], Stroke::new(1.4_f32, col));
+                    let cy = y_l2 + lane2_h * 0.5;
+                    let d = 4.2_f32;
+                    p.add(Shape::convex_polygon(
+                        vec![Pos2::new(mx, cy - d), Pos2::new(mx + d, cy), Pos2::new(mx, cy + d), Pos2::new(mx - d, cy)],
+                        col,
+                        Stroke::NONE,
+                    ));
+                    if mx - last_lbl_x > 74.0 && mx + 64.0 < track_x1 {
+                        p.text(Pos2::new(mx + 6.0, cy), Align2::LEFT_CENTER, &m.label, mono_font(9.2), col);
+                        last_lbl_x = mx;
+                    }
+                    if let Some(hp) = pointer_pos {
+                        if hp.y >= y_l2 && hp.y <= y_l3 && (hp.x - mx).abs() <= 7.0 {
+                            hover_tip = Some(format!("{} @ {:.2}s (tok #{}) — {}", m.label, m.t_s, m.token_idx + 1, m.detail));
+                            if was_clicked {
+                                clicked_pin_idx = Some((m.token_idx, m.shadow_id));
+                            }
+                        }
+                    }
+                }
+
+                // ── LANE 3: SHADOW ACTIONS (CLICKABLE SHELL / HTTP PILLS) ──
+                p.text(Pos2::new(rect.left() + 8.0, y_l3 + lane3_h * 0.5), Align2::LEFT_CENTER, "03 · SHADOW", display_font(10.2), COL_SHADOW);
+                for (ti, ts, entry) in &sess.shadow_entries {
+                    let sx = idx_to_x(*ti);
+                    let col = if entry.is_409 || entry.is_alarm || entry.status_ok == Some(false) {
+                        COL_KILL
+                    } else if entry.kind == ShadowEventKind::ShellTool {
+                        COL_LEASE
+                    } else if entry.kind == ShadowEventKind::HttpWire {
+                        COL_VALENCE
+                    } else {
+                        COL_CONSENT
+                    };
+                    let is_sel = self.replay.selected_shadow_id == Some(entry.id);
+                    let pill_w = 54.0_f32;
+                    let px0 = (sx - 4.0).clamp(track_x0 + 2.0, (track_x1 - pill_w).max(track_x0 + 2.0));
+                    let pr = Rect::from_min_size(Pos2::new(px0, y_l3 + 7.0), Vec2::new(pill_w, lane3_h - 14.0));
+                    p.rect_filled(
+                        pr,
+                        CornerRadius::ZERO,
+                        Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), if is_sel { 78 } else { 32 }),
+                    );
+                    p.rect_stroke(pr, CornerRadius::ZERO, Stroke::new(if is_sel { 1.6_f32 } else { 1.0_f32 }, col), StrokeKind::Inside);
+                    p.with_clip_rect(pr).text(pr.center(), Align2::CENTER_CENTER, entry.kind.tag(), mono_font(9.2), TEXT_HI);
+
+                    if let Some(hp) = pointer_pos {
+                        if pr.contains(hp) {
+                            hover_tip = Some(format!("[{}] {} @ {:.2}s — {}", entry.status_badge, entry.headline, ts, entry.subline));
+                            if was_clicked {
+                                clicked_pin_idx = Some((*ti, Some(entry.id)));
+                            }
+                        }
+                    }
+                }
+
+                // ── FULL-HEIGHT PLAYHEAD ──
+                let ph_x = idx_to_x(cur);
+                p.line_segment([Pos2::new(ph_x, rect.top()), Pos2::new(ph_x, rect.bottom())], Stroke::new(2.0_f32, COL_VALENCE));
+                p.add(Shape::convex_polygon(
+                    vec![
+                        Pos2::new(ph_x - 5.0, rect.top() + 1.0),
+                        Pos2::new(ph_x + 5.0, rect.top() + 1.0),
+                        Pos2::new(ph_x, rect.top() + 9.0),
+                    ],
+                    COL_VALENCE,
+                    Stroke::NONE,
+                ));
+
+                // Click/drag interaction
+                if let Some((pin_tok, pin_sid)) = clicked_pin_idx {
+                    self.replay.playing = false;
+                    self.replay.selected_shadow_id = pin_sid;
+                    self.replay.seek_to(pin_tok, &self.state, &self.shadow_state);
+                    if let Some(sid) = pin_sid {
+                        self.shadow_selected_id = Some(sid);
+                        if let Some((_, _, se)) = sess.shadow_entries.iter().find(|(_, _, e)| e.id == sid) {
+                            self.shadow_highlight_ts_ms = se.ts_ms;
+                        }
+                    }
+                } else if (resp.dragged() || resp.clicked()) && resp.interact_pointer_pos().is_some() {
+                    let pos = resp.interact_pointer_pos().unwrap();
+                    if pos.x >= track_x0 {
+                        let target = x_to_idx(pos.x);
+                        self.replay.playing = false;
+                        self.replay.seek_to(target, &self.state, &self.shadow_state);
+                    }
+                }
+
+                if let Some(tip) = hover_tip {
+                    egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), Id::new(format!("replay_pin_tip_{id_suffix}")), |ui| {
+                        ui.label(RichText::new(tip).font(mono_font(11.0)).color(TEXT_HI));
+                    });
+                }
+
+                ui.add_space(6.0);
+
+                // ── LANE 4 (CONDITIONAL!): OPTIONAL `logit_lens_replay.jsonl` TRACK ──
+                if has_lens {
+                    Frame::new()
+                        .fill(BG_WELL)
+                        .stroke(Stroke::new(1.0_f32, COL_NULL))
+                        .corner_radius(CornerRadius::ZERO)
+                        .inner_margin(Margin::symmetric(10, 7))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            let spoken_tok = sess
+                                .logit_lens_by_token
+                                .get(&cur)
+                                .filter(|f| !f.spoken_token.is_empty())
+                                .map(|f| f.spoken_token.as_str())
+                                .or_else(|| sess.tokens.get(cur).map(|t| t.event.token.as_str()))
+                                .unwrap_or("");
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(format!("04 · INTERMEDIATE VOCABULARY PROJECTION ({})", sess.lens_type))
+                                        .font(display_font(11.2))
+                                        .color(COL_NULL),
+                                );
+                                ui.label(
+                                    RichText::new("Candidate pre-surface lexical tendency (offline projection · 0 live tax)")
+                                        .font(mono_font(9.8))
+                                        .color(TEXT_DIM),
+                                );
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    hud_tag(ui, COL_LEASE, &format!("L39 SPOKEN: {:?}", spoken_tok), false, snap.pulse);
+                                });
+                            });
+                            if let Some(frame) = sess.logit_lens_by_token.get(&cur) {
+                                ui.add_space(3.0);
+                                for layer_name in &sess.lens_layers {
+                                    if let Some(cands) = frame.layers.get(layer_name) {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.spacing_mut().item_spacing = Vec2::new(6.0, 2.0);
+                                            ui.label(RichText::new(format!("{layer_name:<4}")).font(display_font(11.0)).color(COL_VALENCE));
+                                            for (ci, cand) in cands.iter().take(5).enumerate() {
+                                                let col = if ci == 0 { COL_NULL } else { TEXT_MID };
+                                                hud_tag(
+                                                    ui,
+                                                    col,
+                                                    &format!("{:?} {:.0}%", cand.tok, (cand.p * 100.0).clamp(0.0, 100.0)),
+                                                    ci == 0,
+                                                    0.4,
+                                                );
+                                            }
+                                        });
+                                    }
+                                }
+                            } else {
+                                ui.label(
+                                    RichText::new("No Logit/Tuned Lens frame recorded at this token index.")
+                                        .font(mono_font(10.4))
+                                        .color(TEXT_DIM),
+                                );
+                            }
+                        });
+                    ui.add_space(6.0);
+                }
+
+                // ── INLINE SELECTED SHADOW ACTION INSPECTOR ──
+                let active_shadow = self
+                    .replay
+                    .selected_shadow_id
+                    .and_then(|sid| sess.shadow_entries.iter().find(|(_, _, e)| e.id == sid))
+                    .or_else(|| sess.shadow_entries.iter().rev().find(|(ti, _, _)| *ti <= cur));
+
+                if let Some((ti, ts, entry)) = active_shadow {
+                    let col = if entry.is_409 || entry.is_alarm || entry.status_ok == Some(false) {
+                        COL_KILL
+                    } else if entry.kind == ShadowEventKind::ShellTool {
+                        COL_LEASE
+                    } else {
+                        COL_VALENCE
+                    };
+                    Frame::new()
+                        .fill(BG_WELL)
+                        .stroke(Stroke::new(1.0_f32, col))
+                        .corner_radius(CornerRadius::ZERO)
+                        .inner_margin(Margin::symmetric(10, 6))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal_wrapped(|ui| {
+                                hud_tag(ui, col, &format!("{} · {}", entry.kind.tag(), entry.status_badge), false, snap.pulse);
+                                ui.label(RichText::new(&entry.headline).font(mono_font(11.2)).color(TEXT_HI));
+                                ui.label(
+                                    RichText::new(format!("@ {:.2}s (tok #{})", ts, ti + 1))
+                                        .font(mono_font(10.2))
+                                        .color(TEXT_DIM),
+                                );
+                            });
+                            if !entry.cwd.is_empty() || !entry.git_status.is_empty() {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "cwd: {}  |  git: {}  |  {}",
+                                        if entry.cwd.is_empty() { "--" } else { &entry.cwd },
+                                        if entry.git_status.is_empty() { "clean" } else { &entry.git_status },
+                                        entry.subline
+                                    ))
+                                    .font(mono_font(10.2))
+                                    .color(TEXT_MID),
+                                );
+                            }
+                            if !entry.stdout.is_empty() {
+                                ui.label(RichText::new(format!("stdout: {}", entry.stdout.chars().take(240).collect::<String>())).font(mono_font(10.2)).color(COL_LEASE));
+                            }
+                            if !entry.stderr.is_empty() {
+                                ui.label(RichText::new(format!("stderr: {}", entry.stderr.chars().take(240).collect::<String>())).font(mono_font(10.2)).color(COL_KILL));
+                            }
+                        });
+                }
+            });
+    }
+
     fn render_live_stream_body(&mut self, ui: &mut egui::Ui, snap: &FrameSnapshot, id_suffix: &str) {
         // Reserve bottom space for presets + prompt input (or compact observer strip in read-only mode)
         let controls_h = if self.read_only { 28.0_f32 } else { 68.0_f32 };
@@ -1914,35 +2571,88 @@ impl Qwen4ScopeApp {
                                 .font(mono_font(12.0)),
                             );
                         } else {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(2.0, 5.0);
-                                for tok in tokens_to_show {
-                                    let bg = token_heat_bg(tok, self.chat_color_mode);
-                                    let display = tok.text.replace('\n', "↵\n");
-                                    let resp = ui.label(
-                                        RichText::new(display)
-                                            .font(mono_font(13.2))
-                                            .color(TEXT_HI)
-                                            .background_color(bg),
-                                    );
-                                    resp.on_hover_ui(|ui| {
-                                        ui.label(RichText::new(format!("Token: {:?}", tok.text)).font(mono_font(12.0)).color(TEXT_HI));
-                                        if let (Some(lp), Some(pr)) = (tok.logprob, tok.prob) {
-                                            ui.label(RichText::new(format!("Confidence: {:.1}% (logprob {:.3})", pr * 100.0, lp)).font(mono_font(11.5)).color(COL_ENTROPY));
+                            // Unified LayoutJob renderer: exact left-margin alignment on every `\n`,
+                            // uniform 19px line height (zero baseline bobbing from kaomoji/symbols),
+                            // word-boundary wrapping (zero 2px BPE subword cracks!), and exact per-token hover!
+                            let wrap_w = (ui.available_width() - 12.0).max(80.0);
+                            let (job, token_spans) = build_live_stream_layout_job(
+                                tokens_to_show,
+                                self.chat_color_mode,
+                                snap.demo_mode,
+                                wrap_w,
+                            );
+                            let galley = ui.fonts(|f| f.layout_job(job));
+                            let (text_rect, text_resp) = ui.allocate_exact_size(
+                                Vec2::new(wrap_w, galley.size().y.max(24.0)),
+                                Sense::hover(),
+                            );
+                            ui.painter().galley(text_rect.min, galley.clone(), TEXT_HI);
+
+                            if let Some(hover_pos) = text_resp.hover_pos() {
+                                if text_rect.contains(hover_pos) {
+                                    let rel = hover_pos - text_rect.min;
+                                    let cursor = galley.cursor_from_pos(rel);
+                                    let cursor_rect = galley.pos_from_cursor(&cursor);
+                                    if rel.x <= cursor_rect.max.x + 14.0
+                                        && rel.y >= cursor_rect.min.y - 2.0
+                                        && rel.y <= cursor_rect.max.y + 2.0
+                                    {
+                                        if let Some((cs, ce, tok_idx)) = lookup_token_span(&token_spans, cursor.ccursor.index) {
+                                            if let Some(tok) = tokens_to_show.get(tok_idx) {
+                                                // Draw crisp 1px focus underline under the hovered token's exact glyphs
+                                                let r0 = galley.pos_from_ccursor(egui::text::CCursor::new(cs));
+                                                let r1 = galley.pos_from_ccursor(egui::text::CCursor::new(ce));
+                                                if (r0.min.y - r1.min.y).abs() < 2.0 && r1.max.x > r0.min.x {
+                                                    let hl = Rect::from_min_max(
+                                                        text_rect.min + Vec2::new(r0.min.x, r0.min.y + 1.0),
+                                                        text_rect.min + Vec2::new(r1.max.x, r0.max.y - 1.0),
+                                                    );
+                                                    ui.painter().rect_stroke(
+                                                        hl,
+                                                        CornerRadius::ZERO,
+                                                        Stroke::new(1.0_f32, COL_VALENCE),
+                                                        StrokeKind::Inside,
+                                                    );
+                                                }
+                                                egui::show_tooltip_at_pointer(
+                                                    ui.ctx(),
+                                                    ui.layer_id(),
+                                                    Id::new(format!("live_tok_tip_{id_suffix}")),
+                                                    |ui| {
+                                                        let mode_tag = if tok.in_think { "  [<think>]" } else { "" };
+                                                        let gen_tag = if tok.n_gen > 0 { format!("  (#{})", tok.n_gen) } else { String::new() };
+                                                        ui.label(
+                                                            RichText::new(format!("Token: {:?}{gen_tag}{mode_tag}", tok.text))
+                                                                .font(mono_font(12.0))
+                                                                .color(TEXT_HI),
+                                                        );
+                                                        if let (Some(lp), Some(pr)) = (tok.logprob, tok.prob) {
+                                                            ui.label(
+                                                                RichText::new(format!("Confidence: {:.1}% (logprob {:.3})", pr * 100.0, lp))
+                                                                    .font(mono_font(11.5))
+                                                                    .color(COL_ENTROPY),
+                                                            );
+                                                        }
+                                                        if let (Some(v), Some(a)) = (tok.v_27, tok.a_27) {
+                                                            ui.label(
+                                                                RichText::new(format!(
+                                                                    "Emotion: {}  |  Valence {:+.3}  Arousal {:+.3}  Turbulence {:.2}",
+                                                                    tok.top_emotion.as_deref().unwrap_or("--"),
+                                                                    v,
+                                                                    a,
+                                                                    tok.turb.unwrap_or(0.0)
+                                                                ))
+                                                                .font(mono_font(11.5))
+                                                                .color(COL_VALENCE),
+                                                            );
+                                                        }
+                                                    },
+                                                );
+                                            }
                                         }
-                                        if let (Some(v), Some(a)) = (tok.v_27, tok.a_27) {
-                                            ui.label(
-                                                RichText::new(format!(
-                                                    "Emotion: {}  |  Valence {:+.3}  Arousal {:+.3}  Turbulence {:.2}",
-                                                    tok.top_emotion.as_deref().unwrap_or("--"), v, a, tok.turb.unwrap_or(0.0)
-                                                ))
-                                                .font(mono_font(11.5))
-                                                .color(COL_VALENCE),
-                                            );
-                                        }
-                                    });
+                                    }
                                 }
-                            });
+                            }
                         }
                     });
             });
@@ -2360,6 +3070,29 @@ impl Qwen4ScopeApp {
             self.cam.yaw += dt * 0.085;
         }
 
+        // Interactive Flight-Recorder Keyboard Transport (Space = Play/Pause, ←/→ = ±1 tok, Shift+←/→ = ±10 tok)
+        if self.replay.is_active() && !ctx.wants_keyboard_input() {
+            let (space_p, left_p, right_p, shift_h) = ctx.input(|i| {
+                (
+                    i.key_pressed(egui::Key::Space),
+                    i.key_pressed(egui::Key::ArrowLeft),
+                    i.key_pressed(egui::Key::ArrowRight),
+                    i.modifiers.shift,
+                )
+            });
+            if space_p {
+                self.replay.playing = !self.replay.playing;
+                self.replay.last_wall_s = now_s;
+            }
+            let step = if shift_h { 10 } else { 1 };
+            if left_p {
+                self.replay.step_by(-step, &self.state, &self.shadow_state);
+            } else if right_p {
+                self.replay.step_by(step, &self.state, &self.shadow_state);
+            }
+        }
+        let replay_advanced = self.replay.tick(now_s, &self.state, &self.shadow_state);
+
         // Rebuild FrameSnapshot ONLY when ScopeState revision or lease second changes (0-alloc Arc reuse!).
         {
             let mut g = lock_state(&self.state);
@@ -2426,8 +3159,10 @@ impl Qwen4ScopeApp {
         snap.time_s = time_s;
         self.shadow_hover_ts_ms = None;
 
-        // Smart repaint cadence: ~30fps when animating/streaming, 1 Hz when lease ticks, idle when quiet!
-        if (self.cam.auto_orbit && !self.cam.top_down)
+        // Smart repaint cadence: ~60fps when replaying, ~30fps when animating/streaming, 1 Hz when lease ticks, idle when quiet!
+        if self.replay.playing || replay_advanced {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        } else if (self.cam.auto_orbit && !self.cam.top_down)
             || snap.chat_streaming
             || snap.steering.active
             || snap.handshake_busy
@@ -2845,6 +3580,23 @@ impl Qwen4ScopeApp {
                 });
             });
 
+        // ── COMPACT GLOBAL REPLAY TRANSPORT STRIP (when replay is active on a non-Replay workspace!) ──
+        let ws_has_replay_pane = self.workspaces[self.active_workspace].contains_pane(ScopePane::ReplayTimeline);
+        if self.replay.is_active() && !ws_has_replay_pane {
+            egui::TopBottomPanel::bottom("qwen4_global_replay_bar")
+                .exact_height(36.0)
+                .frame(
+                    Frame::new()
+                        .fill(BG_PANEL)
+                        .stroke(Stroke::new(1.0_f32, COL_VALENCE))
+                        .corner_radius(CornerRadius::ZERO)
+                        .inner_margin(Margin::symmetric(10, 5)),
+                )
+                .show(ctx, |ui| {
+                    self.render_compact_replay_strip(ui);
+                });
+        }
+
         // ── CENTRAL COMPOSABLE DOCKING CANVAS (DRAG, SPLIT, RESIZE, STACK FREELY!) ──
         let dock_style = build_cyber_dock_style(ctx);
         let ws_idx = self.active_workspace;
@@ -3220,39 +3972,163 @@ fn relief_status_tile(
     resp.on_hover_text(format!("Read-only relief annunciator — activates automatically if Qwen4-Cyber emits {tok}."));
 }
 
-fn token_heat_bg(tok: &StreamedToken, mode: ChatColorMode) -> Color32 {
+fn token_heat_bg(tok: &StreamedToken, mode: ChatColorMode, demo_mode: bool) -> Color32 {
     match mode {
         ChatColorMode::Confidence => {
             let p = tok.prob.unwrap_or(0.95);
             if p > 0.85 {
-                Color32::from_rgba_unmultiplied(40, 195, 110, 42)
+                Color32::from_rgba_unmultiplied(40, 195, 110, 36)
             } else if p > 0.45 {
-                Color32::from_rgba_unmultiplied(215, 150, 0, 62)
+                Color32::from_rgba_unmultiplied(215, 150, 0, 56)
             } else {
-                Color32::from_rgba_unmultiplied(220, 32, 80, 88)
+                Color32::from_rgba_unmultiplied(220, 32, 80, 82)
             }
         }
         ChatColorMode::Valence => {
             let v = tok.v_27.unwrap_or(0.0);
-            if v > 0.06 {
-                Color32::from_rgba_unmultiplied(0, 185, 220, (34.0 + (v * 135.0).min(78.0)) as u8)
-            } else if v < -0.06 {
-                Color32::from_rgba_unmultiplied(220, 64, 40, (36.0 + (v.abs() * 135.0).min(82.0)) as u8)
+            let th = if demo_mode { 0.06 } else { 0.022 };
+            let gain = if demo_mode { 135.0 } else { 520.0 };
+            if v > th {
+                Color32::from_rgba_unmultiplied(0, 185, 220, (24.0 + ((v - th) * gain).min(70.0)) as u8)
+            } else if v < -th {
+                Color32::from_rgba_unmultiplied(220, 64, 40, (26.0 + ((v.abs() - th) * gain).min(74.0)) as u8)
             } else {
-                Color32::from_rgba_unmultiplied(110, 138, 174, 24)
+                Color32::TRANSPARENT
             }
         }
         ChatColorMode::Turbulence => {
             let t = tok.turb.unwrap_or(0.0);
-            if t > 1.1 {
-                Color32::from_rgba_unmultiplied(225, 30, 82, 92)
-            } else if t > 0.55 {
-                Color32::from_rgba_unmultiplied(220, 72, 42, 68)
+            let (hi, mid) = if demo_mode { (1.1, 0.55) } else { (0.65, 0.28) };
+            if t > hi {
+                Color32::from_rgba_unmultiplied(225, 30, 82, 84)
+            } else if t > mid {
+                Color32::from_rgba_unmultiplied(220, 72, 42, 58)
             } else {
-                Color32::from_rgba_unmultiplied(0, 175, 136, 30)
+                Color32::from_rgba_unmultiplied(0, 175, 136, 22)
             }
         }
     }
+}
+
+/// Builds a single unified monospace LayoutJob for `05A · LIVE STREAM` with exact line alignment,
+/// uniform 19px line height, clean turn dividers, zero colored slivers on newlines, and per-token char spans.
+fn build_live_stream_layout_job(
+    tokens: &[StreamedToken],
+    mode: ChatColorMode,
+    demo_mode: bool,
+    wrap_w: f32,
+) -> (LayoutJob, Vec<(usize, usize, usize)>) {
+    const LINE_H: f32 = 19.0;
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = wrap_w.max(60.0);
+    job.wrap.break_anywhere = false;
+
+    let mut spans: Vec<(usize, usize, usize)> = Vec::with_capacity(tokens.len());
+    let mut char_cursor: usize = 0;
+    let mut seen_visible = false;
+    let mut trailing_newlines: usize = 0;
+    let mut prev_n_gen: u64 = 0;
+
+    let nl_fmt = TextFormat {
+        font_id: mono_font(13.0),
+        color: TEXT_HI,
+        background: Color32::TRANSPARENT,
+        line_height: Some(LINE_H),
+        valign: egui::Align::Center,
+        ..Default::default()
+    };
+    let div_fmt = TextFormat {
+        font_id: mono_font(10.5),
+        color: TEXT_DIM,
+        background: Color32::TRANSPARENT,
+        line_height: Some(LINE_H),
+        valign: egui::Align::Center,
+        ..Default::default()
+    };
+
+    for (idx, tok) in tokens.iter().enumerate() {
+        // Insert a clean horizontal divider when a new generation turn starts (`n_gen == 1`) after prior output
+        if seen_visible && tok.n_gen == 1 && prev_n_gen > 1 {
+            let prefix = if trailing_newlines == 0 { "\n" } else { "" };
+            let div = format!("{prefix}──────────────────── NEW TURN ────────────────────\n");
+            let div_chars = div.chars().count();
+            job.append(&div, 0.0, div_fmt.clone());
+            char_cursor += div_chars;
+            trailing_newlines = 1;
+        }
+        if tok.n_gen > 0 {
+            prev_n_gen = tok.n_gen;
+        }
+
+        let norm = tok.text.replace("\r\n", "\n").replace('\r', "\n").replace('\t', "  ");
+        let bg = token_heat_bg(tok, mode, demo_mode);
+        let text_col = if tok.in_think {
+            Color32::from_rgb(176, 198, 245)
+        } else {
+            TEXT_HI
+        };
+        let tok_fmt = TextFormat {
+            font_id: mono_font(13.0),
+            color: text_col,
+            background: bg,
+            line_height: Some(LINE_H),
+            valign: egui::Align::Center,
+            ..Default::default()
+        };
+
+        let mut parts = norm.split('\n').peekable();
+        while let Some(seg) = parts.next() {
+            let has_nl_after = parts.peek().is_some();
+
+            if !seg.is_empty() {
+                // Skip leading blank lines, but keep normal spaces once text has begun
+                if !seen_visible && seg.trim().is_empty() {
+                    if has_nl_after {
+                        continue;
+                    }
+                } else {
+                    let clean_seg = if !seen_visible {
+                        seg.trim_start_matches(' ')
+                    } else {
+                        seg
+                    };
+                    if !clean_seg.is_empty() {
+                        seen_visible = true;
+                        trailing_newlines = 0;
+                        let n_chars = clean_seg.chars().count();
+                        let start = char_cursor;
+                        job.append(clean_seg, 0.0, tok_fmt.clone());
+                        char_cursor += n_chars;
+                        spans.push((start, char_cursor, idx));
+                    }
+                }
+            }
+
+            if has_nl_after && seen_visible && trailing_newlines < 2 {
+                job.append("\n", 0.0, nl_fmt.clone());
+                char_cursor += 1;
+                trailing_newlines += 1;
+            }
+        }
+    }
+
+    (job, spans)
+}
+
+fn lookup_token_span(spans: &[(usize, usize, usize)], char_idx: usize) -> Option<(usize, usize, usize)> {
+    let pos = spans.partition_point(|&(_, end, _)| end <= char_idx);
+    if let Some(&(s, e, idx)) = spans.get(pos) {
+        if char_idx >= s && char_idx < e {
+            return Some((s, e, idx));
+        }
+    }
+    if pos > 0 {
+        let &(s, e, idx) = &spans[pos - 1];
+        if char_idx == e {
+            return Some((s, e, idx));
+        }
+    }
+    None
 }
 
 fn draw_lease_banner(ui: &mut egui::Ui, steering: &SteeringState, lease_live: bool, lease_rem_s: i64, busy: bool) {
@@ -6884,13 +7760,14 @@ mod tests {
             cam: Camera3D::default(),
             label_anim: ManifoldLabelAnimator { motion_calm: 1.0, ..Default::default() },
             smoother: VisualSmoother::default(),
+            replay: ReplayController::default(),
             cached_snap: None,
             cached_rev: u64::MAX,
             cached_lease_rem_s: -1,
             last_frame_time_s: 0.0,
         };
 
-        // Test 0, 1, 19, 39, 47 tokens + CLEAR across all 3 workspaces and both 1080x680 & 1660x1020!
+        // Test 0, 1, 19, 39, 47 tokens + CLEAR across all workspaces and both 1080x680 & 1660x1020!
         for target_len in [0usize, 1, 19, 39, 47] {
             {
                 let mut g = lock_state(&state);
@@ -6984,5 +7861,43 @@ mod tests {
         assert_eq!(st.relief_counts[3], 1);
         st.apply_steering_state(parsed_st);
         assert!(st.current_lease_t4_revoked);
+    }
+
+    #[test]
+    fn live_stream_layout_job_preserves_multiline_alignment_and_spans() {
+        let mk = |t: &str, n_gen: u64| StreamedToken {
+            text: t.to_string(),
+            logprob: Some(-0.1),
+            prob: Some(0.9),
+            v_27: Some(0.05),
+            a_27: Some(0.01),
+            turb: Some(0.2),
+            top_emotion: Some("grateful".into()),
+            steered_label: String::new(),
+            n_gen,
+            in_think: false,
+        };
+        let toks = vec![
+            mk("\n\n", 1),
+            mk("Two", 2),
+            mk(" audits,\n", 3),
+            mk("- item 1\n", 4),
+            mk("- item 2 (✧▽✧)♡", 5),
+            mk("Next turn!", 1),
+        ];
+        let (job, spans) = build_live_stream_layout_job(&toks, ChatColorMode::Valence, false, 420.0);
+        assert!(!job.text.starts_with('\n'), "leading blank newlines must be trimmed");
+        assert!(!job.text.contains('↵'), "must not inject stray ↵ symbols");
+        assert!(job.text.contains("Two audits,\n- item 1\n- item 2 (✧▽✧)♡"));
+        assert!(job.text.contains("NEW TURN"));
+        assert_eq!(lookup_token_span(&spans, 0).map(|x| x.2), Some(1));
+
+        let ctx = egui::Context::default();
+        let mut row_count = 0usize;
+        let _ = ctx.run(Default::default(), |c| {
+            let galley = c.fonts(|f| f.layout_job(job.clone()));
+            row_count = galley.rows.len();
+        });
+        assert!(row_count >= 5, "expected clean multiline rows + turn divider, got {row_count}");
     }
 }

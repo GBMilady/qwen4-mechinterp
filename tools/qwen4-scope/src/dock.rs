@@ -19,10 +19,11 @@ pub enum ScopePane {
     ShadowHttp,
     ShadowAudit,
     ShadowManifest,
+    ReplayTimeline,
 }
 
 impl ScopePane {
-    pub const ALL: [ScopePane; 16] = [
+    pub const ALL: [ScopePane; 17] = [
         ScopePane::Manifold3D,
         ScopePane::Oscilloscope,
         ScopePane::SteeringTelemetry,
@@ -39,6 +40,7 @@ impl ScopePane {
         ScopePane::ShadowHttp,
         ScopePane::ShadowAudit,
         ScopePane::ShadowManifest,
+        ScopePane::ReplayTimeline,
     ];
 
     pub fn tab_title(self) -> &'static str {
@@ -59,6 +61,7 @@ impl ScopePane {
             Self::ShadowHttp => "06B · HTTP WIRE",
             Self::ShadowAudit => "06C · AUDIT & 409",
             Self::ShadowManifest => "06D · MANIFEST",
+            Self::ReplayTimeline => "07 · REPLAY TIMELINE",
         }
     }
 
@@ -80,6 +83,7 @@ impl ScopePane {
             Self::ShadowHttp => "QWEN4-SCOPE // 06B · HTTP Wire Tap Monitor",
             Self::ShadowAudit => "QWEN4-SCOPE // 06C · Steering Audit, 409 & Loop Alarm Monitor",
             Self::ShadowManifest => "QWEN4-SCOPE // 06D · Sandbox Manifest & Git Diff Monitor",
+            Self::ReplayTimeline => "QWEN4-SCOPE // 07 · Interactive Multi-Track Flight-Recorder Timeline",
         }
     }
 
@@ -101,6 +105,7 @@ impl ScopePane {
             Self::ShadowHttp => Color32::from_rgb(0, 232, 255),
             Self::ShadowAudit => Color32::from_rgb(255, 148, 72),
             Self::ShadowManifest => Color32::from_rgb(208, 120, 255),
+            Self::ReplayTimeline => Color32::from_rgb(0, 212, 255),
         }
     }
 
@@ -122,6 +127,7 @@ impl ScopePane {
             Self::ShadowHttp => [860.0, 480.0],
             Self::ShadowAudit => [820.0, 440.0],
             Self::ShadowManifest => [860.0, 520.0],
+            Self::ReplayTimeline => [1240.0, 460.0],
         }
     }
 }
@@ -132,6 +138,7 @@ pub enum WorkspacePreset {
     InnerMind,
     Circuitry,
     Shadow,
+    Replay,
     Custom,
 }
 
@@ -234,6 +241,25 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
                 bot_r,
                 0.50,
                 vec![ScopePane::ShadowManifest, ScopePane::ShadowStream, ScopePane::SteeringTelemetry],
+            );
+            dock
+        }
+        WorkspacePreset::Replay => {
+            // Interactive Flight-Recorder DAW:
+            // Top Left: 01 3D Manifold / 04B Inner Thoughts / 02 Oscilloscope
+            // Top Right: 05A Live Stream / 06 Shadow Stream / 04F Mood Inertia
+            // Bottom Full-Width: 07 Interactive Multi-Track Replay Timeline
+            let mut dock = DockState::new(vec![
+                ScopePane::Manifold3D,
+                ScopePane::InnerThought,
+                ScopePane::Oscilloscope,
+            ]);
+            let surface = dock.main_surface_mut();
+            let [top, _bot] = surface.split_below(NodeIndex::root(), 0.56, vec![ScopePane::ReplayTimeline]);
+            let [_tl, _tr] = surface.split_right(
+                top,
+                0.50,
+                vec![ScopePane::LiveStream, ScopePane::ShadowStream, ScopePane::MoodInertia],
             );
             dock
         }

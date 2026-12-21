@@ -338,7 +338,11 @@ pub fn parse_shadow_record(kind: ShadowEventKind, val: &serde_json::Value) -> Sh
         ShadowEventKind::HttpWire => {
             let dir = val.get("direction").and_then(|v| v.as_str()).unwrap_or("wire");
             let path = val.get("path").and_then(|v| v.as_str()).unwrap_or("/v1/*");
-            let status = val.get("http_status").and_then(|v| v.as_i64()).unwrap_or(0);
+            let status = val
+                .get("http_status")
+                .or_else(|| val.get("status_code"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             let elapsed_ms = val.get("meta").and_then(|m| m.get("elapsed_ms")).and_then(|v| v.as_f64());
             let is_sse = val.get("meta").and_then(|m| m.get("is_sse")).and_then(|v| v.as_bool()).unwrap_or(false);
             let sys_hash = val.get("meta").and_then(|m| m.get("system_prompt_sha256_16")).and_then(|v| v.as_str()).unwrap_or("");
