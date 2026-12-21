@@ -43,13 +43,13 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [[ "$CONNECT_ONLY" -eq 0 ]]; then
-  # Guardrail #1: 36 GB UMA RAM Guard — never launch a second 21+ GiB model when ANY llama-server exists
-  if [[ "${QWEN4_ALLOW_CONCURRENT_LLAMA:-0}" != "1" ]]; then
-    EXISTING_LLAMA="$(pgrep -x llama-server 2>/dev/null || true)"
+  # Guardrail #1: 36 GB UMA RAM Guard — use ucomm= so spaces in /Volumes/External NVMe/... never split awk fields
+  if [[ "${QWEN4_ALLOW_CONCURRENT_LLAMA:-0}" != "1" && "${LLAMA_ALLOW_CONCURRENT:-0}" != "1" ]]; then
+    EXISTING_LLAMA="$(ps -Ao pid=,ucomm= 2>/dev/null | awk '$2 ~ /^\(?llama-server\)?$/ {print $1}')"
     if [[ -n "$EXISTING_LLAMA" ]]; then
       echo "[RAM GUARD] Existing llama-server PID(s) already present: $(echo "$EXISTING_LLAMA" | tr '\n' ' ')"
       echo "Refusing to spawn a second concurrent 35B Qwen4 model on 36 GB UMA (prevents macOS ?E AGX kernel deadlock)."
-      echo "Stop the existing instance ('qwen4-ctl sleep' when idle) and verify 'pgrep -x llama-server' is empty, or use --demo / --connect-only."
+      echo "Stop the existing instance ('qwen4-ctl sleep' when idle) and verify no llama-server remains, or use --demo / --connect-only."
       exit 1
     fi
   fi

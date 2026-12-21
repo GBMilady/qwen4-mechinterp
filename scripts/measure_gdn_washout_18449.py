@@ -248,15 +248,19 @@ def main() -> int:
     t_all0 = time.perf_counter()
 
     # Fail-closed 36 GB UMA Metal exclusivity guard: NEVER boot a second 35B llama-server
-    # while prod (:18441) or any other llama-server is alive (avoids macOS ?E AGX kernel deadlock).
-    if os.environ.get("QWEN4_ALLOW_CONCURRENT_LLAMA", "0") != "1":
-        chk = subprocess.run(["pgrep", "-x", "llama-server"], capture_output=True, text=True)
-        pids = [p.strip() for p in chk.stdout.splitlines() if p.strip()]
+    # while prod (:18441) or any other llama-server (including ?E kernel-exiting zombies) is present.
+    if os.environ.get("QWEN4_ALLOW_CONCURRENT_LLAMA", "0") != "1" and os.environ.get("LLAMA_ALLOW_CONCURRENT", "0") != "1":
+        chk = subprocess.run(["ps", "-Ao", "pid=,ucomm="], capture_output=True, text=True)
+        pids = []
+        for line in chk.stdout.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2 and parts[1].strip() in ("llama-server", "(llama-server)"):
+                pids.append(parts[0])
         if pids:
             raise RuntimeError(
                 f"[RAM GUARD] Refusing to boot :{PORT} llama-server while existing llama-server "
                 f"PID(s) {pids} are still present! Run `qwen4-ctl sleep` when idle and verify "
-                f"`pgrep -x llama-server` is empty first."
+                f"no llama-server (live or ?E) remains before launching."
             )
 
     steer_token = secrets.token_hex(24)

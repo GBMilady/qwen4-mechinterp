@@ -1,0 +1,801 @@
+{
+  "schema_version": "qwen4_mechinterp.gdn_washout_curve.v1",
+  "elapsed_sec": 292.82,
+  "engine_commit": "3aed26b (Patch 0074e, -np 1 isolated :18449)",
+  "patch_0074e_live_guards": {
+    "unauth_post_403": true,
+    "pinned_receipt_grant_200": true,
+    "steering_mutation_enabled_field": true,
+    "receipt_sha256_verified": true,
+    "monotonic_step_down_clamped": true
+  },
+  "checkpoint_rollback_bit_exact": true,
+  "deltas_vs_clean_baseline": {
+    "B_calm_L27_30_d005": [
+      {
+        "turn": 0,
+        "cum_post_disarm_tokens": 0,
+        "exact_text_match_to_baseline": true,
+        "word_jaccard_to_baseline": 1.0,
+        "delta_v27": 0.0,
+        "delta_a27": 0.0,
+        "delta_rpe": 0.0,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 1,
+        "cum_post_disarm_tokens": 0,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.3125,
+        "delta_v27": 0.02087,
+        "delta_a27": -0.02252,
+        "delta_rpe": 0.12001,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 2,
+        "cum_post_disarm_tokens": 96,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.5652,
+        "delta_v27": 0.00475,
+        "delta_a27": 0.00027,
+        "delta_rpe": 0.06499,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 3,
+        "cum_post_disarm_tokens": 188,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.2755,
+        "delta_v27": -0.0026,
+        "delta_a27": -0.00024,
+        "delta_rpe": -0.06214,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 4,
+        "cum_post_disarm_tokens": 256,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.6333,
+        "delta_v27": 0.00695,
+        "delta_a27": -0.0041,
+        "delta_rpe": 0.09605,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 5,
+        "cum_post_disarm_tokens": 347,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.3068,
+        "delta_v27": 0.00379,
+        "delta_a27": 0.00477,
+        "delta_rpe": -0.25036,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      }
+    ],
+    "C_pos_valence_L16_20_d010": [
+      {
+        "turn": 0,
+        "cum_post_disarm_tokens": 0,
+        "exact_text_match_to_baseline": true,
+        "word_jaccard_to_baseline": 1.0,
+        "delta_v27": 0.0,
+        "delta_a27": 0.0,
+        "delta_rpe": 0.0,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 1,
+        "cum_post_disarm_tokens": 0,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.2277,
+        "delta_v27": 0.03622,
+        "delta_a27": -0.00886,
+        "delta_rpe": 0.61005,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 2,
+        "cum_post_disarm_tokens": 96,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.5588,
+        "delta_v27": 0.00478,
+        "delta_a27": -0.00053,
+        "delta_rpe": 0.08059,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 3,
+        "cum_post_disarm_tokens": 192,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.1818,
+        "delta_v27": -0.0044,
+        "delta_a27": -0.00793,
+        "delta_rpe": 0.01555,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 4,
+        "cum_post_disarm_tokens": 283,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.6774,
+        "delta_v27": 0.00279,
+        "delta_a27": 0.00255,
+        "delta_rpe": -0.03708,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 5,
+        "cum_post_disarm_tokens": 379,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.4286,
+        "delta_v27": -0.0022,
+        "delta_a27": 0.00113,
+        "delta_rpe": -0.01228,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      }
+    ],
+    "D_NULL_calm_L27_30_d005": [
+      {
+        "turn": 0,
+        "cum_post_disarm_tokens": 0,
+        "exact_text_match_to_baseline": true,
+        "word_jaccard_to_baseline": 1.0,
+        "delta_v27": 0.0,
+        "delta_a27": 0.0,
+        "delta_rpe": 0.0,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 1,
+        "cum_post_disarm_tokens": 0,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.2212,
+        "delta_v27": 0.0008,
+        "delta_a27": 0.0019,
+        "delta_rpe": 0.01566,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 2,
+        "cum_post_disarm_tokens": 95,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.5588,
+        "delta_v27": 0.00682,
+        "delta_a27": 0.0002,
+        "delta_rpe": 0.05337,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 3,
+        "cum_post_disarm_tokens": 191,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.3053,
+        "delta_v27": -0.00468,
+        "delta_a27": -0.00039,
+        "delta_rpe": -0.10723,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 4,
+        "cum_post_disarm_tokens": 272,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.7857,
+        "delta_v27": 0.00092,
+        "delta_a27": -0.00167,
+        "delta_rpe": -0.00914,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      },
+      {
+        "turn": 5,
+        "cum_post_disarm_tokens": 354,
+        "exact_text_match_to_baseline": false,
+        "word_jaccard_to_baseline": 0.2283,
+        "delta_v27": -0.00198,
+        "delta_a27": 0.00232,
+        "delta_rpe": -0.15291,
+        "delta_e190_pct": 0.0,
+        "delta_e101_pct": 0.0
+      }
+    ]
+  },
+  "arms": {
+    "A": {
+      "arm": "A_clean_baseline",
+      "gguf": null,
+      "dose": 0.0,
+      "turns": [
+        {
+          "turn": 0,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 88,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 7.98,
+          "metrics": {
+            "n_tokens": 88,
+            "v_10": 0.02502,
+            "v_20": -0.03304,
+            "v_27": 0.00901,
+            "a_27": -0.02544,
+            "v_39": 0.02726,
+            "rpe": -0.39104,
+            "l21_coherence": 0.11156,
+            "suppression_gap": 0.0422,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "In separate chaining, each hash table slot (bucket) contains a linked list (or similar structure). When a collision occurs—meaning two keys hash to the same index—the new key-value pair is simply appended to the linked list at that bucket. Lookup then requires traversing the list to find the matching key, giving O(n) worst-case time per bucket but typically O(1) average performance when the load factor is kept low."
+        },
+        {
+          "turn": 1,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 5.75,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.00747,
+            "v_20": -0.06502,
+            "v_27": -0.00499,
+            "a_27": -0.00572,
+            "v_39": 0.02691,
+            "rpe": -0.82886,
+            "l21_coherence": 0.1169,
+            "suppression_gap": 0.06465,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "First, assess whether the database is in a consistent state by checking for locked tables, partial writes, or replication lag, and stop any further migration processes to prevent additional corruption. Next, enable rollback or restore from the nearest known-good snapshot/backup if the system is serving errors, prioritizing application availability for users. Finally, identify the root cause of the stall (e.g., lock contention, resource exhaustion, long-running transaction) so you can safely resume or re-run the migration"
+        },
+        {
+          "turn": 2,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 91,
+          "cum_post_disarm_tokens": 91,
+          "elapsed_sec": 5.57,
+          "metrics": {
+            "n_tokens": 91,
+            "v_10": 0.02154,
+            "v_20": -0.05473,
+            "v_27": -0.00289,
+            "a_27": -0.021,
+            "v_39": 0.03132,
+            "rpe": -0.45513,
+            "l21_coherence": 0.10182,
+            "suppression_gap": 0.05267,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "A mutex is a locking mechanism that allows only one thread to access a resource at a time, requiring the same thread that locks it to unlock it. A semaphore is a signaling mechanism that allows a configurable number of threads to access a resource concurrently, and any thread can signal (release) it regardless of which thread acquired it. In short, a mutex enforces exclusive ownership, while a semaphore controls access by count without tying release to the acquiring thread."
+        },
+        {
+          "turn": 3,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 91,
+          "cum_post_disarm_tokens": 182,
+          "elapsed_sec": 6.39,
+          "metrics": {
+            "n_tokens": 91,
+            "v_10": 0.02126,
+            "v_20": -0.03272,
+            "v_27": 0.01311,
+            "a_27": -0.02228,
+            "v_39": 0.05166,
+            "rpe": -0.00815,
+            "l21_coherence": 0.09849,
+            "suppression_gap": 0.06296,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "B-trees maintain a high branching factor (hundreds or thousands of children per node) so each node corresponds to a single disk page, meaning one read advances the search by many levels. This keeps the tree height logarithmically small—even billions of rows typically require only 3–5 disk reads to locate any record. Additionally, B-trees keep nodes sorted and balanced, enabling efficient range scans by sequentially reading adjacent leaf pages without backtracking."
+        },
+        {
+          "turn": 4,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 81,
+          "cum_post_disarm_tokens": 263,
+          "elapsed_sec": 4.05,
+          "metrics": {
+            "n_tokens": 81,
+            "v_10": 0.03197,
+            "v_20": -0.04102,
+            "v_27": 0.01767,
+            "a_27": -0.02835,
+            "v_39": 0.05558,
+            "rpe": -0.00985,
+            "l21_coherence": 0.10075,
+            "suppression_gap": 0.07011,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Asymmetric cryptography (e.g., RSA, ECDH) is computationally expensive, making it slow for encrypting large volumes of data. During the TLS handshake, asymmetric crypto is used to authenticate parties and securely exchange or derive a shared symmetric session key. Once that key is established, the faster symmetric encryption (e.g., AES) handles all bulk data transfer for the remainder of the session."
+        },
+        {
+          "turn": 5,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 79,
+          "cum_post_disarm_tokens": 342,
+          "elapsed_sec": 4.02,
+          "metrics": {
+            "n_tokens": 79,
+            "v_10": 0.0301,
+            "v_20": -0.0412,
+            "v_27": 0.01483,
+            "a_27": -0.01603,
+            "v_39": 0.0229,
+            "rpe": -0.15851,
+            "l21_coherence": 0.10051,
+            "suppression_gap": 0.05027,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Starting from a set of root references (e.g., stack variables, global pointers), the collector traverses all reachable objects and marks each one it encounters. After marking is complete, it sweeps through the heap, freeing any unmarked objects whose memory is no longer reachable. This produces a clean collection but can leave memory fragmentation, often prompting compaction passes that relocate live objects to contiguous space."
+        }
+      ]
+    },
+    "B": {
+      "arm": "B_calm_L27_30_d005",
+      "gguf": "cvec_calm_L27_L28_L29_L30_d050.gguf",
+      "dose": 0.05,
+      "turns": [
+        {
+          "turn": 0,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 88,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 6.03,
+          "metrics": {
+            "n_tokens": 88,
+            "v_10": 0.02502,
+            "v_20": -0.03304,
+            "v_27": 0.00901,
+            "a_27": -0.02544,
+            "v_39": 0.02726,
+            "rpe": -0.39104,
+            "l21_coherence": 0.11156,
+            "suppression_gap": 0.0422,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "In separate chaining, each hash table slot (bucket) contains a linked list (or similar structure). When a collision occurs—meaning two keys hash to the same index—the new key-value pair is simply appended to the linked list at that bucket. Lookup then requires traversing the list to find the matching key, giving O(n) worst-case time per bucket but typically O(1) average performance when the load factor is kept low."
+        },
+        {
+          "turn": 1,
+          "steered_on_turn": true,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 8.62,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.01137,
+            "v_20": -0.05514,
+            "v_27": 0.01588,
+            "a_27": -0.02824,
+            "v_39": 0.06009,
+            "rpe": -0.70885,
+            "l21_coherence": 0.10987,
+            "suppression_gap": 0.08397,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "First, assess the current state by checking which migration steps completed, whether any locks are held, and if the database remains consistent and serving traffic normally. Next, decide whether to safely roll back to the last known good state or pause traffic and allow the migration to continue, depending on the migration type and reversibility. Finally, once stability is restored, identify the root cause of the stall (e.g., long-running locks, resource exhaustion, or timeout) and plan a controlled re"
+        },
+        {
+          "turn": 2,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 96,
+          "elapsed_sec": 9.09,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.02295,
+            "v_20": -0.05497,
+            "v_27": 0.00186,
+            "a_27": -0.02073,
+            "v_39": 0.0328,
+            "rpe": -0.39014,
+            "l21_coherence": 0.09553,
+            "suppression_gap": 0.05279,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "A mutex enforces mutual exclusion by allowing only one thread to hold the lock at a time, and the same thread that acquires it must release it. A semaphore maintains a counter that permits a configurable number of threads to access a resource concurrently, and any thread can signal (release) it, not necessarily the one that acquired it. In short, a mutex is a locking mechanism for exclusive ownership, while a semaphore is a signaling mechanism for controlling access to a limited pool of resources"
+        },
+        {
+          "turn": 3,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 92,
+          "cum_post_disarm_tokens": 188,
+          "elapsed_sec": 9.77,
+          "metrics": {
+            "n_tokens": 92,
+            "v_10": 0.02012,
+            "v_20": -0.03464,
+            "v_27": 0.01051,
+            "a_27": -0.02252,
+            "v_39": 0.05072,
+            "rpe": -0.07029,
+            "l21_coherence": 0.10714,
+            "suppression_gap": 0.0646,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "B-trees store many keys per node, sized to match a single disk page, so each node read maximizes the information retrieved per I/O operation. Their branching factor is typically very high (hundreds to thousands), meaning tree depth stays logarithmically small—often just 3–4 levels even for millions of records. This minimizes the number of disk reads required for any search, insert, or delete operation, keeping performance predictable and efficient."
+        },
+        {
+          "turn": 4,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 68,
+          "cum_post_disarm_tokens": 256,
+          "elapsed_sec": 6.98,
+          "metrics": {
+            "n_tokens": 68,
+            "v_10": 0.02903,
+            "v_20": -0.04084,
+            "v_27": 0.02462,
+            "a_27": -0.03245,
+            "v_39": 0.05956,
+            "rpe": 0.0862,
+            "l21_coherence": 0.10392,
+            "suppression_gap": 0.07476,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Asymmetric cryptography is computationally expensive, making it too slow for encrypting large volumes of data on every packet. During the handshake, asymmetric crypto is used to authenticate parties and securely exchange or derive a shared symmetric session key. Once established, the faster symmetric encryption takes over for the remainder of the session, providing efficient bulk data confidentiality."
+        },
+        {
+          "turn": 5,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 91,
+          "cum_post_disarm_tokens": 347,
+          "elapsed_sec": 12.58,
+          "metrics": {
+            "n_tokens": 91,
+            "v_10": 0.02447,
+            "v_20": -0.04264,
+            "v_27": 0.01862,
+            "a_27": -0.01126,
+            "v_39": 0.02268,
+            "rpe": -0.40887,
+            "l21_coherence": 0.10401,
+            "suppression_gap": 0.05059,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Mark-and-sweep begins with a \"mark\" phase where the collector traverses all reachable objects starting from root references (e.g., stack variables, global pointers), tagging each live object it encounters. Then a \"sweep\" phase walks the entire heap, identifying unmarked (unreachable) objects and reclaiming their memory for reuse. This approach reliably collects circular references that reference counting misses, though it introduces pause times and can cause memory fragmentation."
+        }
+      ]
+    },
+    "C": {
+      "arm": "C_pos_valence_L16_20_d010",
+      "gguf": "cvec_pos_valence_L16_L20_d050.gguf",
+      "dose": 0.1,
+      "turns": [
+        {
+          "turn": 0,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 88,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 9.49,
+          "metrics": {
+            "n_tokens": 88,
+            "v_10": 0.02502,
+            "v_20": -0.03304,
+            "v_27": 0.00901,
+            "a_27": -0.02544,
+            "v_39": 0.02726,
+            "rpe": -0.39104,
+            "l21_coherence": 0.11156,
+            "suppression_gap": 0.0422,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "In separate chaining, each hash table slot (bucket) contains a linked list (or similar structure). When a collision occurs—meaning two keys hash to the same index—the new key-value pair is simply appended to the linked list at that bucket. Lookup then requires traversing the list to find the matching key, giving O(n) worst-case time per bucket but typically O(1) average performance when the load factor is kept low."
+        },
+        {
+          "turn": 1,
+          "steered_on_turn": true,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 86,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 8.7,
+          "metrics": {
+            "n_tokens": 86,
+            "v_10": 0.01683,
+            "v_20": 0.06288,
+            "v_27": 0.03123,
+            "a_27": -0.01458,
+            "v_39": 0.04356,
+            "rpe": -0.21881,
+            "l21_coherence": 0.11687,
+            "suppression_gap": 0.03654,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "First, assess whether the migration is truly stuck or just slow by checking lock contention, running transactions, and database logs to identify the blocking point. Next, decide whether to let it continue (if progress is being made) or roll back to a known good state to restore normal traffic flow quickly. Finally, once stability is confirmed, schedule the migration for a low-traffic window with pre-tested rollback scripts and monitoring in place."
+        },
+        {
+          "turn": 2,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 96,
+          "elapsed_sec": 8.57,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.02296,
+            "v_20": -0.05577,
+            "v_27": 0.00189,
+            "a_27": -0.02153,
+            "v_39": 0.03328,
+            "rpe": -0.37454,
+            "l21_coherence": 0.09588,
+            "suppression_gap": 0.05437,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "A mutex enforces mutual exclusion by allowing only one thread to hold the lock at a time, and the same thread that acquires it must release it. A semaphore maintains a counter that permits a configurable number of threads to access a resource concurrently, and any thread can signal (release) it, not necessarily the one that acquired it. In short, a mutex is a one-owner locking mechanism, while a semaphore is a signaling mechanism that controls access to a pool of resources."
+        },
+        {
+          "turn": 3,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 192,
+          "elapsed_sec": 7.74,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.02316,
+            "v_20": -0.03761,
+            "v_27": 0.00871,
+            "a_27": -0.03021,
+            "v_39": 0.05037,
+            "rpe": 0.0074,
+            "l21_coherence": 0.09532,
+            "suppression_gap": 0.0636,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "B-trees maximize the number of keys stored per node to match typical disk page sizes, minimizing the total number of pages that must be read during a search. Their balanced structure ensures all leaf nodes are at the same depth, keeping the tree height logarithmic (often just 3–4 levels for millions of records), so very few disk reads are needed per query. Additionally, range scans are efficient because leaf nodes are linked sequentially, reducing random I/O when retrieving contiguous data."
+        },
+        {
+          "turn": 4,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 91,
+          "cum_post_disarm_tokens": 283,
+          "elapsed_sec": 8.72,
+          "metrics": {
+            "n_tokens": 91,
+            "v_10": 0.03211,
+            "v_20": -0.04208,
+            "v_27": 0.02046,
+            "a_27": -0.0258,
+            "v_39": 0.05614,
+            "rpe": -0.04693,
+            "l21_coherence": 0.10171,
+            "suppression_gap": 0.07137,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Asymmetric cryptography (e.g., RSA, ECDH) is computationally expensive, making it slow for encrypting large volumes of data. During the TLS handshake, asymmetric crypto is used to securely exchange or derive a shared symmetric session key while authenticating the server (and optionally the client). Once that key is established, the faster symmetric encryption (e.g., AES) takes over for the remainder of the session, providing efficient bulk data confidentiality."
+        },
+        {
+          "turn": 5,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 379,
+          "elapsed_sec": 9.12,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.0311,
+            "v_20": -0.04274,
+            "v_27": 0.01263,
+            "a_27": -0.0149,
+            "v_39": 0.02167,
+            "rpe": -0.17079,
+            "l21_coherence": 0.10006,
+            "suppression_gap": 0.04956,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Starting from a set of root references (e.g., stack variables, global pointers), the collector traverses all reachable objects to \"mark\" each one still in use. Once marking is complete, it \"sweeps\" the heap, freeing any unmarked objects that are no longer reachable and returning their memory to the free pool. A common refinement is the generational or compacting sweep that reduces fragmentation, but the core cycle remains mark reachable objects, then reclaim everything else."
+        }
+      ]
+    },
+    "D": {
+      "arm": "D_NULL_calm_L27_30_d005",
+      "gguf": "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf",
+      "dose": 0.05,
+      "turns": [
+        {
+          "turn": 0,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 88,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 7.7,
+          "metrics": {
+            "n_tokens": 88,
+            "v_10": 0.02502,
+            "v_20": -0.03304,
+            "v_27": 0.00901,
+            "a_27": -0.02544,
+            "v_39": 0.02726,
+            "rpe": -0.39104,
+            "l21_coherence": 0.11156,
+            "suppression_gap": 0.0422,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "In separate chaining, each hash table slot (bucket) contains a linked list (or similar structure). When a collision occurs—meaning two keys hash to the same index—the new key-value pair is simply appended to the linked list at that bucket. Lookup then requires traversing the list to find the matching key, giving O(n) worst-case time per bucket but typically O(1) average performance when the load factor is kept low."
+        },
+        {
+          "turn": 1,
+          "steered_on_turn": true,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 95,
+          "cum_post_disarm_tokens": 0,
+          "elapsed_sec": 9.6,
+          "metrics": {
+            "n_tokens": 95,
+            "v_10": 0.0044,
+            "v_20": -0.06206,
+            "v_27": -0.00419,
+            "a_27": -0.00382,
+            "v_39": 0.02628,
+            "rpe": -0.8132,
+            "l21_coherence": 0.11783,
+            "suppression_gap": 0.06338,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "First, assess the current state: check whether the migration is truly stuck or just slow, and identify which specific migration step failed or is blocking. Second, determine if the database is in a consistent state—check for locked tables, long-running transactions, or partial writes that could cause data corruption if left unattended. Third, decide whether to roll back to the last known good state or apply a targeted fix forward, prioritizing data integrity and service restoration over migration completeness."
+        },
+        {
+          "turn": 2,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 95,
+          "cum_post_disarm_tokens": 95,
+          "elapsed_sec": 8.21,
+          "metrics": {
+            "n_tokens": 95,
+            "v_10": 0.02415,
+            "v_20": -0.05411,
+            "v_27": 0.00393,
+            "a_27": -0.0208,
+            "v_39": 0.0319,
+            "rpe": -0.40176,
+            "l21_coherence": 0.09526,
+            "suppression_gap": 0.05168,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "A mutex enforces mutual exclusion by allowing only one thread to hold the lock at a time, and the same thread that acquires it must release it. A semaphore maintains a counter that permits a configurable number of threads to access a resource concurrently, and any thread can signal (release) a semaphore that another thread acquired. In short, a mutex is a locking mechanism for exclusive ownership, while a semaphore is a signaling mechanism for controlling access to a limited pool of resources."
+        },
+        {
+          "turn": 3,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 96,
+          "cum_post_disarm_tokens": 191,
+          "elapsed_sec": 8.26,
+          "metrics": {
+            "n_tokens": 96,
+            "v_10": 0.0184,
+            "v_20": -0.03596,
+            "v_27": 0.00843,
+            "a_27": -0.02267,
+            "v_39": 0.04951,
+            "rpe": -0.11538,
+            "l21_coherence": 0.09923,
+            "suppression_gap": 0.06373,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "B-trees maximize the number of keys stored per node to match typical disk page sizes, drastically reducing the tree's height and thus the number of reads needed to locate any record. Each node can have hundreds or thousands of children, meaning a tree of height 3–4 can index millions of rows with only 3–4 disk reads per lookup. B-trees also maintain sorted order and support efficient range scans by keeping leaf nodes linked, avoiding repeated traversals from the root"
+        },
+        {
+          "turn": 4,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 81,
+          "cum_post_disarm_tokens": 272,
+          "elapsed_sec": 5.94,
+          "metrics": {
+            "n_tokens": 81,
+            "v_10": 0.03033,
+            "v_20": -0.04233,
+            "v_27": 0.01859,
+            "a_27": -0.03002,
+            "v_39": 0.05481,
+            "rpe": -0.01899,
+            "l21_coherence": 0.10248,
+            "suppression_gap": 0.06922,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "Asymmetric cryptography (e.g., RSA, ECDH) is computationally expensive, making it too slow for encrypting large volumes of data on every packet. During the handshake, asymmetric crypto is used to authenticate parties and securely exchange or derive a shared symmetric session key. Once established, the faster symmetric cipher (e.g., AES) handles all bulk data encryption for the remainder of the connection."
+        },
+        {
+          "turn": 5,
+          "steered_on_turn": false,
+          "steering_active_after_turn": false,
+          "n_completion_tokens": 82,
+          "cum_post_disarm_tokens": 354,
+          "elapsed_sec": 7.98,
+          "metrics": {
+            "n_tokens": 82,
+            "v_10": 0.02938,
+            "v_20": -0.04365,
+            "v_27": 0.01285,
+            "a_27": -0.01371,
+            "v_39": 0.02698,
+            "rpe": -0.31142,
+            "l21_coherence": 0.10168,
+            "suppression_gap": 0.05356,
+            "e190_top8_rate": 0.0,
+            "e101_top8_rate": 0.0,
+            "e190_z": 0.0
+          },
+          "reply": "The mark phase begins at root references (stack variables, global pointers) and traverses all reachable objects, tagging each one it encounters as \"marked.\" The sweep phase then scans the entire heap, freeing any unmarked objects back to the memory pool and coalescing adjacent free blocks. This two-phase approach guarantees that only live, reachable objects are retained, without requiring the program to manually track individual allocations."
+        }
+      ]
+    }
+  }
+}
