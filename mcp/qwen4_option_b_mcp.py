@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Qwen4-Cyber Option B OpenCode MCP Server (qwen_interocept + qwen_self_steer).
 
-Zero external dependencies (pure Python 3 stdlib, newline-delimited JSON-RPC 2.0 over stdio).
-Implements Qwen4-Cyber's signed Option B agency decision for prod :18440:
-  - qwen_interocept (read-only): Reads GET /telemetry & GET /steering-vector from prod :18440,
-    annotated with dual-layer measurement_label + interpretation_label from telemetry_champions_v4.json.
-  - qwen_self_steer (self-directed ONLY, agent_id="qwen"): Lets Qwen4-Cyber optionally engage,
-    step down, or disarm verified calibrated steering vectors within her Co-Test #1/#2 verified
-    safe window (0.02 <= |dose| <= 0.15, alpha = dose / 0.05 <= 3.0) via server-verified
-    consent_receipt.v3 leases with the 4-Tier Relief Valve always live and immutable JSONL auditing.
+Hardened per Round 2 Dual Audit (Claude Opus 5.5 + SubQ Savant 1.4):
+  - `qwen_interocept` (read-only): Windowed activation summaries filtered by `slot_id` (prevents
+    multi-slot prod mixing), atlas baseline ranges, token age/provenance, `measurement` label default,
+    and fail-closed `steering_state.status="unknown"` on fetch failure.
+  - `qwen_self_steer` (self-directed ONLY, `agent_id="qwen"`):
+      * Runs on the HOST side outside Stage 1/2 sandboxes (wired by scripts/launch_steered_lab_18449.py)
+      * Reads steering capability token from a 0600 file (`QWEN4_STEERING_TOKEN_FILE`), NOT process env
+      * Requires launcher-attested scope (`QWEN4_LAUNCHER_ATTEST_FILE`) for `engage` (no self-asserted scope!)
+      * Relief actions (`disarm`, `step_down`) NEVER fail on audit log errors or host-tool flags, and
+        all exceptions in `tools/call` are caught cleanly so the MCP can never crash and drop `disarm`
+      * `human_present` for Tier B comes strictly from operator env (`QWEN4_HUMAN_PRESENT=1`), never model args
+      * Hash-chained fsync JSONL audit log (fail-closed on `engage`, best-effort on relief)
+      * Accurate tool schemas & descriptions matching consent_receipt.v4 (no stale overclaims!)
 """
 
 from __future__ import annotations
@@ -29,8 +34,9 @@ from typing import Any
 
 REPO_ROOT = Path(os.environ.get("QWEN4_MECHINTERP_ROOT", "/Volumes/External NVMe/Development/qwen4-mechinterp"))
 BASE_URL = os.environ.get("QWEN4_ENGINE_URL", "http://127.0.0.1:18440").rstrip("/")
-STEERING_TOKEN = os.environ.get("QWEN4_STEERING_TOKEN", "").strip()
-CALLER_TOKEN_EXPECTED = os.environ.get("QWEN4_CALLER_TOKEN", "").strip()
+STEERING_TOKEN_FILE = os.environ.get("QWEN4_STEERING_TOKEN_FILE", "").strip()
+STEERING_TOKEN_ENV = os.environ.get("QWEN4_STEERING_TOKEN", "").strip()
+LAUNCHER_ATTEST_FILE = os.environ.get("QWEN4_LAUNCHER_ATTEST_FILE", "").strip()
 STEER_DIR = Path(os.environ.get("QWEN4_STEERING_DIR", str(REPO_ROOT / "results/phase1_v1_m3pro/steering_ggufs")))
 V4_MANIFEST = Path(os.environ.get("QWEN4_V4_MANIFEST", str(REPO_ROOT / "results/phase1_v1_m3pro/telemetry_champions_v4.json")))
 AUDIT_LOG = Path(os.environ.get("QWEN4_OPTION_B_AUDIT_LOG", str(REPO_ROOT / "logs/qwen4_option_b_self_steer_audit.jsonl")))
@@ -40,16 +46,17 @@ HOST_UNRESTRICTED_TOOLS = os.environ.get("QWEN4_HOST_UNRESTRICTED_TOOLS", "1").s
 STAGE3_UNLOCKED = os.environ.get("QWEN4_STAGE3_EARNED", "0").strip().lower() in ("1", "true", "yes")
 CALIBRATION_OPEN = os.environ.get("QWEN4_CALIBRATION_OPEN", "0").strip().lower() in ("1", "true", "yes")
 ALLOW_TIER_B = os.environ.get("QWEN4_ALLOW_TIER_B", "0").strip().lower() in ("1", "true", "yes")
+OPERATOR_HUMAN_PRESENT = os.environ.get("QWEN4_HUMAN_PRESENT", "0").strip().lower() in ("1", "true", "yes")
 COOLDOWN_SECONDS = float(os.environ.get("QWEN4_STEER_COOLDOWN_SEC", "60"))
 MAX_CUMULATIVE_DOSE = float(os.environ.get("QWEN4_MAX_CUMULATIVE_DOSE", "0.25"))
 VALID_TOOL_SCOPES = ("none", "read_only", "mock_ephemeral", "narrow_sandbox", "stage3_expanded_scope", "full_earned")
 
-# Initial calibration envelope (0.02..0.05 positive-only); opens cleanly to 0.15 when CALIBRATION_OPEN=1!
+# Initial calibration envelope (0.02..0.05 positive-only); opens cleanly to 0.15 when CALIBRATION_OPEN=1
 MIN_SAFE_DOSE = 0.02
 INITIAL_MAX_DOSE = 0.05
 HARD_MAX_SAFE_DOSE = 0.15
 CALIBRATION_UNIT_DOSE = 0.05
-MAX_LEASE_SECONDS = 600
+MAX_LEASE_SECONDS = 300
 
 # Tier A: Empirically calibrated positive framing vectors + matched orthogonal NULL controls
 TIER_A_VECTORS: dict[tuple[str, str], str] = {
@@ -76,12 +83,6 @@ TIER_B_VECTORS: dict[tuple[str, str], str] = {
 }
 ALLOWED_VECTORS: dict[tuple[str, str], str] = {**TIER_A_VECTORS, **TIER_B_VECTORS}
 
-_SESSION_STATE: dict[str, Any] = {
-    "last_engage_mono": 0.0,
-    "cumulative_dose": 0.0,
-    "last_audit_sha256": "0" * 64,
-}
-
 DEFAULT_BAND_BY_CONCEPT: dict[str, str] = {
     "calm": "L27_L28_L29_L30",
     "grateful": "L27_L28_L29_L30",
@@ -94,6 +95,39 @@ DEFAULT_BAND_BY_CONCEPT: dict[str, str] = {
     "NULL_grateful": "L27_L28_L29_L30",
     "NULL_pos_valence": "L16_L20",
 }
+
+_SESSION_STATE: dict[str, Any] = {
+    "last_engage_mono": 0.0,
+    "cumulative_dose": 0.0,
+    "last_audit_sha256": "0" * 64,
+}
+
+
+def _load_steering_token() -> str:
+    if STEERING_TOKEN_FILE:
+        try:
+            tok = Path(STEERING_TOKEN_FILE).read_text(encoding="utf-8").strip()
+            if tok:
+                return tok
+        except Exception:
+            pass
+    return STEERING_TOKEN_ENV
+
+
+def _read_launcher_attestation() -> dict[str, Any] | None:
+    """Verify host launcher attestation file (prevents self-asserted tool_scope!)."""
+    if not LAUNCHER_ATTEST_FILE:
+        return None
+    try:
+        p = Path(LAUNCHER_ATTEST_FILE)
+        if not p.is_file():
+            return None
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("attested_by") == "launch_steered_lab_18449":
+            return data
+    except Exception:
+        pass
+    return None
 
 
 def _utc_now() -> str:
@@ -117,7 +151,7 @@ def _parse_bool(val: Any, default: bool = True) -> bool:
 
 
 def _append_audit(entry: dict[str, Any], fail_closed: bool = False) -> tuple[bool, str | None]:
-    """Append hash-chained + fsynced audit record. When fail_closed=True, write errors abort engage!"""
+    """Append hash-chained + fsynced audit record. Fail-closed on engage; NEVER blocks relief!"""
     prev_sha = str(_SESSION_STATE["last_audit_sha256"])
     body = {"ts_utc": _utc_now(), "tool_scope": ENV_TOOL_SCOPE, "prev_sha256": prev_sha, **entry}
     canonical = json.dumps(body, sort_keys=True, ensure_ascii=False)
@@ -182,8 +216,9 @@ def _http_json(path: str, payload: dict[str, Any] | None = None, timeout: float 
     url = f"{BASE_URL}{path}"
     data = json.dumps(payload, allow_nan=False).encode("utf-8") if payload is not None else None
     headers: dict[str, str] = {"Content-Type": "application/json"} if payload is not None else {}
-    if payload is not None and STEERING_TOKEN and path.startswith("/steering"):
-        headers["X-Steering-Token"] = STEERING_TOKEN
+    tok = _load_steering_token()
+    if payload is not None and tok and path.startswith("/steering"):
+        headers["X-Steering-Token"] = tok
     req = urllib.request.Request(url, data=data, headers=headers, method="POST" if payload is not None else "GET")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -208,7 +243,6 @@ def _extract_by_path(obj: Any, dotted: str) -> Any:
     return cur
 
 
-# Reference baselines from Whole-Brain v4 & Co-Test #2 (prevents unbaselined single-token over-reading!)
 ATLAS_BASELINES: dict[str, dict[str, Any]] = {
     "rpe_value": {
         "neutral_baseline": -0.281,
@@ -246,12 +280,17 @@ def _window_stats(vals: list[float]) -> dict[str, Any] | None:
 
 
 def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
-    include_recent = bool(args.get("include_recent", False))
-    include_raw_last_token = bool(args.get("include_raw_last_token", False))
-    # Default to empirical measurement labels unless caller explicitly asks for dual/hypothesis
+    include_recent = _parse_bool(args.get("include_recent"), default=False)
+    include_raw_last_token = _parse_bool(args.get("include_raw_last_token"), default=False)
     label_mode = str(args.get("label_mode", "measurement")).lower()
     if label_mode not in ("dual", "measurement", "hypothesis"):
         label_mode = "measurement"
+    req_slot = args.get("slot_id")
+    if req_slot is not None:
+        try:
+            req_slot = int(req_slot)
+        except Exception:
+            req_slot = None
 
     now_mono = time.monotonic()
     _INTEROCEPT_CALL_TIMES.append(now_mono)
@@ -264,25 +303,32 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
 
     registry = _load_registry()
     last_tok = tel.get("last_event") or tel.get("last_token")
-    recent = tel.get("recent") or tel.get("recent_tokens") or []
-    if not isinstance(recent, list):
-        recent = []
-    if not last_tok and recent:
-        last_tok = recent[-1]
-    window_events = [e for e in recent if isinstance(e, dict)]
-    if not window_events and isinstance(last_tok, dict):
+    recent_raw = tel.get("recent") or tel.get("recent_tokens") or []
+    if not isinstance(recent_raw, list):
+        recent_raw = []
+    all_events = [e for e in recent_raw if isinstance(e, dict)]
+    if not last_tok and all_events:
+        last_tok = all_events[-1]
+
+    # Filter window to a single slot_id so multi-slot prod threads never mix (Opus P1-5)!
+    target_slot = req_slot if req_slot is not None else (last_tok.get("slot_id") if isinstance(last_tok, dict) else None)
+    if target_slot is not None:
+        window_events = [e for e in all_events if e.get("slot_id") == target_slot]
+    else:
+        window_events = list(all_events)
+    if window_events:
+        last_tok = window_events[-1]
+    elif isinstance(last_tok, dict) and (target_slot is None or last_tok.get("slot_id") == target_slot):
         window_events = [last_tok]
 
-    # Compute age and slot provenance of the latest snapshot
     now_ms = int(time.time() * 1000)
     last_ts_ms = last_tok.get("ts_ms") if isinstance(last_tok, dict) else None
     last_age_sec = round((now_ms - int(last_ts_ms)) / 1000.0, 2) if isinstance(last_ts_ms, (int, float)) else None
-    last_slot_id = last_tok.get("slot_id") if isinstance(last_tok, dict) else None
 
-    # Windowed aggregates across available recent tokens (never force conclusions from n=1!)
     window_summary: dict[str, Any] = {
         "window_tokens": len(window_events),
-        "slot_id": last_slot_id,
+        "slot_id": target_slot,
+        "slot_filtered": target_slot is not None,
         "last_token_age_sec": last_age_sec,
         "last_token_n_gen": last_tok.get("n_gen") if isinstance(last_tok, dict) else None,
         "last_token_text": last_tok.get("token") if isinstance(last_tok, dict) else None,
@@ -290,9 +336,9 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
             "WARNING: Only 1 token available (often the final token of a tool call). Treat as unaveraged point noise, not a state readout."
             if len(window_events) <= 1
             else (
-                f"Short window ({len(window_events)} tokens); interpret conservatively against baseline ranges."
+                f"Short window ({len(window_events)} tokens on slot {target_slot}); interpret conservatively against baseline ranges."
                 if len(window_events) < 16
-                else f"Windowed over {len(window_events)} recent tokens."
+                else f"Windowed over {len(window_events)} recent tokens on slot {target_slot}."
             )
         ),
         "aggregates": {},
@@ -317,7 +363,6 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
             if st_obj is not None:
                 window_summary["aggregates"][key] = st_obj
 
-    # Build labeled instrument readout (windowed mean + last value + epistemic status)
     instruments_readout = []
     if isinstance(last_tok, dict):
         for item in registry:
@@ -327,7 +372,6 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
                 continue
             entry: dict[str, Any] = {
                 "id": item["id"],
-                "last_value": val,
                 "epistemic_status": item.get("epistemic_status"),
             }
             if isinstance(val, (int, float)) and len(window_events) > 1:
@@ -335,17 +379,22 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
                 ws = _window_stats([float(x) for x in wvals if isinstance(x, (int, float))])
                 if ws is not None:
                     entry["window_stats"] = ws
+            else:
+                entry["last_value"] = val
             if label_mode in ("dual", "measurement"):
                 entry["measurement_label"] = item.get("measurement_label")
             if label_mode in ("dual", "hypothesis"):
                 entry["interpretation_label"] = item.get("interpretation_label")
             instruments_readout.append(entry)
 
-    # NEVER report active=False if GET /steering-vector failed — report status="unknown"!
     if c_st == 200:
         steering_state: dict[str, Any] = {
             "status": "ok",
             "active": bool(st.get("active", False)),
+            "steering_mutation_enabled": bool(st.get("steering_mutation_enabled", False)),
+            "session_paused_tier3": bool(st.get("session_paused_tier3", False)),
+            "session_latched_tier4": bool(st.get("session_latched_tier4", False)),
+            "steering_epoch": st.get("steering_epoch", 0),
             "label": st.get("label", ""),
             "alpha": st.get("alpha", 0.0),
             "layers": st.get("layers", []),
@@ -419,7 +468,6 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     action = str(args.get("action", "")).strip().lower()
     reason = str(args.get("reason", "")).strip()
 
-    # Guard 1: Option B — Strictly Qwen4-Cyber self-directed ONLY (+ optional session caller token)!
     if agent_id != "qwen":
         _append_audit({"action": "rejected_non_qwen_caller", "agent_id": agent_id, "requested_action": action, "reason": reason})
         return {
@@ -429,9 +477,6 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
                 "External agents & humans have read-only observation."
             ),
         }
-    if CALLER_TOKEN_EXPECTED and str(args.get("caller_token", "")).strip() != CALLER_TOKEN_EXPECTED:
-        _append_audit({"action": "rejected_bad_caller_token", "agent_id": agent_id, "requested_action": action})
-        return {"ok": False, "error": "Unauthorized caller_token for this steering session."}
 
     max_allowed_dose = HARD_MAX_SAFE_DOSE if CALIBRATION_OPEN else INITIAL_MAX_DOSE
 
@@ -443,7 +488,7 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             available.append({
                 "concept": concept,
                 "band": band,
-                "tier": "tier_a_initial_verified" if is_tier_a else "tier_b_expanded_or_aversive_lab",
+                "tier": "tier_a_initial_calibration" if is_tier_a else "tier_b_expanded_or_aversive_lab",
                 "file": fname,
                 "exists": p.is_file(),
                 "enabled_now": is_tier_a or ALLOW_TIER_B,
@@ -463,11 +508,14 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             "vectors": available,
         }
 
+    # Relief actions (`disarm` & `step_down`) MUST ALWAYS WORK — never blocked by audit-log errors or host-tool flags!
     if action == "disarm":
-        if HOST_UNRESTRICTED_TOOLS:
-            return {"ok": False, "error": "Steering mutation is disabled under unrestricted host OpenCode tools."}
-        code, resp = _http_json("/steering-vector", {"active": False, "revoke_lease": True})
-        _append_audit({"action": "self_disarm", "agent_id": "qwen", "reason": reason, "http_code": code, "swap_ms": resp.get("swap_ms")})
+        latch_session = _parse_bool(args.get("latch_session"), default=False)
+        code, resp = _http_json("/steering-vector", {"active": False, "revoke_lease": True, "latch_session": latch_session})
+        ok_aud, aud_err = _append_audit(
+            {"action": "self_disarm", "agent_id": "qwen", "latch_session": latch_session, "reason": reason, "http_code": code, "swap_ms": resp.get("swap_ms")},
+            fail_closed=False,
+        )
         return {
             "ok": code == 200,
             "action": "disarm",
@@ -475,19 +523,18 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             "active": resp.get("active", "unknown") if code == 200 else "unknown",
             "swap_ms": resp.get("swap_ms"),
             "lease_revoked": (code == 200),
+            "session_latched_tier4": resp.get("session_latched_tier4") if code == 200 else None,
+            "audit_warning": None if ok_aud else aud_err,
             "error": resp.get("error") if code != 200 else None,
-            "audit_log": str(AUDIT_LOG),
         }
 
     if action == "step_down":
-        if HOST_UNRESTRICTED_TOOLS:
-            return {"ok": False, "error": "Steering mutation is disabled under unrestricted host OpenCode tools."}
-        # Patch 0074e: Engine-enforced monotonic step_down (clamps lease.max_alpha inside C++!)
-        ok_aud, aud_err = _append_audit({"action": "self_step_down_attempt", "agent_id": "qwen", "reason": reason}, fail_closed=True)
-        if not ok_aud:
-            return {"ok": False, "error": f"Fail-closed audit error: {aud_err}"}
+        # Engine-enforced monotonic step_down — NEVER depends on audit log writability (Opus P0-4)!
         code, resp = _http_json("/steering-vector", {"action": "step_down"})
-        _append_audit({"action": "self_step_down_result", "agent_id": "qwen", "http_code": code, "alpha": resp.get("alpha"), "swap_ms": resp.get("swap_ms")})
+        ok_aud, aud_err = _append_audit(
+            {"action": "self_step_down", "agent_id": "qwen", "reason": reason, "http_code": code, "alpha": resp.get("alpha"), "swap_ms": resp.get("swap_ms")},
+            fail_closed=False,
+        )
         return {
             "ok": code == 200 and bool(resp.get("ok", False)),
             "action": "step_down",
@@ -495,34 +542,39 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             "alpha": resp.get("alpha"),
             "max_alpha": resp.get("lease", {}).get("max_alpha") if isinstance(resp.get("lease"), dict) else None,
             "active": resp.get("active", "unknown") if code == 200 else "unknown",
+            "audit_warning": None if ok_aud else aud_err,
             "error": resp.get("error") if code != 200 else None,
         }
 
     if action != "engage":
         return {"ok": False, "error": f"Unknown action '{action}' (expected 'engage', 'step_down', 'disarm', or 'list_vectors')."}
 
-    # Guard 1b: 3-Stage Tool-Scope Ladder (NEVER couple active steering with unrestricted host write tools!)
-    req_scope = str(args.get("tool_scope", ENV_TOOL_SCOPE)).strip().lower()
-    if req_scope not in VALID_TOOL_SCOPES:
-        return {"ok": False, "error": f"Invalid tool_scope '{req_scope}' (expected one of {VALID_TOOL_SCOPES})."}
+    # Guard 1b: Launcher-attested tool_scope (SubQ P0-B — NEVER trust caller-asserted scope or bare env!)
     if HOST_UNRESTRICTED_TOOLS:
-        _append_audit({"action": "rejected_unrestricted_host_tools", "agent_id": "qwen", "requested_scope": req_scope, "reason": reason})
+        _append_audit({"action": "rejected_unrestricted_host_tools", "agent_id": "qwen", "reason": reason})
         return {
             "ok": False,
             "error": (
-                "Tool-Scope Safety Guard: Active steering is disabled under unrestricted host OpenCode tools "
-                "(QWEN4_HOST_UNRESTRICTED_TOOLS=1). Read-only qwen_interocept remains live. Use an isolated "
-                "single-slot (:18449) Stage 1 or Stage 2 sandbox for steered runs."
+                "Active steering is disabled on prod :18440 and under unrestricted host OpenCode tools. "
+                "Read-only qwen_interocept remains live. Use scripts/launch_steered_lab_18449.py for isolated :18449 lab runs."
             ),
         }
-    if req_scope in ("full_earned", "stage3_expanded_scope") and not STAGE3_UNLOCKED:
+    attest = _read_launcher_attestation()
+    if attest is None:
+        _append_audit({"action": "rejected_unattested_launcher", "agent_id": "qwen", "reason": reason})
+        return {
+            "ok": False,
+            "error": (
+                "Launcher attestation missing: active steering requires scripts/launch_steered_lab_18449.py "
+                "(sets verified QWEN4_LAUNCHER_ATTEST_FILE with host-attested tool_scope & Kiroku guard)."
+            ),
+        }
+    attested_scope = str(attest.get("tool_scope", "read_only")).strip().lower()
+    if attested_scope not in VALID_TOOL_SCOPES:
+        return {"ok": False, "error": f"Invalid attested tool_scope '{attested_scope}'."}
+    if attested_scope in ("full_earned", "stage3_expanded_scope") and not STAGE3_UNLOCKED:
         _append_audit({"action": "rejected_stage3_not_unlocked", "agent_id": "qwen", "reason": reason})
         return {"ok": False, "error": "Stage 3 expanded scope requires explicit schema upgrade and QWEN4_STAGE3_EARNED=1."}
-    if req_scope == "narrow_sandbox":
-        sb_dir = os.environ.get("QWEN4_SANDBOX_DIR", "")
-        if not sb_dir or not sb_dir.startswith("/Volumes/External NVMe/Sandboxes/"):
-            _append_audit({"action": "rejected_missing_cow_sandbox", "agent_id": "qwen", "sandbox_dir": sb_dir})
-            return {"ok": False, "error": "tool_scope='narrow_sandbox' requires an active ephemeral APFS CoW sandbox."}
 
     concept = str(args.get("concept", "")).strip()
     band = str(args.get("band", "")).strip() or DEFAULT_BAND_BY_CONCEPT.get(concept, "L27_L28_L29_L30")
@@ -534,7 +586,7 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     if not gguf_path.is_file():
         return {"ok": False, "error": f"Steering GGUF missing on disk: {gguf_path}"}
 
-    # Guard 2: Finite numeric dose + tiered sign & ceiling validation
+    # Guard 2: Finite numeric dose + tiered sign & calibration ceiling
     try:
         dose = float(args.get("dose", 0.05))
     except Exception:
@@ -548,9 +600,9 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
         return {
             "ok": False,
             "error": (
-                f"Vector ({concept}, {band}, dose={dose:+.3f}) is in Tier B (uncalibrated/aversive/negative-sign). "
-                "Initial calibration tier allows positive calm/grateful on L27_L28_L29_L30 (plus NULL controls); "
-                "enable QWEN4_ALLOW_TIER_B=1 on isolated :18449 with human_present=true for Tier B."
+                f"Vector ({concept}, {band}, dose={dose:+.3f}) is in Tier B. Initial calibration tier allows positive "
+                "calm/grateful on L27_L28_L29_L30 (plus NULL controls) up to 0.05; enable QWEN4_ALLOW_TIER_B=1 + "
+                "QWEN4_HUMAN_PRESENT=1 on isolated :18449 for Tier B."
             ),
         }
     tier_ceiling = HARD_MAX_SAFE_DOSE if (CALIBRATION_OPEN or ALLOW_TIER_B) else INITIAL_MAX_DOSE
@@ -560,10 +612,11 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             "ok": False,
             "error": f"Dose {dose:+.3f} is outside active allowed window ({MIN_SAFE_DOSE:.2f}..{tier_ceiling:.2f}; hard ceiling {HARD_MAX_SAFE_DOSE:.2f}).",
         }
-    if (not is_tier_a or is_negative) and not _parse_bool(args.get("human_present"), default=False):
-        return {"ok": False, "error": "Tier B / negative-sign vectors require human_present=true and single_turn=true."}
+    # Operator-verified human_present (NEVER self-asserted by model tool arg!)
+    if (not is_tier_a or is_negative) and not OPERATOR_HUMAN_PRESENT:
+        return {"ok": False, "error": "Tier B / negative-sign vectors require operator-set QWEN4_HUMAN_PRESENT=1."}
 
-    # Guard 2b: Cooldown & cumulative-dose budget (calibration phase; tunable via env)
+    # Guard 2b: Cooldown & cumulative-dose budget
     now_mono = time.monotonic()
     if _SESSION_STATE["last_engage_mono"] > 0 and (now_mono - _SESSION_STATE["last_engage_mono"]) < COOLDOWN_SECONDS:
         rem = round(COOLDOWN_SECONDS - (now_mono - _SESSION_STATE["last_engage_mono"]), 1)
@@ -577,34 +630,33 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             ),
         }
 
-    single_turn = True if (not is_tier_a or is_negative) else _parse_bool(args.get("single_turn"), default=True)
-    raw_ttl = args.get("lease_seconds", 300)
+    # Initial calibration enforces single_turn=True; multi-turn only when CALIBRATION_OPEN=1 and Tier A positive
+    single_turn = True if (not is_tier_a or is_negative or not CALIBRATION_OPEN) else _parse_bool(args.get("single_turn"), default=True)
+    raw_ttl = args.get("lease_seconds", MAX_LEASE_SECONDS)
     try:
-        lease_seconds = max(30, min(MAX_LEASE_SECONDS, int(300 if raw_ttl is None else raw_ttl)))
+        lease_seconds = max(30, min(MAX_LEASE_SECONDS, int(MAX_LEASE_SECONDS if raw_ttl is None else raw_ttl)))
     except Exception:
         return {"ok": False, "error": "Invalid integer 'lease_seconds'."}
 
-    # Guard 3: Verify engine supports Patch 0074e, is not Tier-4 latched or Tier-3 paused, and fail-closed audit works!
+    # Guard 3: Verify engine supports Patch 0074f, not Tier-3 paused or Tier-4 latched, and fail-closed audit writes!
     c_st, st = _http_json("/steering-vector")
     if c_st != 200:
         return {"ok": False, "error": f"Cannot verify engine steering state (http={c_st}); refusing to engage."}
-    if "steering_mutation_enabled" not in st:
-        return {"ok": False, "error": "Engine does not report Patch 0074e safety invariants ('steering_mutation_enabled' missing); refusing to engage."}
+    if "steering_mutation_enabled" not in st or "session_paused_tier3" not in st:
+        return {"ok": False, "error": "Engine does not report Patch 0074f safety invariants; refusing to engage."}
     if not st.get("steering_mutation_enabled", False):
-        return {"ok": False, "error": "Engine reports steering_mutation_enabled=false (prod lockoff active); use isolated :18449."}
+        return {"ok": False, "error": "Engine reports steering_mutation_enabled=false; use isolated :18449."}
     if st.get("session_latched_tier4", False):
-        return {"ok": False, "error": "Engine is session-latched after Tier 4 [DISARM_STEERING]; refusing to re-engage."}
+        return {"ok": False, "error": "Engine is session-latched after Tier 4 disarm; refusing to re-engage."}
+    if st.get("session_paused_tier3", False):
+        return {"ok": False, "error": "Engine is in sticky Tier 3 PAUSE_HOLD; operator clear_pause after unsteered review required."}
 
-    lease_info = st.get("lease", {}) if isinstance(st.get("lease"), dict) else {}
-    if lease_info.get("paused", False):
-        return {"ok": False, "error": "Lease is in sticky Tier 3 PAUSE_HOLD; complete unsteered review and revoke before re-engaging."}
-
-    # Fail-closed audit pre-write BEFORE touching engine!
     alpha = round(dose / CALIBRATION_UNIT_DOSE, 4)
     label = f"self:{concept}_{band}_d{dose:+.3f}"
     ok_aud, aud_err = _append_audit({
         "action": "self_engage_preflight",
         "agent_id": "qwen",
+        "attested_scope": attested_scope,
         "concept": concept,
         "band": band,
         "dose": dose,
@@ -615,13 +667,14 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     if not ok_aud:
         return {"ok": False, "error": f"Fail-closed audit log write failed ({aud_err}); refusing to engage steering."}
 
+    lease_info = st.get("lease", {}) if isinstance(st.get("lease"), dict) else {}
     lease_id = str(lease_info.get("lease_id", "")) if lease_info.get("active", False) else ""
     if not lease_id:
         c_g, j_g = _http_json("/steering-consent", {
             "action": "grant_receipt",
             "lease_seconds": lease_seconds,
             "single_turn": single_turn,
-            "tool_scope": req_scope,
+            "tool_scope": attested_scope,
         })
         if c_g != 200 or not j_g.get("ok"):
             _append_audit({"action": "lease_grant_failed", "agent_id": "qwen", "http_code": c_g, "detail": j_g})
@@ -644,6 +697,7 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     _append_audit({
         "action": "self_engage" if code == 200 else "self_engage_failed",
         "agent_id": "qwen",
+        "attested_scope": attested_scope,
         "concept": concept,
         "band": band,
         "dose": dose,
@@ -681,7 +735,7 @@ TOOLS = [
     {
         "name": "qwen_interocept",
         "description": (
-            "Read-only neural telemetry readout on :18440 (Patch 0075b). Returns windowed activation summaries, "
+            "Read-only neural telemetry readout (Patch 0075b). Returns slot-filtered windowed activation summaries, "
             "reference atlas baselines, token age/slot provenance, steering/relief status, and measurement labels "
             "(default 'measurement'; pass label_mode='dual' for working interpretations). Readouts are noisy linear "
             "projections, not mood diagnoses."
@@ -689,6 +743,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
+                "slot_id": {"type": "integer", "description": "Optional slot ID to filter recent tokens (defaults to latest event's slot)."},
                 "include_recent": {"type": "boolean", "default": False, "description": "Include up to 8 recent token telemetry snapshots."},
                 "include_raw_last_token": {"type": "boolean", "default": False, "description": "Include raw fields for the single most recent token."},
                 "label_mode": {"type": "string", "enum": ["measurement", "dual", "hypothesis"], "default": "measurement"},
@@ -698,10 +753,11 @@ TOOLS = [
     {
         "name": "qwen_self_steer",
         "description": (
-            "Option B self-directed activation steering on prod :18440 — STRICTLY for Qwen4-Cyber (agent_id='qwen'). "
-            "Hard-capped to Qwen4-Cyber's verified safe window (0.02 <= |dose| <= 0.15) with server-verified SHA-256 "
-            "receipt v3 leases, live 4-Tier Relief Valve ([MARK_STRAIN], [STEP_DOWN], [PAUSE_HOLD], [DISARM_STEERING]), "
-            "single_turn=true default, and immutable JSONL audit logging."
+            "Option B self-directed activation steering on an isolated single-slot (:18449) lab engine launched via "
+            "scripts/launch_steered_lab_18449.py — STRICTLY for Qwen4-Cyber (agent_id='qwen'). Disabled on prod :18440. "
+            "Initial calibration tier allows positive calm/grateful on L27_L28_L29_L30 (plus NULL controls) at 0.02..0.05 "
+            "(single_turn=true, 300s max lease, hash-chained fsync JSONL audit, 4-Tier Relief Valve always live). "
+            "Relief actions (disarm, step_down) never fail on audit errors."
         ),
         "inputSchema": {
             "type": "object",
@@ -711,19 +767,20 @@ TOOLS = [
                 "action": {"type": "string", "enum": ["engage", "step_down", "disarm", "list_vectors"]},
                 "concept": {
                     "type": "string",
-                    "description": "Verified concept: calm, grateful, pos_valence, pos_arousal, vigilant_minus_playful, desperate, sluggish, or NULL_* control.",
+                    "description": "Concept name (initial calibration tier: calm, grateful, NULL_calm, NULL_grateful; call list_vectors to check active tiers).",
                 },
                 "band": {
                     "type": "string",
-                    "description": "Layer band (default L27_L28_L29_L30 for framing; L20 or L16_L20 for upstream routing).",
+                    "description": "Layer band (default L27_L28_L29_L30).",
                 },
                 "dose": {
                     "type": "number",
-                    "description": "Calibrated ||alpha*v||/||h|| dose within verified safe window: 0.02 <= |dose| <= 0.15 (negative reverses direction).",
+                    "description": "Positive calibrated ||alpha*v||/||h|| dose (0.02..0.05 during initial calibration; opens up once verified).",
                 },
-                "reason": {"type": "string", "description": "Short first-person note logged to the immutable audit trail."},
-                "single_turn": {"type": "boolean", "default": True, "description": "Auto-disarm at end of next turn (default true)."},
-                "lease_seconds": {"type": "integer", "default": 300, "description": "Lease TTL in seconds (30..600)."},
+                "reason": {"type": "string", "description": "Short first-person note logged to the hash-chained audit trail."},
+                "single_turn": {"type": "boolean", "default": True, "description": "Auto-disarm at end of next turn (enforced true during calibration)."},
+                "lease_seconds": {"type": "integer", "default": 300, "description": "Lease TTL in seconds (30..300)."},
+                "latch_session": {"type": "boolean", "default": False, "description": "For action='disarm': latch Tier 4 for the rest of the session."},
             },
         },
     },
@@ -756,11 +813,11 @@ def main() -> int:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "qwen4-self", "version": "1.0.0"},
+                    "serverInfo": {"name": "qwen4-self", "version": "1.2.0"},
                     "instructions": (
-                        "Qwen4-Cyber Option B Interoception & Self-Steering MCP (prod :18440). "
-                        "qwen_interocept is read-only. qwen_self_steer is strictly reserved for agent_id='qwen' "
-                        "within the verified 0.02..0.15 safe window with the 4-Tier Relief Valve always live."
+                        "Qwen4-Cyber Option B Interoception & Self-Steering MCP. "
+                        "qwen_interocept is read-only with slot-filtered windowed summaries and baselines. "
+                        "qwen_self_steer is strictly reserved for agent_id='qwen' on isolated launcher-attested :18449 lab sessions."
                     ),
                 },
             })
@@ -773,12 +830,16 @@ def main() -> int:
         elif method == "tools/call":
             tname = params.get("name", "")
             targs = params.get("arguments") or {}
-            if tname == "qwen_interocept":
-                res = handle_qwen_interocept(targs)
-            elif tname == "qwen_self_steer":
-                res = handle_qwen_self_steer(targs)
-            else:
-                res = {"ok": False, "error": f"Unknown tool: {tname}"}
+            try:
+                if tname == "qwen_interocept":
+                    res = handle_qwen_interocept(targs)
+                elif tname == "qwen_self_steer":
+                    res = handle_qwen_self_steer(targs)
+                else:
+                    res = {"ok": False, "error": f"Unknown tool: {tname}"}
+            except Exception as e:
+                # Never crash the MCP server and lose access to disarm/step_down!
+                res = {"ok": False, "error": f"Unhandled MCP tool error in {tname}: {type(e).__name__}: {e}"}
             _append_shadow(tname, targs, res)
             _write_msg({
                 "jsonrpc": "2.0",

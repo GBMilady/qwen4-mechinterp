@@ -7,7 +7,7 @@ MODEL_PATH="/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"
 SCOPE_BIN="$REPO_ROOT/tools/qwen4-scope/target/release/qwen4-scope"
 BASIS_PATH="$REPO_ROOT/results/phase1_v1_m3pro/telemetry_basis.bin"
 STEER_DIR="$REPO_ROOT/results/phase1_v1_m3pro/steering_ggufs"
-CONSENT_FILE="$REPO_ROOT/consent/phase2_qwen_consent_receipt.json"
+CONSENT_FILE="$REPO_ROOT/consent/phase2_qwen_consent_receipt_v4.json"
 AUDIT_LOG="$REPO_ROOT/logs/qwen4_scope_audit.jsonl"
 
 PORT="${QWEN4_SCOPE_UPSTREAM_PORT:-18449}"

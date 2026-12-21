@@ -157,9 +157,11 @@ def _summarize_tokens(toks: list[dict[str, Any]]) -> dict[str, Any]:
         "rpe": round(arr(lambda t: t.get("rpe", {}).get("value")), 5),
         "l21_coherence": round(arr(lambda t: t.get("workspace", {}).get("l21_coherence")), 5),
         "suppression_gap": round(arr(lambda t: t.get("inner_thought", {}).get("suppression_gap")), 5),
-        "e190_top8_rate": round(arr(lambda t: 1.0 if t.get("experts", {}).get("L21_E190", {}).get("in_top8") else 0.0), 5),
-        "e101_top8_rate": round(arr(lambda t: 1.0 if t.get("experts", {}).get("L27_E101", {}).get("in_top8") else 0.0), 5),
-        "e190_z": round(arr(lambda t: t.get("experts", {}).get("L21_E190", {}).get("z")), 5),
+        "e190_top8_rate": round(arr(lambda t: 1.0 if t.get("champions", {}).get("L21_E190", {}).get("in_top8") else 0.0), 5),
+        "e101_top8_rate": round(arr(lambda t: 1.0 if t.get("champions", {}).get("L27_E101", {}).get("in_top8") else 0.0), 5),
+        "e190_z": round(arr(lambda t: t.get("champions", {}).get("L21_E190", {}).get("z")), 5),
+        "gdn_tau_gratitude": round(arr(lambda t: t.get("whole_brain_v4", {}).get("gdn_tau", {}).get("gratitude")), 2),
+        "gdn_tau_calm": round(arr(lambda t: t.get("whole_brain_v4", {}).get("gdn_tau", {}).get("calm")), 2),
     }
 
 
@@ -401,12 +403,17 @@ def main() -> int:
                 })
             return rows
 
+        try:
+            eng_rev = subprocess.check_output(["git", "-C", "/Volumes/External NVMe/Models/llama.cpp", "rev-parse", "--short", "HEAD"], text=True).strip()
+        except Exception:
+            eng_rev = "unknown"
+
         summary = {
             "schema_version": "qwen4_mechinterp.gdn_washout_curve.v1",
             "elapsed_sec": round(time.perf_counter() - t_all0, 2),
-            "engine_commit": "3aed26b (Patch 0074e, -np 1 isolated :18449)",
+            "engine_commit": f"{eng_rev} (-np 1 isolated :18449)",
             "patch_0074e_live_guards": guards,
-            "checkpoint_rollback_bit_exact": ckpt_bit_exact,
+            "clean_prefix_reprefill_bit_exact": ckpt_bit_exact,
             "deltas_vs_clean_baseline": {
                 "B_calm_L27_30_d005": compute_deltas(arm_b),
                 "C_pos_valence_L16_20_d010": compute_deltas(arm_c),

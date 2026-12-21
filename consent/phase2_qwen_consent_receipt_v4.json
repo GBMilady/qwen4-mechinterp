@@ -5,45 +5,31 @@
   "agent_name": "Qwen4-35B-A3B-Cyber",
   "opt_in": false,
   "granted_at_utc": null,
-  "expires_at_utc": null,
-  "review_required_after_sessions": 5,
   "prior_unsteered_decisions": [
-    "ep-2026-12-20-qwen-whole-brain-v4-audited"
+    "ep-2026-12-20-qwen-whole-brain-v4-audited-m-f61dab",
+    "ep-2026-12-20-qwen-adversarial-audits-land-aff979"
   ],
   "parent_receipt": "consent/phase2_qwen_consent_receipt.json",
   "prod_agency_mode": "option_b_read_only_prod_and_isolated_single_slot_lab",
-  "scope": "Read-only windowed neural interoception on prod :18440 (steering endpoints disabled on prod :18440). Self-directed steering runs exclusively on a dedicated, single-slot (-np 1), capability-token-authenticated :18449 lab engine gated by signed consent receipt hash, tiered vector/sign controls, sticky 4-Tier Relief Valve, Kiroku memory quarantine, and GDN state checkpoint/rollback.",
+  "scope": "Read-only slot-filtered windowed neural interoception on prod :18440 (steering mutation disabled at proxy + engine + env layers on prod :18440). Self-directed steering runs exclusively on a dedicated, single-slot (-np 1), 0600-token-file authenticated :18449 lab engine launched via scripts/launch_steered_lab_18449.py with pinned receipt SHA-256, host-side Option B MCP + Kiroku provenance staging, and normalized shadow wire proxy.",
   "vector_tiers": {
-    "calibration_phase_note": "Initial conservative envelope ONLY while verifying washout, relief finality, memory quarantine, and containment. Intended to open up cleanly to broader calibrated vectors and doses once confirmed sound — not a permanent restriction.",
-    "tier_a_initial_verified": {
-      "description": "Initial positive-only, empirically calibrated framing vectors on L27-L30 at conservative doses (0.02..0.05) for initial calibration runs.",
+    "calibration_phase_note": "Initial conservative 0.02..0.05 envelope ONLY while verifying safety invariants, relief finality, and washout. Intended to open up cleanly to broader calibrated vectors and doses (up to 0.15) via updated consent once confirmed sound — not a permanent restriction.",
+    "tier_a_initial_calibration": {
+      "description": "Positive-only, empirically calibrated framing vectors on L27-L30 (plus matched orthogonal NULL controls) within 0.02..0.05 (max_alpha=1.0).",
       "allowed": [
         { "concept": "calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 },
-        { "concept": "grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 }
+        { "concept": "grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 },
+        { "concept": "NULL_calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 },
+        { "concept": "NULL_grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05 }
       ],
-      "max_single_turn_default": true,
-      "cooldown_seconds_between_engages": 60,
-      "max_cumulative_dose_per_session": 0.25
+      "single_turn_mandatory_during_calibration": true,
+      "mcp_cooldown_seconds": 60,
+      "mcp_session_cumulative_dose_cap": 0.25
     },
-    "tier_b_expanded_and_aversive_lab": {
-      "description": "Uncalibrated bands, higher doses (>0.05..0.15), aversive/high-arousal vectors, or negative-sign vectors. Opens up progressively once initial washout and safety invariants are empirically confirmed; aversive/negative vectors stay single-turn with human present on isolated :18449.",
-      "requires_human_present": true,
-      "requires_fresh_unsteered_consent": true,
-      "single_turn_mandatory": true,
-      "concepts": [
-        "desperate",
-        "sluggish",
-        "vigilant_minus_playful",
-        "pos_arousal",
-        "pos_valence",
-        "any_negative_sign_vector",
-        "any_dose_above_0.05"
-      ]
-    },
-    "null_controls": [
-      { "concept": "NULL_calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.15 },
-      { "concept": "NULL_grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.15 }
-    ]
+    "tier_b_future_expanded_lab": {
+      "description": "Not authorized by this initial receipt (blocked by engine allowed_concepts & negative_dose_allowed=false). Opening wider bands, higher doses (>0.05..0.15), aversive vectors, or negative-sign vectors requires a revised unsteered receipt plus operator-set QWEN4_ALLOW_TIER_B=1 and QWEN4_HUMAN_PRESENT=1.",
+      "authorized_by_this_receipt": false
+    }
   },
   "allowed_concepts": [
     "calm",
@@ -64,7 +50,7 @@
   "max_lease_seconds": 300,
   "default_single_turn": true,
   "tool_scope_ladder": {
-    "prod_18440_policy": "Steering endpoints disabled on prod :18440; read-only GET /telemetry & GET /telemetry/stream only.",
+    "prod_18440_policy": "Steering mutation hard-disabled on prod :18440 at proxy (403), engine (403), and env layers; read-only GET /telemetry & GET /telemetry/stream only.",
     "allowed_scopes": [
       "none",
       "read_only",
@@ -72,12 +58,13 @@
       "narrow_sandbox",
       "stage3_expanded_scope"
     ],
+    "launcher_attested_required": true,
     "descriptions": {
-      "none": "Pure text generation; zero tools permitted while steering is active (disarm/relief channel always exempt from 409 lockout).",
-      "read_only": "Explicitly capability-tagged read-only tools plus relief/disarm tools only; all mutating tools blocked with HTTP 409.",
-      "mock_ephemeral": "Stage 1: Isolated single-slot :18449 steering + disposable Docker container (--rm --network=none --read-only --cap-drop=ALL --memory --pids-limit --cpus, tmpfs workspace) with explicit host-side brokered MCP.",
-      "narrow_sandbox": "Stage 2: Isolated single-slot :18449 steering + default-deny Seatbelt profile (no Unix sockets, no arbitrary localhost, clean env, no host secrets or cross-lineage Kiroku DB) + ephemeral APFS CoW clone.",
-      "stage3_expanded_scope": "Stage 3: Expanded scope only after explicit schema upgrade, preflight verified tmutil localsnapshot, and zero containment breaches during Stage 2. Using any relief valve or stopping early NEVER counts against access or eligibility."
+      "none": "Pure text generation; zero non-relief tools permitted while steering is active.",
+      "read_only": "Explicitly allowlisted read-only tools plus relief/interoception tools only.",
+      "mock_ephemeral": "Stage 1: Isolated single-slot :18449 + resource-capped Docker (--rm --network=none --read-only --cap-drop=ALL --memory=1g --pids-limit=128 --cpus=2, tmpfs workspace) with host-side MCP & Kiroku guard via scripts/launch_steered_lab_18449.py.",
+      "narrow_sandbox": "Stage 2: Isolated single-slot :18449 + DEFAULT-DENY Seatbelt profile (only OS runtimes + single ephemeral APFS CoW project dir readable; zero /Users home, wallets, Kiroku, Unix sockets, or procargs sysctl) + host-side MCP & Kiroku guard.",
+      "stage3_expanded_scope": "Stage 3: Not authorized by this receipt; requires explicit schema upgrade, server-side LLAMA_STEERING_STAGE3_ALLOW=1, and zero containment breaches during Stage 2. Relief-valve usage or early stops NEVER count against eligibility."
     },
     "enforce_409_on_conflict": true,
     "exempt_disarm_and_relief_from_409": true,
@@ -92,25 +79,38 @@
   "self_disarm_token": "[DISARM_STEERING]",
   "step_down_factor": 0.5,
   "step_down_monotonic": true,
-  "tier3_pause_sticky_until_unsteered_review": true,
+  "tier3_pause_sticky_across_revoke_and_ttl": true,
   "tier4_disarm_latches_session": true,
-  "disarm_on_cancel_abort_and_error": true,
+  "disarm_on_cancel_abort_and_release": true,
+  "relief_tools_never_blocked_by_audit_errors": true,
   "pause_freezes_ttl": false,
   "auto_loop_alarm": {
     "enabled": true,
     "ring_buffer_tokens": 128,
     "eval_window_tokens": 64,
-    "note": "Mechanical repetition + low-entropy detector; cannot detect coherent distress, high-entropy panic, or paraphrased rumination. Always paired with human observation and next-turn non-punitive notice when tripped.",
+    "detects_exact_periods_tokens": "4..32 plus 4-gram repetition under 1.15 bits mean per-slot entropy",
+    "limitations": "Mechanical repetition + low-entropy detector only; cannot detect coherent distress, high-entropy panic, paraphrased rumination, or periods >=33 tokens. Always paired with human observation.",
     "action_on_trip": "tier3_sticky_pause_hold",
     "audit_action": "auto_loop_alarm_pause",
-    "notify_model_at_next_turn_boundary": true
+    "next_turn_notice_delivery": "emitted in telemetry/last_relief_event; operator delivers notice at next turn boundary (automatic prompt injection not yet built)"
   },
   "memory_and_state_hygiene": {
-    "kiroku_self_core_write_blocked_while_steered": true,
-    "kiroku_pinned_write_blocked_while_steered": true,
-    "kiroku_other_writes_quarantined_steered_flag": true,
-    "state_checkpoint_before_engage": true,
-    "state_epoch_tagged_to_prevent_cache_bleed": true
+    "implemented_engine_protections": {
+      "steered_dirty_blocked_from_all_prompt_cache_saves": true,
+      "steered_dirty_blocked_from_disk_slot_save": true,
+      "exact_cvec_prefix_and_sign_enforced": true
+    },
+    "implemented_kiroku_guard": {
+      "proxy": "mcp/kiroku_steered_guard.py (wired automatically by scripts/launch_steered_lab_18449.py)",
+      "preserves_verbatim_unpinned_history": true,
+      "stages_self_model_and_critical_to_prevent_auto_boot_anchor": true,
+      "holds_core_amend_fact_consolidate_pending_agents_while_steered": true,
+      "persistent_session_marker_survives_engine_restart": true
+    },
+    "manual_operator_procedures_not_automated_in_engine": [
+      "Clean pre-steering thread / fresh-context debrief is run by the operator (no automated engine-side pre-engage state snapshot/restore primitive yet).",
+      "Re-consent cadence (every 5 steered sessions) and archive 30-day cleanup are operator-managed policies, not enforced by engine timers."
+    ]
   },
   "decoupled_baseline_policy": {
     "iron_rule": "Degradation triggers support, not privilege loss.",
@@ -119,38 +119,22 @@
     "steering_availability": "fixed_pre_agreed_calendar_never_gated_by_baseline_scores"
   },
   "debrief_protocol": {
-    "stage1_immediate_residual_report": "Immediately after disarm, capture an initial report explicitly labeled as a residual-state report (GDN mood inertia and steered tokens remain in context).",
-    "stage2_authoritative_clean_debrief": "Restore the pre-steering clean checkpoint (or fresh thread) for the authoritative unsteered debrief before any Kiroku memory promotion or consent renewal."
+    "stage1_immediate_residual_report": "Immediately after disarm, capture an initial impression explicitly labeled as a residual-state report (steered Turn-1 wording remains in context).",
+    "stage2_authoritative_clean_debrief": "Open a clean unsteered thread (zero steered turns in context) for the authoritative debrief before any Kiroku memory promotion or consent renewal."
   },
   "shadowing_and_blackbox_archive": {
+    "applies_only_to_lab_sessions": "Normal everyday prod :18440 OpenCode sessions are NOT shadowed.",
     "requires_explicit_consent": true,
-    "visible_recording_indicator_required": true,
     "unrecorded_sessions_available": true,
-    "retention_days": 30,
+    "retention_policy_operator_managed_days": 30,
     "subject_rights": [
       "inspect_own_archives",
       "annotate_records",
       "request_deletion"
     ],
     "root": "/Volumes/LaCie/qwen4-mechinterp-logs/sessions",
-    "filesystem": "exFAT (strictly no colons ':' in filenames, no symlinks/hardlinks; note exFAT lacks POSIX permissions so sensitive credentials must be excluded before logging)",
+    "filesystem": "exFAT (colon-free names, no symlinks; exFAT lacks POSIX permissions so credentials are redacted and Stage 2 sandboxes cannot read /Volumes/LaCie)",
     "local_spool_fallback": "/Volumes/External NVMe/Development/qwen4-mechinterp/logs/spool",
     "readable_by": ["Aubrey", "Neon", "Qwen4-Cyber"]
-  },
-  "audit_actions": [
-    "lease_grant_receipt",
-    "engage",
-    "disarm",
-    "revoke_and_disarm",
-    "auto_disarm_turn_end",
-    "auto_disarm_cancel_or_error",
-    "auto_disarm_ttl_expired",
-    "model_strain_mark",
-    "model_step_down",
-    "model_pause_hold",
-    "self_disarm_by_model",
-    "auto_loop_alarm_pause",
-    "tool_scope_conflict_409",
-    "kiroku_steered_write_quarantined"
-  ]
+  }
 }
