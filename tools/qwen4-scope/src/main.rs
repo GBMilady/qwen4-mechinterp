@@ -365,9 +365,9 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v0.7 — 3D Neural Telemetry & Consensual Steering Console")
-            .with_inner_size([1620.0, 980.0])
-            .with_min_inner_size([1180.0, 740.0]),
+            .with_title("QWEN4-SCOPE v0.8 — Multi-Window 3D Neural Telemetry & Consensual Steering Console")
+            .with_inner_size([1640.0, 1000.0])
+            .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()
     };
 
