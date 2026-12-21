@@ -555,10 +555,9 @@ fn main() -> eframe::Result<()> {
     }
 
     let title = format!(
-        "QWEN4-SCOPE v{} — Whole-Brain v4 Composable 3D Neural Telemetry Workbench{}{}",
-        env!("CARGO_PKG_VERSION"),
-        if demo { " [SYNTHETIC DEMO]" } else { "" },
-        if read_only { " [READ-ONLY OBSERVER]" } else { "" }
+        "QWEN4 Self-Monitoring Telemetry{}{}",
+        if demo { " [Demo]" } else { "" },
+        if read_only { " [Read-Only]" } else { "" }
     );
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

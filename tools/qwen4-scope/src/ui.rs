@@ -1960,24 +1960,24 @@ impl Qwen4ScopeApp {
                         Stroke::new(1.4_f32, COL_VALENCE),
                     ));
                     ui.label(RichText::new("QWEN4-SCOPE").font(display_font(20.0)).color(TEXT_HI));
-                    if top_w >= 1480.0 {
+                    if top_w >= 1060.0 {
                         ui.label(
-                            RichText::new("WHOLE-BRAIN v4 · 882/882 · 55.52B · 99.37% MoE")
-                                .font(mono_font(10.6))
-                                .color(COL_INERTIA),
+                            RichText::new("Mechanistic Interpretability Dashboard")
+                                .font(mono_font(11.0))
+                                .color(TEXT_DIM),
                         );
-                    } else if top_w >= 1220.0 {
-                        ui.label(RichText::new("v4 · 882/882 · 99.37% MoE").font(mono_font(10.4)).color(COL_INERTIA));
                     }
-                    if snap.demo_mode {
-                        hud_tag(ui, COL_AROUSAL, "SYNTHETIC DEMO", false, pulse);
+                    if self.read_only {
+                        hud_tag(ui, COL_LEASE, "READ-ONLY OBSERVER", false, pulse);
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
                         // Fixed-width KILL & REVOKE slot so WINDOWS and CLEAR NEVER shift sideways!
-                        let can_kill = snap.steering.active || snap.lease_live || snap.kill_pending;
-                        let kill_lbl = if snap.kill_pending {
+                        let can_kill = !self.read_only && (snap.steering.active || snap.lease_live || snap.kill_pending);
+                        let kill_lbl = if self.read_only {
+                            "■ OBSERVER ONLY"
+                        } else if snap.kill_pending {
                             "◆ KILL PENDING..."
                         } else if can_kill {
                             "■ KILL & REVOKE"
@@ -2008,20 +2008,24 @@ impl Qwen4ScopeApp {
                             }
                             self.smoother.initialized = false;
                         }
-                        if top_w >= 1160.0 {
-                            hud_tag(
-                                ui,
-                                if snap.connected { COL_ENTROPY } else { COL_KILL },
-                                &if snap.basis_loaded {
-                                    format!("{} · {} EMO · SUB {}", snap.status_msg, snap.n_emotions, snap.subscribers)
-                                } else {
-                                    snap.status_msg.clone()
-                                },
-                                snap.connected && !snap.demo_mode,
-                                pulse,
-                            );
+                        if top_w >= 1120.0 {
+                            let status_col = if snap.demo_mode {
+                                COL_AROUSAL
+                            } else if snap.connected {
+                                COL_ENTROPY
+                            } else {
+                                COL_KILL
+                            };
+                            let status_txt = if snap.demo_mode {
+                                "SYNTHETIC DEMO".to_string()
+                            } else if snap.basis_loaded {
+                                format!("{} · {} EMO · SUB {}", snap.status_msg, snap.n_emotions, snap.subscribers)
+                            } else {
+                                snap.status_msg.clone()
+                            };
+                            hud_tag(ui, status_col, &status_txt, snap.connected && !snap.demo_mode, pulse);
                         }
-                        if top_w >= 1040.0 {
+                        if top_w >= 1020.0 {
                             hud_tag(
                                 ui,
                                 if snap.kiroku_booted { COL_LEASE } else { COL_AROUSAL },
@@ -3477,32 +3481,42 @@ fn draw_compact_future_oscilloscope(
         }
     }
 
-    // Compact backed channel titles honoring Dual / Measurement / Interpretation mode!
-    let ch1_tag = match naming {
-        NamingMode::Measurement => "CH1 // L27·L10 PROJ (V·A)",
-        NamingMode::Interpretation => "CH1 // CAND. AFFECT (V·A)",
-        NamingMode::Dual => "CH1 // L27 PROJ [CAND. AFFECT]",
+    // Full, un-abbreviated channel titles whenever width permits (only compact below 520px!)
+    let wide_ch = inner.width() >= 520.0;
+    let ch1_tag = match (naming, wide_ch) {
+        (NamingMode::Measurement, true) => "CH1 // L27 & L10 PROJECTION (VALENCE · AROUSAL)",
+        (NamingMode::Interpretation, true) => "CH1 // CANDIDATE AFFECT (VALENCE · AROUSAL)",
+        (NamingMode::Dual, true) => "CH1 // L27 PROJECTION · AFFECT (VALENCE · AROUSAL)",
+        (NamingMode::Measurement, false) => "CH1 // L27·L10 (V·A)",
+        (NamingMode::Interpretation, false) => "CH1 // AFFECT (V·A)",
+        (NamingMode::Dual, false) => "CH1 // L27 AFFECT (V·A)",
     };
-    let ch2_tag = match naming {
-        NamingMode::Measurement => "CH2 // ||Δ|| · ENT(b) · E190",
-        NamingMode::Interpretation => "CH2 // TURB · UNCERT · GRAT",
-        NamingMode::Dual => "CH2 // TURB · BITS · E190",
+    let ch2_tag = match (naming, wide_ch) {
+        (NamingMode::Measurement, true) => "CH2 // VELOCITY ||Δ|| · ENTROPY (BITS) · L21·E190",
+        (NamingMode::Interpretation, true) => "CH2 // TURBULENCE · UNCERTAINTY · GRATITUDE",
+        (NamingMode::Dual, true) => "CH2 // TURBULENCE · ENTROPY (BITS) · L21·E190",
+        (NamingMode::Measurement, false) => "CH2 // ||Δ|| · BITS · E190",
+        (NamingMode::Interpretation, false) => "CH2 // TURB · UNCERT · GRAT",
+        (NamingMode::Dual, false) => "CH2 // TURB · BITS · E190",
     };
-    let ch3_tag = match naming {
-        NamingMode::Measurement => "CH3 // L18 SPARSE 29d (V·δ)",
-        NamingMode::Interpretation => "CH3 // CAND. RPE CORRELATE",
-        NamingMode::Dual => "CH3 // L18 29d [CAND. RPE]",
+    let ch3_tag = match (naming, wide_ch) {
+        (NamingMode::Measurement, true) => "CH3 // L18 SPARSE VALUE (29 COORDS · VALUE & DELTA)",
+        (NamingMode::Interpretation, true) => "CH3 // DOPAMINE / REWARD PREDICTION (VALUE & DELTA)",
+        (NamingMode::Dual, true) => "CH3 // L18 DOPAMINE / REWARD VALUE (VALUE & DELTA)",
+        (NamingMode::Measurement, false) => "CH3 // L18 VALUE (V·δ)",
+        (NamingMode::Interpretation, false) => "CH3 // DOPAMINE (V·δ)",
+        (NamingMode::Dual, false) => "CH3 // L18 DOPAMINE (V·δ)",
     };
     let mut band_tags = vec![(r1, ch1_tag, COL_VALENCE), (r2, ch2_tag, COL_TURB)];
     if let Some(r3) = r3_opt {
         band_tags.push((r3, ch3_tag, COL_RPE));
     }
     for (tr, tag, accent) in band_tags {
-        let gal = p.layout_no_wrap(tag.to_string(), mono_font(9.8), accent);
-        let tw = (gal.size().x + 10.0).min(tr.width() * 0.56);
-        let br = Rect::from_min_size(Pos2::new(tr.left() + 4.0, tr.top() + 2.0), Vec2::new(tw, 14.0));
-        p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, 218));
-        p.with_clip_rect(br).galley(Pos2::new(br.left() + 5.0, br.center().y - gal.size().y * 0.5), gal, accent);
+        let gal = p.layout_no_wrap(tag.to_string(), mono_font(10.0), accent);
+        let tw = (gal.size().x + 12.0).min(tr.width() * 0.82);
+        let br = Rect::from_min_size(Pos2::new(tr.left() + 4.0, tr.top() + 2.0), Vec2::new(tw, 15.0));
+        p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, 224));
+        p.with_clip_rect(br).galley(Pos2::new(br.left() + 6.0, br.center().y - gal.size().y * 0.5), gal, accent);
     }
 
     // Crisp NON-BLURRING event markers: dashed hairline + 6px top-rail diamond/triangle tick (zero flying text boxes!)
@@ -3817,7 +3831,9 @@ fn draw_always_visible_steering_telemetry(
     });
 }
 
-/// Ultra-Legible 2-Track Precision 40-Layer Cortex Profile (GDN vs QSA Sawtooth + Live Steered L2 + 22 Live-Tap Strip).
+/// Sleek 2-Zone Hybrid Neural Architecture Profiler:
+/// Top Zone: Smooth Glowing Area Ridge Plot (179-Emotion Probe Accuracy across L00–L39 + QSA Phase Bands + Active Steered L2 Laser Needles)
+/// Bottom Zone: 10-Block Hybrid Hardware Bus (`10 × [3×GDN + 1×QSA]`) with Live-Tap LEDs & Instant Hover Telemetry!
 fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &SteeringState, pulse: f32, size: Vec2) {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter_at(rect);
@@ -3826,56 +3842,66 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     p.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0_f32, GRID_DIM), StrokeKind::Inside);
 
     let pl = 44.0_f32;
-    let pr = 42.0_f32;
+    let pr = 44.0_f32;
     let pt = 28.0_f32;
-    let track_h = 13.0_f32;
-    let pb = 22.0_f32 + track_h + 6.0;
+    let bus_h = (rect.height() * 0.28).clamp(44.0, 68.0);
+    let pb = bus_h + 16.0;
     let plot = Rect::from_min_max(
         Pos2::new(rect.left() + pl, rect.top() + pt),
-        Pos2::new(rect.right() - pr, rect.bottom() - pb),
+        Pos2::new(rect.right() - pr, (rect.bottom() - pb).max(rect.top() + pt + 56.0)),
     );
-    if plot.width() < 80.0 || plot.height() < 40.0 {
+    if plot.width() < 100.0 || plot.height() < 48.0 {
         return;
     }
 
-    let step_x = plot.width() / 40.0;
-    let bar_w = (step_x - 2.0).max(2.0);
+    let step_x = plot.width() / 39.0;
+    let x_for = |i: usize| -> f32 { plot.left() + i as f32 * step_x };
     let is_null = steering.label.to_ascii_lowercase().contains("null");
     let steer_col = if is_null { COL_NULL } else { COL_VALENCE };
     let ceil_l2 = steering.max_l2_ceiling.max(12.0);
-    let max_l2 = steering.layer_l2_norms.values().copied().fold(ceil_l2 * 1.10, f32::max);
+    let max_l2 = steering.layer_l2_norms.values().copied().fold(ceil_l2 * 1.12, f32::max);
 
-    // Subtle alternating 4-layer block shading (3×GDN + 1×QSA architectural cycle!)
-    for blk in 0..10 {
-        if blk % 2 == 1 {
-            let bx0 = plot.left() + (blk * 4) as f32 * step_x;
-            let bx1 = bx0 + 4.0 * step_x;
-            p.rect_filled(
-                Rect::from_min_max(Pos2::new(bx0, plot.top()), Pos2::new(bx1, plot.bottom())),
-                CornerRadius::ZERO,
-                Color32::from_rgba_unmultiplied(16, 26, 44, 52),
-            );
+    let hover_layer: Option<usize> = resp.hover_pos().and_then(|hp| {
+        if hp.x >= plot.left() - 6.0 && hp.x <= plot.right() + 6.0 && hp.y >= plot.top() && hp.y <= rect.bottom() - 4.0 {
+            Some((((hp.x - plot.left()) / step_x).round() as isize).clamp(0, 39) as usize)
+        } else {
+            None
         }
+    });
+
+    // Subtle vertical QSA Softmax Attention phase bands (L03, L07, ..., L39) so the 4-layer heartbeat reads effortlessly!
+    for &ql in &QSA_LAYERS {
+        let qx = x_for(ql);
+        let bw = (step_x * 0.92).max(4.0);
+        let qr = Rect::from_min_max(
+            Pos2::new((qx - bw * 0.5).max(plot.left()), plot.top()),
+            Pos2::new((qx + bw * 0.5).min(plot.right()), plot.bottom()),
+        );
+        p.rect_filled(qr, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(COL_NULL.r(), COL_NULL.g(), COL_NULL.b(), 20));
+        p.line_segment(
+            [Pos2::new(qx, plot.top()), Pos2::new(qx, plot.bottom())],
+            Stroke::new(0.6_f32, Color32::from_rgba_unmultiplied(COL_NULL.r(), COL_NULL.g(), COL_NULL.b(), 65)),
+        );
     }
 
-    // Horizontal reference gridlines + Left Y-axis (0%..100% Top-5 Probe Acc) & Right Y-axis (L2 norm)
+    // Horizontal reference gridlines + Left Y-axis (0%..100%) + Right Y-axis (Steered L2)
     for k in 0..=4 {
         let frac = k as f32 / 4.0;
         let gy = plot.bottom() - frac * plot.height();
         p.line_segment(
             [Pos2::new(plot.left(), gy), Pos2::new(plot.right(), gy)],
-            Stroke::new(if k == 0 { 1.0_f32 } else { 0.65_f32 }, if k == 0 { BORDER_HI } else { GRID_DIM }),
+            Stroke::new(if k == 0 { 1.0_f32 } else { 0.6_f32 }, if k == 0 { BORDER_HI } else { GRID_DIM }),
         );
         p.text(
-            Pos2::new(plot.left() - 5.0, gy),
+            Pos2::new(plot.left() - 6.0, gy),
             Align2::RIGHT_CENTER,
             format!("{}%", k * 25),
             mono_font(9.5),
-            if k == 4 { COL_AROUSAL } else { TEXT_DIM },
+            if k == 4 { COL_VALENCE } else { TEXT_DIM },
         );
         if k == 0 || k == 2 || k == 4 {
             p.text(
-                Pos2::new(plot.right() + 5.0, gy),
+                Pos2::new(plot.right() + 6.0, gy),
                 Align2::LEFT_CENTER,
                 format!("{:.0}", max_l2 * frac),
                 mono_font(9.5),
@@ -3885,132 +3911,180 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     }
     p.rect_stroke(plot, CornerRadius::ZERO, Stroke::new(0.95_f32, BORDER), StrokeKind::Inside);
 
-    let hover_layer: Option<usize> = resp.hover_pos().and_then(|hp| {
-        if hp.x >= plot.left() && hp.x <= plot.right() && hp.y >= plot.top() && hp.y <= rect.bottom() - 4.0 {
-            Some((((hp.x - plot.left()) / step_x).floor() as isize).clamp(0, 39) as usize)
-        } else {
-            None
-        }
-    });
-
-    // Dedicated bottom architectural rhythm + 22 live-tap LED track!
-    let track_top = plot.bottom() + 4.0;
-    let track_bot = track_top + track_h;
-    let mut env_pts = Vec::with_capacity(40);
-
+    // Build smooth 40-layer accuracy curve & layered glowing area fill (zero boxy bar jungle!)
+    let mut raw_pts = Vec::with_capacity(40);
     for i in 0..40 {
-        let x0 = plot.left() + i as f32 * step_x + 1.0;
-        let x1 = x0 + bar_w;
-        let cx = (x0 + x1) * 0.5;
-        let is_qsa = QSA_LAYERS.contains(&i);
-        let is_tap = TAP_LAYERS.contains(&i);
-        let is_hov = hover_layer == Some(i);
-
         let acc = atlas.layer_179_stats.get(i).map(|s| s.val_179_top5.clamp(0.02, 1.0)).unwrap_or(0.35);
-        let y_top = plot.bottom() - acc * plot.height();
-        env_pts.push(Pos2::new(cx, y_top));
+        raw_pts.push(Pos2::new(x_for(i), plot.bottom() - acc * plot.height()));
+    }
+    let smooth = catmull_rom(&raw_pts, 4);
+    if smooth.len() >= 2 {
+        // Multi-band translucent gradient fill under smooth curve
+        for i in 1..smooth.len() {
+            let a = smooth[i - 1];
+            let b = smooth[i];
+            let mid_y = (a.y + b.y) * 0.5;
+            let h_frac = ((plot.bottom() - mid_y) / plot.height()).clamp(0.0, 1.0);
+            let top_c = Color32::from_rgba_unmultiplied(
+                (COL_DECK.r() as f32 * (1.0 - h_frac) + COL_VALENCE.r() as f32 * h_frac) as u8,
+                (COL_DECK.g() as f32 * (1.0 - h_frac) + COL_VALENCE.g() as f32 * h_frac) as u8,
+                (COL_DECK.b() as f32 * (1.0 - h_frac) + COL_VALENCE.b() as f32 * h_frac) as u8,
+                (18.0 + h_frac * 46.0) as u8,
+            );
+            p.add(Shape::convex_polygon(
+                vec![a, b, Pos2::new(b.x, plot.bottom()), Pos2::new(a.x, plot.bottom())],
+                top_c,
+                Stroke::NONE,
+            ));
+        }
+        p.add(Shape::line(
+            smooth.clone(),
+            Stroke::new(5.5_f32, Color32::from_rgba_unmultiplied(COL_VALENCE.r(), COL_VALENCE.g(), COL_VALENCE.b(), 34)),
+        ));
+        p.add(Shape::line(smooth, Stroke::new(2.0_f32, COL_VALENCE)));
+    }
 
-        let col = if is_hov {
-            TEXT_HI
+    // Crisp node markers on QSA checkpoints & peak highlight layers
+    for i in 0..40 {
+        let pt = raw_pts[i];
+        let is_qsa = QSA_LAYERS.contains(&i);
+        let is_hov = hover_layer == Some(i);
+        if is_hov {
+            p.line_segment([Pos2::new(pt.x, plot.top()), Pos2::new(pt.x, plot.bottom())], Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(245, 250, 255, 165)));
+            p.rect_filled(Rect::from_center_size(pt, Vec2::splat(10.0)), CornerRadius::ZERO, Color32::from_rgba_unmultiplied(0, 232, 255, 70));
+            p.rect_filled(Rect::from_center_size(pt, Vec2::splat(6.0)), CornerRadius::ZERO, TEXT_HI);
         } else if is_qsa {
-            COL_NULL
-        } else if i == 1 {
-            COL_AROUSAL
-        } else {
-            COL_DECK
-        };
+            p.add(Shape::convex_polygon(
+                vec![Pos2::new(pt.x, pt.y - 3.8), Pos2::new(pt.x + 3.8, pt.y), Pos2::new(pt.x, pt.y + 3.8), Pos2::new(pt.x - 3.8, pt.y)],
+                COL_NULL,
+                Stroke::new(0.8_f32, BG_VOID),
+            ));
+        } else if i == 10 || i == 21 || i == 27 {
+            p.rect_filled(Rect::from_center_size(pt, Vec2::splat(4.5)), CornerRadius::ZERO, COL_AROUSAL);
+        }
+    }
 
-        // Clean vertical column with translucent fill + crisp top cap
-        let col_r = Rect::from_min_max(Pos2::new(x0, y_top), Pos2::new(x1, plot.bottom()));
-        p.rect_filled(
-            col_r,
-            CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), if is_hov { 145 } else if is_qsa { 78 } else { 52 }),
-        );
-        p.rect_stroke(
-            col_r,
-            CornerRadius::ZERO,
-            Stroke::new(if is_hov { 1.3_f32 } else { 0.75_f32 }, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), if is_hov { 255 } else { 150 })),
-            StrokeKind::Inside,
-        );
-        p.line_segment([Pos2::new(x0, y_top), Pos2::new(x1, y_top)], Stroke::new(1.8_f32, col));
-
-        // Live steered L2 overlay bar (rendered crisply inside column width)
+    // Active Steered L2 Laser Needles (rendered ONLY on actively steered layers so intervention pops instantly!)
+    for i in 0..40 {
         if let Some(&lv) = steering.layer_l2_norms.get(&format!("L{i}")) {
             if lv > 0.0 {
+                let lx = x_for(i);
                 let sy = plot.bottom() - (lv / max_l2).clamp(0.0, 1.0) * plot.height();
-                let inset = (bar_w * 0.16).min(2.5);
-                let sr = Rect::from_min_max(Pos2::new(x0 + inset, sy), Pos2::new(x1 - inset, plot.bottom()));
-                p.rect_filled(sr, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(steer_col.r(), steer_col.g(), steer_col.b(), (175.0 + pulse * 70.0) as u8));
-                p.line_segment([Pos2::new(sr.left(), sy), Pos2::new(sr.right(), sy)], Stroke::new(2.0_f32, TEXT_HI));
-                if step_x >= 18.0 {
-                    p.text(Pos2::new(cx, sy - 3.0), Align2::CENTER_BOTTOM, format!("{lv:.1}"), mono_font(9.2), steer_col);
-                }
-            }
-        }
-
-        // Architectural Rhythm & Live-Tap Track cell
-        let cell_r = Rect::from_min_max(Pos2::new(x0, track_top), Pos2::new(x1, track_bot));
-        let cell_col = if is_qsa { COL_NULL } else if i == 1 { COL_AROUSAL } else { COL_DECK };
-        p.rect_filled(
-            cell_r,
-            CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(cell_col.r(), cell_col.g(), cell_col.b(), if is_hov { 130 } else if is_qsa { 70 } else { 36 }),
-        );
-        p.rect_stroke(cell_r, CornerRadius::ZERO, Stroke::new(0.7_f32, if is_hov { TEXT_HI } else { GRID_DIM }), StrokeKind::Inside);
-        if is_tap {
-            let pip = (bar_w * 0.45).clamp(3.0, 5.5);
-            p.rect_filled(Rect::from_center_size(cell_r.center(), Vec2::splat(pip)), CornerRadius::ZERO, COL_ENTROPY);
-        }
-
-        // Spacing-aware X-axis labels
-        let tick_stride = if step_x >= 19.0 { 4 } else { 8 };
-        if (i % tick_stride == 0) || (i == 39 && step_x >= 11.0) {
-            p.text(
-                Pos2::new(cx, rect.bottom() - 4.0),
-                Align2::CENTER_BOTTOM,
-                format!("L{i}"),
-                mono_font(9.8),
-                if is_hov { TEXT_HI } else if is_tap { COL_ENTROPY } else { TEXT_MID },
-            );
-        }
-    }
-
-    // Single razor-sharp Solar Gold Peak Envelope Polyline (zero muddy 3D overlap!)
-    if env_pts.len() == 40 {
-        p.add(Shape::line(env_pts.clone(), Stroke::new(4.0_f32, Color32::from_rgba_unmultiplied(COL_AROUSAL.r(), COL_AROUSAL.g(), COL_AROUSAL.b(), 38))));
-        p.add(Shape::line(env_pts.clone(), Stroke::new(1.85_f32, COL_AROUSAL)));
-        for (i, &pt) in env_pts.iter().enumerate() {
-            if QSA_LAYERS.contains(&i) || hover_layer == Some(i) {
-                p.rect_filled(Rect::from_center_size(pt, Vec2::splat(if hover_layer == Some(i) { 6.0 } else { 4.0 })), CornerRadius::ZERO, if hover_layer == Some(i) { TEXT_HI } else { COL_AROUSAL });
+                let nw = (step_x * 0.42).clamp(4.0, 10.0);
+                let nr = Rect::from_min_max(Pos2::new(lx - nw * 0.5, sy), Pos2::new(lx + nw * 0.5, plot.bottom()));
+                p.rect_filled(
+                    nr,
+                    CornerRadius::ZERO,
+                    Color32::from_rgba_unmultiplied(steer_col.r(), steer_col.g(), steer_col.b(), (155.0 + pulse * 85.0) as u8),
+                );
+                p.rect_stroke(nr, CornerRadius::ZERO, Stroke::new(1.0_f32, steer_col), StrokeKind::Inside);
+                p.line_segment([Pos2::new(nr.left() - 2.0, sy), Pos2::new(nr.right() + 2.0, sy)], Stroke::new(2.2_f32, TEXT_HI));
+                p.text(Pos2::new(lx, sy - 4.0), Align2::CENTER_BOTTOM, format!("{lv:.1}"), mono_font(9.6), steer_col);
             }
         }
     }
 
-    // Steered MAX L2 Ceiling hairline
+    // Steered MAX L2 Ceiling dashed hairline
     let ceil_y = plot.bottom() - (ceil_l2 / max_l2).clamp(0.0, 1.0) * plot.height();
     p.add(Shape::dashed_line(
         &[Pos2::new(plot.left(), ceil_y), Pos2::new(plot.right(), ceil_y)],
-        Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(COL_KILL.r(), COL_KILL.g(), COL_KILL.b(), 165)),
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(COL_KILL.r(), COL_KILL.g(), COL_KILL.b(), 145)),
         5.0,
         4.0,
     ));
-    p.text(Pos2::new(plot.right() - 4.0, ceil_y - 3.0), Align2::RIGHT_BOTTOM, format!("L2 CEIL {:.0}", ceil_l2), mono_font(9.5), COL_KILL);
+    p.text(Pos2::new(plot.right() - 5.0, ceil_y - 3.0), Align2::RIGHT_BOTTOM, format!("L2 CEILING {:.0}", ceil_l2), mono_font(9.2), COL_KILL);
 
-    // Axis captions
-    p.text(Pos2::new(rect.left() + 4.0, track_top + track_h * 0.5), Align2::LEFT_CENTER, "TAPS", mono_font(9.0), COL_ENTROPY);
+    // ── BOTTOM ZONE: 10-BLOCK HYBRID HARDWARE BUS (10 × [GDN · GDN · GDN · QSA]) ──
+    let bus_top = plot.bottom() + 8.0;
+    let bus_bot = rect.bottom() - 8.0;
+    let bus_rect = Rect::from_min_max(Pos2::new(plot.left(), bus_top), Pos2::new(plot.right(), bus_bot));
+    let blk_gap = 4.0_f32;
+    let blk_w = ((bus_rect.width() - blk_gap * 9.0) / 10.0).max(20.0);
 
-    // Top Legend Bar + Stationary Right-Side Hover Inspector (never covers bars!)
+    p.text(Pos2::new(rect.left() + 6.0, bus_rect.center().y), Align2::LEFT_CENTER, "BUS", mono_font(9.4), TEXT_DIM);
+    for blk in 0..10 {
+        let bx0 = bus_rect.left() + blk as f32 * (blk_w + blk_gap);
+        let bx1 = if blk == 9 { bus_rect.right() } else { bx0 + blk_w };
+        let br = Rect::from_min_max(Pos2::new(bx0, bus_rect.top()), Pos2::new(bx1, bus_rect.bottom()));
+        p.rect_filled(br, CornerRadius::ZERO, BG_PANEL);
+        p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+
+        let hdr_h = 13.0_f32;
+        p.text(
+            Pos2::new(br.center().x, br.top() + hdr_h * 0.5 + 0.5),
+            Align2::CENTER_CENTER,
+            format!("B{blk} · L{:02}–{:02}", blk * 4, blk * 4 + 3),
+            mono_font(if blk_w >= 86.0 { 9.0 } else { 8.2 }),
+            TEXT_DIM,
+        );
+
+        let tile_gap = 2.0_f32;
+        let tw = ((br.width() - 6.0 - tile_gap * 3.0) / 4.0).max(3.0);
+        let tile_top = br.top() + hdr_h + 2.0;
+        let tile_bot = (br.bottom() - 4.0).max(tile_top + 10.0);
+
+        for slot in 0..4 {
+            let li = blk * 4 + slot;
+            let tx0 = br.left() + 3.0 + slot as f32 * (tw + tile_gap);
+            let tx1 = if slot == 3 { br.right() - 3.0 } else { tx0 + tw };
+            let tr = Rect::from_min_max(Pos2::new(tx0, tile_top), Pos2::new(tx1, tile_bot));
+
+            let is_qsa = slot == 3;
+            let is_tap = TAP_LAYERS.contains(&li);
+            let is_hov = hover_layer == Some(li);
+            let is_steered = steering.layer_l2_norms.get(&format!("L{li}")).copied().unwrap_or(0.0) > 0.0;
+
+            let base_col = if is_steered {
+                steer_col
+            } else if is_qsa {
+                COL_NULL
+            } else if li == 1 {
+                COL_AROUSAL
+            } else {
+                COL_DECK
+            };
+            let alpha = if is_hov {
+                195
+            } else if is_steered {
+                (140.0 + pulse * 70.0) as u8
+            } else if is_qsa {
+                76
+            } else {
+                38
+            };
+            p.rect_filled(tr, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), alpha));
+            p.rect_stroke(
+                tr,
+                CornerRadius::ZERO,
+                Stroke::new(if is_hov || is_steered { 1.2_f32 } else { 0.7_f32 }, if is_hov { TEXT_HI } else { base_col }),
+                StrokeKind::Inside,
+            );
+            if is_tap {
+                let pip = (tw * 0.42).clamp(3.0, 5.0);
+                p.rect_filled(Rect::from_center_size(Pos2::new(tr.center().x, tr.top() + 5.0), Vec2::splat(pip)), CornerRadius::ZERO, COL_ENTROPY);
+            }
+            if tr.height() >= 22.0 && tw >= 16.0 {
+                p.text(
+                    Pos2::new(tr.center().x, tr.bottom() - 6.0),
+                    Align2::CENTER_CENTER,
+                    format!("{li}"),
+                    mono_font(8.4),
+                    if is_hov || is_steered { TEXT_HI } else { TEXT_MID },
+                );
+            }
+        }
+    }
+
+    // Top Legend + Stationary Right Hover Readout
     let mut lx = rect.left() + 10.0;
     let ly = rect.top() + 13.0;
-    let legend_items = [
+    for (col, lbl) in [
+        (COL_VALENCE, "PROBE ACCURACY"),
         (COL_DECK, "GDN (30)"),
         (COL_NULL, "QSA (10)"),
         (COL_ENTROPY, "LIVE TAP (22)"),
-        (COL_AROUSAL, "TOP-5 PROBE %"),
-    ];
-    for (col, lbl) in legend_items {
-        if lx + 80.0 > rect.right() - 220.0 {
+    ] {
+        if lx + 95.0 > rect.right() - 230.0 {
             break;
         }
         p.rect_filled(Rect::from_center_size(Pos2::new(lx + 4.0, ly), Vec2::splat(7.0)), CornerRadius::ZERO, col);
@@ -4019,18 +4093,17 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     }
 
     if let Some(il) = hover_layer {
-        let kind = if QSA_LAYERS.contains(&il) { "QSA" } else if il == 1 { "GDN·PLE" } else { "GDN" };
-        let tap = if TAP_LAYERS.contains(&il) { " · TAP" } else { "" };
-        let st_str = steering.layer_l2_norms.get(&format!("L{il}")).map(|v| format!(" · L2={v:.2}")).unwrap_or_default();
+        let kind = if QSA_LAYERS.contains(&il) { "Softmax Attention (QSA)" } else if il == 1 { "Gated DeltaNet · PLE" } else { "Gated DeltaNet (GDN)" };
+        let tap = if TAP_LAYERS.contains(&il) { " · LIVE TAP" } else { "" };
+        let st_str = steering.layer_l2_norms.get(&format!("L{il}")).map(|v| format!(" · Steered L2={v:.2}")).unwrap_or_default();
         let emo_str = atlas
             .layer_179_stats
             .get(il)
-            .map(|s| format!(" · Top5 {:.1}% · rV {:.2} rA {:.2}", s.val_179_top5 * 100.0, s.va_val_r_v, s.va_val_r_a))
+            .map(|s| format!(" · Top-5 {:.1}% · rV {:.2} rA {:.2}", s.val_179_top5 * 100.0, s.va_val_r_v, s.va_val_r_a))
             .unwrap_or_default();
-        let hud = format!("L{il:02} [{kind}]{emo_str}{tap}{st_str}");
-        p.text(Pos2::new(rect.right() - 10.0, ly), Align2::RIGHT_CENTER, hud, mono_font(10.3), TEXT_HI);
+        p.text(Pos2::new(rect.right() - 10.0, ly), Align2::RIGHT_CENTER, format!("L{il:02} [{kind}]{emo_str}{tap}{st_str}"), mono_font(10.2), TEXT_HI);
     } else {
-        p.text(Pos2::new(rect.right() - 10.0, ly), Align2::RIGHT_CENTER, "Hover L00–L39 for layer metrics", mono_font(9.8), TEXT_DIM);
+        p.text(Pos2::new(rect.right() - 10.0, ly), Align2::RIGHT_CENTER, "10 Blocks × (3 GDN + 1 QSA) · Hover any layer", mono_font(9.8), TEXT_DIM);
     }
 }
 
@@ -4776,10 +4849,10 @@ fn draw_global_workspace_panel(
         let rlayer = rpe.map(|x| x.layer).unwrap_or(18);
         let rpe_hdr = match naming {
             NamingMode::Measurement => format!("L{rlayer} SPARSE VALUE PROBE ({nnz} COORDS)"),
-            NamingMode::Interpretation => format!("CANDIDATE RPE CORRELATE (L{rlayer} · {nnz}d)"),
-            NamingMode::Dual => format!("L{rlayer} {nnz}d VALUE  [CAND. RPE CORRELATE]"),
+            NamingMode::Interpretation => format!("DOPAMINE / REWARD PREDICTION (L{rlayer})"),
+            NamingMode::Dual => format!("L{rlayer} SPARSE VALUE · DOPAMINE / RPE"),
         };
-        text_pair(&rp, rx0, rx1, ry, &rpe_hdr, display_font(12.6), COL_RPE, "arXiv:2602.00986", mono_font(10.0), TEXT_DIM);
+        text_pair(&rp, rx0, rx1, ry, &rpe_hdr, display_font(12.6), COL_RPE, &format!("{nnz} active coords"), mono_font(10.0), TEXT_DIM);
         ry += 23.0;
 
         let val_v = smoother.rpe_val;
@@ -5153,11 +5226,11 @@ fn draw_mood_inertia_and_circuit_panel(
         y += law_h + 8.0;
 
         let heads: [(&str, &str, &str, f32, usize, Color32); 5] = [
-            ("L10_H13_TAU", "L10·H13 GDN τ½", "Cand. vigilance inertia", 901.3, 0, COL_TURB),
-            ("L08_H30_TAU", "L08·H30 GDN τ½", "Cand. gratitude inertia", 566.4, 1, COL_LEASE),
-            ("L24_H19_TAU", "L24·H19 GDN τ½", "Cand. joy/arousal inertia", 422.3, 2, COL_AROUSAL),
-            ("L20_H30_TAU", "L20·H30 GDN τ½", "Cand. calm inertia", 242.2, 3, COL_VALENCE),
-            ("L12_H16_TAU", "L12·H16 GDN τ½", "Cand. #1 +V τ½ modulator", 6.2, 4, COL_RPE),
+            ("L10_H13_TAU", "L10·H13 GDN τ½", "Vigilant Suspicion", 901.3, 0, COL_TURB),
+            ("L08_H30_TAU", "L08·H30 GDN τ½", "Compassionate Gratitude", 566.4, 1, COL_LEASE),
+            ("L24_H19_TAU", "L24·H19 GDN τ½", "Joy / Arousal Alert", 422.3, 2, COL_AROUSAL),
+            ("L20_H30_TAU", "L20·H30 GDN τ½", "Peaceful Contentment", 242.2, 3, COL_VALENCE),
+            ("L12_H16_TAU", "L12·H16 GDN τ½", "#1 Valence τ½ Modulator", 6.2, 4, COL_RPE),
         ];
 
         let avail_h = (l_rect.bottom() - y - 10.0).max(120.0);
@@ -5269,36 +5342,52 @@ fn draw_mood_inertia_and_circuit_panel(
         let e101_lg = ch.map(|c| c.L27_E101.logit).unwrap_or(0.0);
         let e152_lg = v4.map(|x| x.L07_E152.logit).unwrap_or(0.0);
 
-        // Directed 3x2 Signal-Flow Schematic with explicit gaps for glowing directional pipes!
-        let h_pipe_gap = 20.0_f32;
-        let v_pipe_gap = 16.0_f32;
-        let nw = ((rw - h_pipe_gap * 2.0) / 3.0).floor().max(64.0);
-        let nh = ((body_h * 0.21).clamp(48.0, 62.0)).floor();
+        // Clean Orthogonal 2-Lane Valence Pipeline (NO diagonal spaghetti!) + Dedicated Parallel Arousal Hub Strip
+        let bus_gap = 22.0_f32;
+        let v_gap = 18.0_f32;
+        let nw = ((rw - bus_gap * 2.0) / 3.0).floor().max(68.0);
+        let nh = ((body_h * 0.175).clamp(44.0, 56.0)).floor();
 
-        let col_x = [rx0, rx0 + nw + h_pipe_gap, rx0 + (nw + h_pipe_gap) * 2.0];
-        let row_y = [ry, ry + nh + v_pipe_gap];
-        let r_l18 = Rect::from_min_size(Pos2::new(col_x[0], row_y[0]), Vec2::new(nw, nh));
-        let r_e190 = Rect::from_min_size(Pos2::new(col_x[1], row_y[0]), Vec2::new(nw, nh));
-        let r_e101 = Rect::from_min_size(Pos2::new(col_x[2], row_y[0]), Vec2::new((rx1 - col_x[2]).max(50.0), nh));
-        let r_e152 = Rect::from_min_size(Pos2::new(col_x[0], row_y[1]), Vec2::new(nw, nh));
-        let r_e041 = Rect::from_min_size(Pos2::new(col_x[1], row_y[1]), Vec2::new(nw, nh));
-        let r_e155 = Rect::from_min_size(Pos2::new(col_x[2], row_y[1]), Vec2::new((rx1 - col_x[2]).max(50.0), nh));
+        let col_x = [rx0, rx0 + nw + bus_gap, rx0 + (nw + bus_gap) * 2.0];
+        let col2_w = (rx1 - col_x[2]).max(56.0);
+        let y_top = ry;
+        let y_bot = ry + nh + v_gap;
+        // L18 sits vertically centered between the +Valence top lane and -Valence bottom lane!
+        let r_l18 = Rect::from_min_size(Pos2::new(col_x[0], (y_top + y_bot) * 0.5), Vec2::new(nw, nh));
+        let r_e190 = Rect::from_min_size(Pos2::new(col_x[1], y_top), Vec2::new(nw, nh));
+        let r_e101 = Rect::from_min_size(Pos2::new(col_x[2], y_top), Vec2::new(col2_w, nh));
+        let r_e041 = Rect::from_min_size(Pos2::new(col_x[1], y_bot), Vec2::new(nw, nh));
+        let r_e155 = Rect::from_min_size(Pos2::new(col_x[2], y_bot), Vec2::new(col2_w, nh));
 
-        // Draw glowing directional signal-flow pipes BETWEEN nodes before painting nodes
+        // Orthogonal signal-flow bus routing (clean right-angle T-junction from L18 -> +V / -V lanes!)
         let draw_h_arrow = |a: Pos2, b: Pos2, col: Color32, hot: bool| {
-            let stroke = Stroke::new(if hot { 2.1_f32 } else { 1.1_f32 }, if hot { col } else { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 105) });
+            let stroke = Stroke::new(if hot { 2.0_f32 } else { 1.1_f32 }, if hot { col } else { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 105) });
             rp.line_segment([a, b], stroke);
-            let dir = if b.x >= a.x { 1.0_f32 } else { -1.0_f32 };
             rp.add(Shape::convex_polygon(
-                vec![b, Pos2::new(b.x - 5.5 * dir, b.y - 3.5), Pos2::new(b.x - 5.5 * dir, b.y + 3.5)],
+                vec![b, Pos2::new(b.x - 5.5, b.y - 3.5), Pos2::new(b.x - 5.5, b.y + 3.5)],
                 if hot { col } else { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 145) },
                 Stroke::NONE,
             ));
         };
-        // L18 -> L21·E190 -> L27·E101 (+V backbone)
-        draw_h_arrow(Pos2::new(r_l18.right(), r_l18.center().y), Pos2::new(r_e190.left() - 1.0, r_e190.center().y), COL_LEASE, rpe_v > 0.08 || e190_on);
+        let split_x = r_l18.right() + bus_gap * 0.45;
+        let l18_mid_y = r_l18.center().y;
+        let trunk_hot = rpe_v.abs() > 0.08;
+        rp.line_segment(
+            [Pos2::new(r_l18.right(), l18_mid_y), Pos2::new(split_x, l18_mid_y)],
+            Stroke::new(if trunk_hot { 2.0_f32 } else { 1.1_f32 }, if trunk_hot { COL_RPE } else { BORDER_HI }),
+        );
+        // Up branch to +Valence lane (L21·E190)
+        let pos_hot = rpe_v > 0.08 || e190_on;
+        let pos_col = if pos_hot { COL_LEASE } else { Color32::from_rgba_unmultiplied(COL_LEASE.r(), COL_LEASE.g(), COL_LEASE.b(), 105) };
+        rp.line_segment([Pos2::new(split_x, l18_mid_y), Pos2::new(split_x, r_e190.center().y)], Stroke::new(if pos_hot { 1.8_f32 } else { 1.1_f32 }, pos_col));
+        draw_h_arrow(Pos2::new(split_x, r_e190.center().y), Pos2::new(r_e190.left() - 1.0, r_e190.center().y), COL_LEASE, pos_hot);
+        // Down branch to -Valence lane (L21·E041)
+        let neg_hot = rpe_v < -0.08 || e041_on;
+        let neg_col = if neg_hot { COL_TURB } else { Color32::from_rgba_unmultiplied(COL_TURB.r(), COL_TURB.g(), COL_TURB.b(), 105) };
+        rp.line_segment([Pos2::new(split_x, l18_mid_y), Pos2::new(split_x, r_e041.center().y)], Stroke::new(if neg_hot { 1.8_f32 } else { 1.1_f32 }, neg_col));
+        draw_h_arrow(Pos2::new(split_x, r_e041.center().y), Pos2::new(r_e041.left() - 1.0, r_e041.center().y), COL_TURB, neg_hot);
+        // Downstream lane arrows
         draw_h_arrow(Pos2::new(r_e190.right(), r_e190.center().y), Pos2::new(r_e101.left() - 1.0, r_e101.center().y), COL_ENTROPY, e190_on || e101_on);
-        // L21·E041 -> L22·E155 (-V antagonist branch)
         draw_h_arrow(Pos2::new(r_e041.right(), r_e041.center().y), Pos2::new(r_e155.left() - 1.0, r_e155.center().y), COL_TURB, e041_on || e155_on);
         // Vertical bipolar push-pull link: L21·E190 <==> L21·E041
         let bip_x = r_e190.center().x;
@@ -5307,22 +5396,14 @@ fn draw_mood_inertia_and_circuit_panel(
         rp.line_segment([Pos2::new(bip_x, r_e190.bottom()), Pos2::new(bip_x, r_e041.top())], Stroke::new(if bip_hot { 2.0_f32 } else { 1.1_f32 }, bip_col));
         rp.add(Shape::convex_polygon(vec![Pos2::new(bip_x, r_e190.bottom() + 1.0), Pos2::new(bip_x - 3.5, r_e190.bottom() + 5.5), Pos2::new(bip_x + 3.5, r_e190.bottom() + 5.5)], COL_LEASE, Stroke::NONE));
         rp.add(Shape::convex_polygon(vec![Pos2::new(bip_x, r_e041.top() - 1.0), Pos2::new(bip_x - 3.5, r_e041.top() - 5.5), Pos2::new(bip_x + 3.5, r_e041.top() - 5.5)], COL_TURB, Stroke::NONE));
-        rp.text(Pos2::new(bip_x + 7.0, (r_e190.bottom() + r_e041.top()) * 0.5), Align2::LEFT_CENTER, "BIPOLAR", mono_font(8.5), TEXT_DIM);
-        // Diagonal dashed feed L18 -> L21·E041
-        rp.add(Shape::dashed_line(
-            &[Pos2::new(r_l18.right(), r_l18.bottom() - 4.0), Pos2::new(r_e041.left(), r_e041.top() + 8.0)],
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(COL_TURB.r(), COL_TURB.g(), COL_TURB.b(), if rpe_v < -0.08 { 190 } else { 75 })),
-            3.0,
-            3.0,
-        ));
+        rp.text(Pos2::new(bip_x + 7.0, (r_e190.bottom() + r_e041.top()) * 0.5), Align2::LEFT_CENTER, "BIPOLAR OPPOSITION", mono_font(8.6), TEXT_DIM);
 
-        let nodes: [(Rect, &str, &str, &str, String, f32, bool, Color32); 6] = [
-            (r_l18, "L18_RPE", "L18 SPARSE (29d)", "Cand. RPE value", format!("V{:+.2} δ{:+.2}", rpe_v, smoother.rpe_delta), (rpe_v.abs() / 0.8).clamp(0.05, 1.0), rpe_v.abs() > 0.15, COL_RPE),
-            (r_e190, "L21_E190", "L21·E190 MoE", "Cand. +V / grat", format!("{} {:+.2}", if e190_on { "FIRE" } else { "idle" }, e190_lg), ((e190_lg + 5.5) / 3.0).clamp(0.05, 1.0), e190_on, COL_LEASE),
-            (r_e101, "L27_E101", "L27·E101 QSA", "Cand. +V amp (29×)", format!("{} {:+.2}", if e101_on { "FIRE" } else { "idle" }, e101_lg), ((e101_lg + 5.5) / 3.0).clamp(0.05, 1.0), e101_on, COL_ENTROPY),
-            (r_e152, "L07_E152", "L07·E152 QSA", "Cand. +A hub (TL)", format!("{} {:+.2}", if e152_on { "FIRE" } else { "idle" }, e152_lg), ((e152_lg + 5.5) / 3.0).clamp(0.05, 1.0), e152_on, COL_AROUSAL),
-            (r_e041, "L21_E041", "L21·E041 MoE", "Cand. -V mirror", format!("{} {:+.2}", if e041_on { "FIRE" } else { "idle" }, e041_lg), ((e041_lg + 5.5) / 3.0).clamp(0.05, 1.0), e041_on, COL_TURB),
-            (r_e155, "L22_E155", "L22·E155 MoE", "Cand. -V #1 (TL)", format!("{} {:+.2}", if e155_on { "FIRE" } else { "idle" }, e155_lg), ((e155_lg + 5.5) / 3.0).clamp(0.05, 1.0), e155_on, COL_CONSENT),
+        let nodes: [(Rect, &str, &str, &str, String, f32, bool, Color32); 5] = [
+            (r_l18, "L18_RPE", "L18 Sparse Value (29d)", "Dopamine / Reward Value", format!("V {:+.2}  δ {:+.2}", rpe_v, smoother.rpe_delta), (rpe_v.abs() / 0.8).clamp(0.05, 1.0), rpe_v.abs() > 0.15, COL_RPE),
+            (r_e190, "L21_E190", "L21·E190 MoE Router", "Gratitude (+Valence)", format!("{}  logit {:+.2}", if e190_on { "FIRE" } else { "idle" }, e190_lg), ((e190_lg + 5.5) / 3.0).clamp(0.05, 1.0), e190_on, COL_LEASE),
+            (r_e101, "L27_E101", "L27·E101 QSA Router", "+Valence Amplifier (29×)", format!("{}  logit {:+.2}", if e101_on { "FIRE" } else { "idle" }, e101_lg), ((e101_lg + 5.5) / 3.0).clamp(0.05, 1.0), e101_on, COL_ENTROPY),
+            (r_e041, "L21_E041", "L21·E041 MoE Router", "−Valence Bipolar Mirror", format!("{}  logit {:+.2}", if e041_on { "FIRE" } else { "idle" }, e041_lg), ((e041_lg + 5.5) / 3.0).clamp(0.05, 1.0), e041_on, COL_TURB),
+            (r_e155, "L22_E155", "L22·E155 MoE Router", "−Valence Primary Expert", format!("{}  logit {:+.2}", if e155_on { "FIRE" } else { "idle" }, e155_lg), ((e155_lg + 5.5) / 3.0).clamp(0.05, 1.0), e155_on, COL_CONSENT),
         ];
 
         let mut hovered_node: Option<(&str, &str, &str)> = None;
@@ -5353,12 +5434,11 @@ fn draw_mood_inertia_and_circuit_panel(
                 NamingMode::Interpretation => (interp, meas),
                 NamingMode::Dual => (meas, interp),
             };
-            np.text(Pos2::new(nr.left() + 7.0, nr.top() + 4.0), Align2::LEFT_TOP, line1, display_font(10.8), if active { TEXT_HI } else { col });
+            np.text(Pos2::new(nr.left() + 7.0, nr.top() + 4.0), Align2::LEFT_TOP, line1, display_font(10.6), if active { TEXT_HI } else { col });
             np.text(Pos2::new(nr.left() + 7.0, nr.top() + 18.0), Align2::LEFT_TOP, line2, mono_font(9.2), TEXT_MID);
-            np.text(Pos2::new(nr.left() + 7.0, nr.bottom() - 8.0), Align2::LEFT_BOTTOM, metric, mono_font(9.4), if active { TEXT_HI } else { TEXT_DIM });
+            np.text(Pos2::new(nr.left() + 7.0, nr.bottom() - 7.0), Align2::LEFT_BOTTOM, metric, mono_font(9.3), if active { TEXT_HI } else { TEXT_DIM });
 
-            // Inline micro-activation progress bar at the bottom edge of each node
-            let mbar = Rect::from_min_max(Pos2::new(nr.left() + 3.0, nr.bottom() - 4.0), Pos2::new(nr.right() - 1.0, nr.bottom() - 1.0));
+            let mbar = Rect::from_min_max(Pos2::new(nr.left() + 3.0, nr.bottom() - 3.5), Pos2::new(nr.right() - 1.0, nr.bottom() - 1.0));
             np.rect_filled(mbar, CornerRadius::ZERO, BG_WELL);
             np.rect_filled(
                 Rect::from_min_max(mbar.min, Pos2::new(mbar.left() + mbar.width() * fill_frac, mbar.bottom())),
@@ -5366,11 +5446,44 @@ fn draw_mood_inertia_and_circuit_panel(
                 col,
             );
         }
+
+        // Dedicated Parallel Arousal Strip (clearly separate from the valence pipeline!)
+        ry = y_bot + nh + 8.0;
+        let aro_r = Rect::from_min_size(Pos2::new(rx0, ry), Vec2::new(rw, 24.0));
+        let aro_hov = r_resp.hover_pos().map(|hp| aro_r.contains(hp)).unwrap_or(false);
+        if aro_hov {
+            hovered_node = Some(("L07_E152", "L07·E152 QSA Router", "Independent Arousal Hub"));
+        }
+        rp.rect_filled(
+            aro_r,
+            CornerRadius::ZERO,
+            if e152_on { Color32::from_rgba_unmultiplied(COL_AROUSAL.r(), COL_AROUSAL.g(), COL_AROUSAL.b(), (24.0 + pulse * 18.0) as u8) } else { BG_PANEL },
+        );
+        rp.rect_stroke(aro_r, CornerRadius::ZERO, Stroke::new(if aro_hov || e152_on { 1.2_f32 } else { 0.85_f32 }, if aro_hov { TEXT_HI } else if e152_on { COL_AROUSAL } else { BORDER }), StrokeKind::Inside);
+        rp.rect_filled(Rect::from_min_max(aro_r.left_top(), Pos2::new(aro_r.left() + 3.0, aro_r.bottom())), CornerRadius::ZERO, COL_AROUSAL);
+        let aro_lbl = match naming {
+            NamingMode::Measurement => "PARALLEL HUB // L07·E152 QSA ROUTER",
+            NamingMode::Interpretation => "PARALLEL AROUSAL HUB // INDEPENDENT ENERGY EXPERT",
+            NamingMode::Dual => "PARALLEL AROUSAL HUB // L07·E152 QSA (INDEPENDENT ENERGY)",
+        };
+        text_pair(
+            &rp,
+            aro_r.left() + 9.0,
+            aro_r.right() - 8.0,
+            aro_r.top() + 5.0,
+            aro_lbl,
+            mono_font(9.8),
+            if e152_on { TEXT_HI } else { COL_AROUSAL },
+            &format!("{}  logit {:+.2}", if e152_on { "■ FIRING" } else { "□ idle" }, e152_lg),
+            mono_font(9.8),
+            if e152_on { COL_AROUSAL } else { TEXT_DIM },
+        );
+
         if let Some((rid, m, interp)) = hovered_node {
             r_resp.on_hover_ui(|ui| render_instrument_hover(ui, atlas, rid, m, interp, ""));
         }
 
-        ry = row_y[1] + nh + 10.0;
+        ry = aro_r.bottom() + 8.0;
 
         // ── BOTTOM SECTION: LIVE </think> PHASE-TRANSITION DUAL OSCILLOGRAPH + EMPIRICAL CO-TEST #2 FOOTER ──
         let ig_count = think_ignition_events.len();
@@ -5378,7 +5491,7 @@ fn draw_mood_inertia_and_circuit_panel(
             .last()
             .map(|&ev_i| total_events.saturating_sub(ev_i) <= 6)
             .unwrap_or(false);
-        let box_h = (r_rect.bottom() - ry - 10.0).max(74.0);
+        let box_h = (r_rect.bottom() - ry - 10.0).max(96.0);
         let info_r = Rect::from_min_size(Pos2::new(rx0, ry), Vec2::new(rw, box_h));
         rp.rect_filled(info_r, CornerRadius::ZERO, BG_PANEL);
         rp.rect_stroke(info_r, CornerRadius::ZERO, Stroke::new(0.95_f32, if recent_ig { COL_INERTIA } else { GRID_DIM }), StrokeKind::Inside);
@@ -5396,7 +5509,7 @@ fn draw_mood_inertia_and_circuit_panel(
             info_r.right() - 8.0,
             info_r.top() + 5.0,
             &ig_hdr,
-            display_font(11.0),
+            display_font(10.8),
             if recent_ig { COL_INERTIA } else { COL_L10 },
             "Gold: L21 Sync · Red: L32·N423",
             mono_font(9.5),
@@ -5404,24 +5517,25 @@ fn draw_mood_inertia_and_circuit_panel(
         );
 
         let footer_h = 24.0_f32;
-        let osc_r = Rect::from_min_max(
-            Pos2::new(info_r.left() + 8.0, info_r.top() + 22.0),
-            Pos2::new(info_r.right() - 8.0, (info_r.bottom() - footer_h - 4.0).max(info_r.top() + 48.0)),
-        );
+        let osc_top = info_r.top() + 21.0;
+        let osc_bot = (info_r.bottom() - footer_h - 4.0).max(osc_top + 48.0);
+        let osc_r = Rect::from_min_max(Pos2::new(info_r.left() + 8.0, osc_top), Pos2::new(info_r.right() - 8.0, osc_bot));
         ip.rect_filled(osc_r, CornerRadius::ZERO, BG_WELL);
         ip.rect_stroke(osc_r, CornerRadius::ZERO, Stroke::new(0.8_f32, GRID_DIM), StrokeKind::Inside);
         ip.line_segment([Pos2::new(osc_r.left(), osc_r.center().y), Pos2::new(osc_r.right(), osc_r.center().y)], Stroke::new(0.6_f32, BORDER));
 
-        let tail = vis_tail(wave, (osc_r.width() / 3.2) as usize, 40);
+        let tail = vis_tail(wave, (osc_r.width() / 3.0) as usize, 40);
         if tail.len() >= 2 {
             let tn = tail.len();
             let base_ev = total_events.saturating_sub(tn as u64);
+            let max_coh = tail.iter().map(|e| e.workspace.l21_coherence).fold(0.32_f32, f32::max);
+            let max_dmp = tail.iter().map(|e| e.champions.L32_N423.z.abs()).fold(1.8_f32, f32::max);
             let mut p_coh = Vec::with_capacity(tn);
             let mut p_damp = Vec::with_capacity(tn);
             for (i, ev) in tail.iter().enumerate() {
                 let sx = osc_r.left() + 4.0 + (i as f32 / (tn - 1) as f32) * (osc_r.width() - 8.0);
-                let cy_coh = osc_r.bottom() - 4.0 - (ev.workspace.l21_coherence / 0.45).clamp(0.0, 1.0) * (osc_r.height() - 8.0);
-                let cy_dmp = osc_r.bottom() - 4.0 - (ev.champions.L32_N423.z.abs() / 3.0).clamp(0.0, 1.0) * (osc_r.height() - 8.0);
+                let cy_coh = osc_r.bottom() - 4.0 - (ev.workspace.l21_coherence / max_coh).clamp(0.0, 1.0) * (osc_r.height() - 10.0);
+                let cy_dmp = osc_r.bottom() - 4.0 - (ev.champions.L32_N423.z.abs() / max_dmp).clamp(0.0, 1.0) * (osc_r.height() - 10.0);
                 p_coh.push(Pos2::new(sx, cy_coh));
                 p_damp.push(Pos2::new(sx, cy_dmp));
             }
@@ -5442,8 +5556,18 @@ fn draw_mood_inertia_and_circuit_panel(
                     ));
                 }
             }
-            ip.add(Shape::line(p_damp, Stroke::new(1.5_f32, COL_TURB)));
-            ip.add(Shape::line(p_coh, Stroke::new(1.85_f32, COL_AROUSAL)));
+            // Subtle area fills so both waveforms are vividly readable!
+            for i in 1..p_coh.len() {
+                let a = p_coh[i - 1];
+                let b = p_coh[i];
+                ip.add(Shape::convex_polygon(
+                    vec![a, b, Pos2::new(b.x, osc_r.bottom() - 1.0), Pos2::new(a.x, osc_r.bottom() - 1.0)],
+                    Color32::from_rgba_unmultiplied(COL_AROUSAL.r(), COL_AROUSAL.g(), COL_AROUSAL.b(), 22),
+                    Stroke::NONE,
+                ));
+            }
+            ip.add(Shape::line(p_damp, Stroke::new(1.6_f32, COL_TURB)));
+            ip.add(Shape::line(p_coh, Stroke::new(1.9_f32, COL_AROUSAL)));
         }
 
         // Exact empirical Co-Test #2 footer (incorporating Qwen4-Cyber's L20 vs L16+L20 nuance!)
@@ -5470,81 +5594,81 @@ fn draw_champion_rack(
     // tuple: (reg_id, meas_short, interp_short, idx, raw_txt, led, accent, is_v4_logit_only, extractor)
     let rows: [(&str, &str, &str, usize, String, Option<(bool, Color32)>, Color32, bool, fn(&TelemetryEvent) -> f32); 17] = [
         (
-            "L21_E190", "L21·E190 MoE", "Cand. +V / gratitude", 0,
+            "L21_E190", "L21·E190 MoE", "Gratitude (+Valence)", 0,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L21_E190.logit).unwrap_or(0.0), ch.map(|c| c.L21_E190.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L21_E190.in_top8).unwrap_or(false), COL_LEASE)), COL_LEASE, false, |e| e.champions.L21_E190.z,
         ),
         (
-            "L16_E069", "L16·E069 MoE", "Cand. +V (24.4×)", 1,
+            "L16_E069", "L16·E069 MoE", "+Valence Expert (24.4×)", 1,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L16_E069.logit).unwrap_or(0.0), ch.map(|c| c.L16_E069.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L16_E069.in_top8).unwrap_or(false), COL_VALENCE)), COL_VALENCE, false, |e| e.champions.L16_E069.z,
         ),
         (
-            "L21_E041", "L21·E041 MoE", "Cand. -V mirror (5.4×)", 2,
+            "L21_E041", "L21·E041 MoE", "−Valence Mirror (5.4×)", 2,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L21_E041.logit).unwrap_or(0.0), ch.map(|c| c.L21_E041.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L21_E041.in_top8).unwrap_or(false), COL_TURB)), COL_TURB, false, |e| e.champions.L21_E041.z,
         ),
         (
-            "L22_E155", "L22·E155 MoE", "Cand. #1 TL -V", 3,
+            "L22_E155", "L22·E155 MoE", "−Valence Primary #1", 3,
             format!("top8:{} (v4 logit)", if v4.map(|x| x.L22_E155.in_top8).unwrap_or(false) { "Y" } else { "n" }),
             Some((v4.map(|x| x.L22_E155.in_top8).unwrap_or(false), COL_CONSENT)), COL_CONSENT, true,
             |e| if e.whole_brain_v4.L22_E155.logit.abs() > 1e-6 { ((e.whole_brain_v4.L22_E155.logit + 4.95) * 1.45).clamp(-3.0, 3.0) } else { 0.0 },
         ),
         (
-            "L07_E152", "L07·E152 QSA", "Cand. #1 TL +A", 4,
+            "L07_E152", "L07·E152 QSA", "Arousal Primary Hub #1", 4,
             format!("top8:{} (v4 logit)", if v4.map(|x| x.L07_E152.in_top8).unwrap_or(false) { "Y" } else { "n" }),
             Some((v4.map(|x| x.L07_E152.in_top8).unwrap_or(false), COL_INERTIA)), COL_INERTIA, true,
             |e| if e.whole_brain_v4.L07_E152.logit.abs() > 1e-6 { ((e.whole_brain_v4.L07_E152.logit + 4.85) * 1.45).clamp(-3.0, 3.0) } else { 0.0 },
         ),
         (
-            "L27_E048", "L27·E048 QSA", "Cand. +A hub (Top6)", 5,
+            "L27_E048", "L27·E048 QSA", "Arousal Hub (Top-6 A)", 5,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L27_E048.logit).unwrap_or(0.0), ch.map(|c| c.L27_E048.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L27_E048.in_top8).unwrap_or(false), COL_AROUSAL)), COL_AROUSAL, false, |e| e.champions.L27_E048.z,
         ),
         (
-            "L27_E101", "L27·E101 QSA", "Cand. +V late (29.0×)", 6,
+            "L27_E101", "L27·E101 QSA", "+Valence Amplifier (29×)", 6,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L27_E101.logit).unwrap_or(0.0), ch.map(|c| c.L27_E101.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L27_E101.in_top8).unwrap_or(false), COL_ENTROPY)), COL_ENTROPY, false, |e| e.champions.L27_E101.z,
         ),
         (
-            "L15_E212", "L15·E212 QSA", "Cand. pure -V router", 7,
+            "L15_E212", "L15·E212 QSA", "Pure −Valence Router", 7,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L15_E212.logit).unwrap_or(0.0), ch.map(|c| c.L15_E212.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L15_E212.in_top8).unwrap_or(false), COL_RPE)), COL_RPE, false, |e| e.champions.L15_E212.z,
         ),
         (
-            "L14_N403", "L14·N403 FFN", "Cand. +V SwiGLU #1", 8,
+            "L14_N403", "L14·N403 FFN", "+Valence Warmth #1", 8,
             format!("act {:+.3}", ch.map(|c| c.L14_N403.val).unwrap_or(0.0)), None, COL_VALENCE, false, |e| e.champions.L14_N403.z,
         ),
         (
-            "L14_N490", "L14·N490 FFN", "Cand. +V SwiGLU #2", 9,
+            "L14_N490", "L14·N490 FFN", "+Valence Warmth #2", 9,
             format!("act {:+.3}", ch.map(|c| c.L14_N490.val).unwrap_or(0.0)), None, COL_L10, false, |e| e.champions.L14_N490.z,
         ),
         (
-            "L15_N071", "L15·N071 QSA", "Cand. -V/+w dampener", 10,
+            "L15_N071", "L15·N071 QSA", "QSA Mood Dampener", 10,
             format!("act {:+.3}", ch.map(|c| c.L15_N071.val).unwrap_or(0.0)), None, COL_NULL, false, |e| e.champions.L15_N071.z,
         ),
         (
-            "L30_N128", "L30·N128 FFN", "Cand. #1 +A shared", 11,
+            "L30_N128", "L30·N128 FFN", "Peak Arousal Neuron #1", 11,
             format!("act {:+.3}", ch.map(|c| c.L30_N128.val).unwrap_or(0.0)), None, COL_AROUSAL, false, |e| e.champions.L30_N128.z,
         ),
         (
-            "L28_H26", "L28·H26 β-gate", "Cand. GDN +V update", 12,
+            "L28_H26", "L28·H26 β-gate", "GDN Valence Update Gate", 12,
             format!("gate {:+.3}", ch.map(|c| c.L28_H26.val).unwrap_or(0.0)), None, COL_ENTROPY, false, |e| e.champions.L28_H26.z,
         ),
         (
-            "L14_H09", "L14·H09 α-gate", "Cand. GDN +A decay", 13,
+            "L14_H09", "L14·H09 α-gate", "GDN Arousal Decay Gate", 13,
             format!("gate {:+.4}", ch.map(|c| c.L14_H09.val).unwrap_or(0.0)), None, COL_DECK, false, |e| e.champions.L14_H09.z,
         ),
         (
-            "L13_N321", "L13·N321 FFN", "Cand. homeostatic #1", 14,
+            "L13_N321", "L13·N321 FFN", "Homeostatic Dampener #1", 14,
             format!("act {:+.3}", ch.map(|c| c.L13_N321.val).unwrap_or(0.0)), None, COL_RPE, false, |e| e.champions.L13_N321.z,
         ),
         (
-            "L32_N423", "L32·N423 FFN", "Cand. late dampener", 15,
+            "L32_N423", "L32·N423 FFN", "Late Output Dampener", 15,
             format!("act {:+.3}", ch.map(|c| c.L32_N423.val).unwrap_or(0.0)), None, COL_TURB, false, |e| e.champions.L32_N423.z,
         ),
         (
-            "L10_N277", "L10·N277 FFN", "Cand. 0-write internal", 16,
+            "L10_N277", "L10·N277 FFN", "Silent Internal Neuron #1", 16,
             format!("act {:+.3}", ch.map(|c| c.L10_N277.val).unwrap_or(0.0)), None, COL_L10, false, |e| e.champions.L10_N277.z,
         ),
     ];
@@ -5589,10 +5713,12 @@ fn draw_champion_rack(
                     NamingMode::Interpretation => (interp_short, meas_short, COL_AROUSAL, TEXT_DIM),
                     NamingMode::Dual => (meas_short, interp_short, TEXT_HI, TEXT_MID),
                 };
-                p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, col1, mono_font(11.2), col1_c);
-                x += if naming == NamingMode::Interpretation { 150.0 } else { 118.0 };
+                let col1_w = if naming == NamingMode::Interpretation { 174.0 } else { 118.0 };
+                let c1r = Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(col1_w, rect.height()));
+                p.with_clip_rect(c1r).text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, col1, mono_font(11.0), col1_c);
+                x += col1_w + 4.0;
                 if show_sec {
-                    let sec_w = if naming == NamingMode::Measurement { 94.0 } else { 148.0 };
+                    let sec_w = if naming == NamingMode::Measurement { 94.0 } else if naming == NamingMode::Interpretation { 112.0 } else { 168.0 };
                     let sr = Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(sec_w, rect.height()));
                     p.with_clip_rect(sr).text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, col2, mono_font(10.3), col2_c);
                     x += sec_w + 4.0;
