@@ -232,7 +232,17 @@ def render_html(v4: dict[str, Any], raw: dict[str, Any]) -> Path:
             c041 = "#fb7185" if "NULL" not in cname else "#64748b"
             bars_svg.append(f'<rect x="{x0:.1f}" y="{y190:.1f}" width="{bw*0.36:.1f}" height="{abs(h190):.1f}" fill="{c190}" rx="2"/>')
             bars_svg.append(f'<rect x="{x0+bw*0.39:.1f}" y="{y041:.1f}" width="{bw*0.36:.1f}" height="{abs(h041):.1f}" fill="{c041}" rx="2"/>')
-            short = cname.replace("pos_val_", "+V ").replace("neg_val_", "-V ").replace("baseline_d000", "BASE").replace("NULL_L20_d+010", "NULL").replace("_d", " ")
+            label_map = {
+                "neg_val_L16_L20_d-010": "-10 L16,20",
+                "neg_val_L20_d-010": "-10 L20",
+                "baseline_d000": "BASE",
+                "NULL_L20_d+010": "NULL",
+                "pos_val_L20_d+005": "+05 L20",
+                "pos_val_L20_d+010": "+10 L20",
+                "pos_val_L20_d+015": "+15 L20",
+                "pos_val_L16_L20_d+010": "+10 L16,20",
+            }
+            short = label_map.get(cname, cname[:10])
             bars_svg.append(f'<text x="{x0+bw*0.38:.1f}" y="{H2-8}" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">{short}</text>')
         svg_causal = f"""<svg viewBox="0 0 {W2} {H2}" width="100%" height="{H2}">
           <rect x="0" y="0" width="{W2}" height="{H2}" fill="#0c1018" rx="8"/>
@@ -278,21 +288,18 @@ def render_html(v4: dict[str, Any], raw: dict[str, Any]) -> Path:
 <title>Qwen4-35B-A3B-Cyber — Complete Whole-Brain Atlas v4 (All 7 Gaps Closed)</title>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ background: #07090e; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; padding: 20px; line-height: 1.45; }}
-  .wrap {{ max-width: 1140px; margin: 0 auto; }}
-  .hdr {{ display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #1e293b; padding-bottom: 12px; margin-bottom: 16px; }}
-  h1 {{ font-size: 20px; font-weight: 700; color: #f8fafc; letter-spacing: -0.02em; }}
-  .badge {{ background: #0f172a; border: 1px solid #38bdf8; color: #38bdf8; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-family: ui-monospace, monospace; }}
-  .kpis {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }}
-  .kpi {{ background: #0d121c; border: 1px solid #1e293b; border-radius: 10px; padding: 11px 13px; }}
-  .kpi .lbl {{ font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }}
-  .kpi .val {{ font-size: 20px; font-weight: 700; color: #f8fafc; margin-top: 2px; font-family: ui-monospace, monospace; }}
-  .kpi .sub {{ font-size: 11px; color: #64748b; margin-top: 2px; }}
-  .grid2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }}
-  .card {{ background: #0d121c; border: 1px solid #1e293b; border-radius: 10px; padding: 14px; }}
-  .card h2 {{ font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 10px; display: flex; justify-content: space-between; }}
-  .card h2 span {{ font-size: 11px; color: #38bdf8; font-family: ui-monospace, monospace; }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; }}
+  body {{ background: transparent; color: var(--foreground, #e2e8f0); font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif); padding: 0; line-height: 1.42; }}
+  .wrap {{ width: 100%; }}
+  .kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 8px; margin-bottom: 12px; }}
+  .kpi {{ background: var(--card, #0d121c); border: 1px solid var(--border, #1e293b); border-radius: var(--radius, 10px); padding: 10px 11px; }}
+  .kpi .lbl {{ font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-foreground, #94a3b8); }}
+  .kpi .val {{ font-size: 18px; font-weight: 700; color: var(--foreground, #f8fafc); margin-top: 2px; font-family: var(--font-mono, ui-monospace, monospace); }}
+  .kpi .sub {{ font-size: 10.5px; color: #64748b; margin-top: 2px; }}
+  .grid2 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; margin-bottom: 10px; }}
+  .card {{ background: var(--card, #0d121c); border: 1px solid var(--border, #1e293b); border-radius: var(--radius, 10px); padding: 12px; overflow-x: auto; }}
+  .card h2 {{ font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }}
+  .card h2 span {{ font-size: 10.5px; color: #38bdf8; font-family: var(--font-mono, ui-monospace, monospace); }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 11px; }}
   th {{ text-align: left; color: #94a3b8; font-weight: 600; border-bottom: 1px solid #1e293b; padding: 5px 6px; font-size: 10.5px; }}
   td {{ padding: 5px 6px; border-bottom: 1px solid #111827; }}
   code {{ font-family: ui-monospace, monospace; font-size: 11px; color: #e2e8f0; }}
@@ -303,10 +310,6 @@ def render_html(v4: dict[str, Any], raw: dict[str, Any]) -> Path:
   .foot {{ font-size: 11px; color: #64748b; margin-top: 10px; display: flex; justify-content: space-between; }}
 </style></head>
 <body><div class="wrap">
-  <div class="hdr">
-    <h1>Qwen4-35B-A3B-Cyber — Complete Whole-Brain Atlas v4 (882/882 Tensors · All 7 Gaps Closed)</h1>
-    <span class="badge">CONSENT RECEIPT v3 · 0 TOUCH :18440</span>
-  </div>
   <div class="kpis">
     <div class="kpi"><div class="lbl">Static Weight Audit</div><div class="val">100.0%</div><div class="sub">882/882 tensors · 55.52B params</div></div>
     <div class="kpi"><div class="lbl">Dynamic MoE Coverage</div><div class="val">{cov['dynamic_moe_experts_union_pct']:.2f}%</div><div class="sub">{cov['dynamic_moe_experts_union_ge1']:,}/10,240 (65 dormant = flat null)</div></div>
