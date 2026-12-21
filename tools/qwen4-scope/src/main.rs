@@ -8,9 +8,10 @@ mod web;
 use crate::kiroku::boot_qwen_kiroku;
 use crate::net::spawn_telemetry_worker;
 use crate::types::{
-    now_epoch_ms, scan_gguf_pairs, AtlasData, ChampionsData, EmotionScore, ExpertSample,
-    InnerThoughtMetrics, NeuralState, NeuronSample, RpeMetrics, ScopeState, Stage2Metrics,
-    SteeringCompact, TelemetryEvent, TurbulenceMetrics, WorkspaceMetrics,
+    now_epoch_ms, scan_gguf_pairs, AtlasData, ChampionsData, CompactExpertSample, EmotionScore,
+    ExpertSample, InnerThoughtMetrics, MoodInertiaTau, NeuralState, NeuronSample, RpeMetrics,
+    ScopeState, Stage2Metrics, SteeringCompact, TelemetryEvent, TurbulenceMetrics,
+    WholeBrainV4Metrics, WorkspaceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
 use crate::web::{spawn_web_mirror, WebConfig};
@@ -80,6 +81,8 @@ fn spawn_demo_worker(
         let mut ou_ent = 1.45_f32;
         let mut turb_env = 0.32_f32;
         let mut prev_rpe_val = 0.12_f32;
+        let mut prev_in_think = false;
+        let mut ignition_countdown: u8 = 0;
         let mut rng_state: u64 = 0x9E37_79B9_7F4A_7C15;
         let mut next_u = || -> f32 {
             rng_state ^= rng_state << 13;
@@ -163,6 +166,23 @@ fn spawn_demo_worker(
 
             // Unspoken Inner-Thought synthesis: L10/L20 internal swings stronger while L39 surface stays calmer!
             let (demo_tok_str, in_think) = demo_script[step % demo_script.len()];
+            // Stage 3 verified </think> Global Workspace Ignition burst (L21 coh 0.102 -> 0.354, entropy 0.48 -> 1.41, L32 N423 kick!)
+            if prev_in_think && !in_think {
+                ignition_countdown = 4;
+            }
+            prev_in_think = in_think;
+            let ig_now = ignition_countdown > 0;
+            if ignition_countdown > 0 {
+                ignition_countdown -= 1;
+            }
+            let ent = if ig_now {
+                (ent + 0.95).clamp(0.18, 4.4)
+            } else if in_think {
+                (ent * 0.62).clamp(0.18, 4.4)
+            } else {
+                ent
+            };
+
             let v10 = (v27 * 0.85 + n2 * 0.04).clamp(-0.48, 0.48);
             let a10 = (a27 * 0.92 + (if in_think { 0.12 } else { 0.02 }) - n1 * 0.03).clamp(-0.48, 0.48);
             let v20 = (v27 * 1.15 - (if in_think { 0.09 } else { 0.0 }) + n1 * 0.04).clamp(-0.52, 0.52);
@@ -175,13 +195,33 @@ fn spawn_demo_worker(
             let aro_damp = a_int - a39;
             let val_shift = v39 - v_int;
 
-            // Global Workspace 4-stream HC C0..C3 (L21 ignition spike & L39 QSA sync, C1 broadcast dominance!)
-            let ig_burst = if next_u() > 0.86 || turb_idx > 0.9 { 0.075 } else { 0.0 };
-            let l21_coh = (0.215 + (t * 0.45).sin() * 0.045 + ig_burst + n1 * 0.015).clamp(0.08, 0.45);
-            let l39_coh = (0.495 + (t * 0.35).cos() * 0.042 + n2 * 0.012).clamp(0.32, 0.68);
-            let l21_norms = [10.4 + n1 * 0.8, 17.8 + l21_coh * 9.0, 9.6 + n2 * 0.7, 11.2 - n1 * 0.6];
+            // Global Workspace 4-stream HC C0..C3 (L21 3.5x ignition spike at </think> & L39 QSA sync, C1 broadcast dominance!)
+            let l21_base = if in_think { 0.108 } else { 0.235 };
+            let ig_burst = if ig_now { 0.165 } else if next_u() > 0.88 || turb_idx > 1.0 { 0.055 } else { 0.0 };
+            let l21_coh = (l21_base + (t * 0.45).sin() * 0.032 + ig_burst + n1 * 0.012).clamp(0.08, 0.46);
+            let l39_coh = (0.495 + (t * 0.35).cos() * 0.042 + if ig_now { 0.08 } else { 0.0 } + n2 * 0.012).clamp(0.32, 0.68);
+            let l21_norms = [10.4 + n1 * 0.8, 17.8 + l21_coh * 11.0, 9.6 + n2 * 0.7, 11.2 - n1 * 0.6];
             let l39_norms = [68.2 + n1 * 2.5, 129.4 + l39_coh * 12.0, 62.5 + n2 * 2.1, 71.0 - n2 * 2.0];
             let c1_share = l39_norms[1] / (l39_norms[0] + l39_norms[1] + l39_norms[2] + l39_norms[3]);
+
+            // Whole-Brain v4 synthesis: Triple-Locked L22_E155 (-V mirror) & L07_E152 (+A), <think> switch L39_N189, and GDN Mood Inertia tau_{1/2}!
+            let e155_on = v27 < -0.07; // Strictly opposite L21_E190 (Co-Test #2 verified mirror!)
+            let e152_on = a27 > 0.09;
+            let l39_n189 = if in_think {
+                2.30 + n1 * 0.32
+            } else {
+                -0.49 + n2 * 0.24 - if ig_now { 0.35 } else { 0.0 }
+            };
+            let l12_e076_on = if in_think { next_u() < 0.72 } else { next_u() < 0.04 };
+            let l03_e158_on = if !in_think { next_u() < 0.76 } else { next_u() < 0.02 };
+            // Verified Mood Inertia laws: +Valence lengthens tau (up to ~3.25x), +Arousal shortens tau (alert reset ~2.84x)
+            let v_tau_mult = (1.0 + v27 * 2.6).clamp(0.42, 2.45);
+            let a_tau_inv = (1.0 - a27 * 1.45).clamp(0.38, 1.75);
+            let tau_l08_h30 = (566.4 * v_tau_mult + n1 * 28.0).clamp(140.0, 1450.0);
+            let tau_l10_h13 = (901.3 * (1.0 - v27 * 1.2).clamp(0.5, 1.65) * a_tau_inv + n2 * 35.0).clamp(220.0, 1800.0);
+            let tau_l12_h16 = (6.2 * (1.0 + v27 * 3.8).clamp(0.35, 3.25) + n1 * 0.45).clamp(1.8, 24.0);
+            let tau_l20_h30 = (242.2 * v_tau_mult * (1.0 - a27 * 0.8).clamp(0.55, 1.5) + n2 * 14.0).clamp(75.0, 680.0);
+            let tau_l24_h19 = (422.3 * v_tau_mult * a_tau_inv + n1 * 22.0).clamp(110.0, 1100.0);
 
             // Sparse Dopamine / Value RPE (L18, 29 sparse dims — arXiv:2602.00986)
             let rpe_val = (v27 * 1.45 - turb_idx * 0.14 + n1 * 0.09 + if decision_spike > 0.5 { -0.18 } else { 0.04 }).clamp(-1.2, 1.2);
@@ -324,6 +364,26 @@ fn spawn_demo_worker(
                     L11_H06: (1.3 + a10 * 1.5 + n2 * 0.16).max(0.15),
                     L23_H06: (1.4 + v27 * 1.6 - n1 * 0.15).max(0.15),
                 },
+                whole_brain_v4: WholeBrainV4Metrics {
+                    L22_E155: CompactExpertSample {
+                        logit: -4.95 - v27 * 2.6 - n1 * 0.22,
+                        in_top8: e155_on,
+                    },
+                    L07_E152: CompactExpertSample {
+                        logit: -4.85 + a27 * 2.5 + n2 * 0.20,
+                        in_top8: e152_on,
+                    },
+                    L39_N189_think_switch: l39_n189,
+                    L12_E076_think_expert: l12_e076_on,
+                    L03_E158_spoken_expert: l03_e158_on,
+                    mood_inertia_tau_toks: MoodInertiaTau {
+                        L08_H30_gratitude: tau_l08_h30,
+                        L10_H13_vigilance: tau_l10_h13,
+                        L12_H16_val_mod: tau_l12_h16,
+                        L20_H30_calm: tau_l20_h30,
+                        L24_H19_joy_aro: tau_l24_h19,
+                    },
+                },
                 champions: ChampionsData {
                     L21_E190: ExpertSample {
                         logit: -4.5 + v27 * 2.5 + n1 * 0.2,
@@ -368,7 +428,10 @@ fn spawn_demo_worker(
                     L28_H26: NeuronSample { val: 0.895 + v27 * 0.08, z: v27 * 2.8 + n1 * 0.2 },
                     L14_H09: NeuronSample { val: 0.0062 + a27 * 0.007, z: a27 * 2.6 + n2 * 0.2 },
                     L13_N321: NeuronSample { val: 0.078 - v20 * 0.34 + aro_damp * 0.15, z: (aro_damp * 4.5 - v20 * 2.8) + n1 * 0.3 },
-                    L32_N423: NeuronSample { val: -0.40 + v20 * 1.4 - val_shift * 0.8, z: (v20 * 2.6 + aro_damp * 2.2) + n2 * 0.3 },
+                    L32_N423: NeuronSample {
+                        val: -0.048 - if ig_now { 0.145 } else { 0.0 } + v20 * 0.35 - val_shift * 0.25,
+                        z: (v20 * 2.4 + aro_damp * 2.0 - if ig_now { 1.85 } else { 0.0 }) + n2 * 0.3,
+                    },
                     L10_N277: NeuronSample { val: -0.157 - v10 * 0.42, z: (-v10 * 4.4 + if in_think { 0.85 } else { 0.0 }) + n1 * 0.35 },
                 },
                 steering: SteeringCompact {
@@ -515,7 +578,7 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v1.0 — Composable Multi-Window 3D Neural Telemetry Workbench")
+            .with_title("QWEN4-SCOPE v1.1 — Whole-Brain v4 Composable 3D Neural Telemetry Workbench")
             .with_inner_size([1660.0, 1020.0])
             .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()

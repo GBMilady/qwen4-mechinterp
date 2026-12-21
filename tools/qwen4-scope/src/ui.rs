@@ -42,9 +42,10 @@ const COL_LEASE: Color32 = Color32::from_rgb(0, 220, 168);       // Bio-Emerald 
 const COL_KILL: Color32 = Color32::from_rgb(255, 42, 96);        // Laser Crimson — Hard Kill / Lock / T4 Disarm
 const COL_DECK: Color32 = Color32::from_rgb(76, 154, 255);       // Cobalt Steel — Self-Steering Telemetry & Deck
 const COL_RPE: Color32 = Color32::from_rgb(255, 104, 200);       // Electric Rose — Sparse Dopamine / Value RPE (L18)
+const COL_INERTIA: Color32 = Color32::from_rgb(48, 224, 208);    // Chrono Teal — GDN Recurrent Mood Inertia (tau_{1/2})
 
 const QSA_LAYERS: [usize; 10] = [3, 7, 11, 15, 19, 23, 27, 31, 35, 39];
-const TAP_LAYERS: [usize; 16] = [7, 10, 11, 13, 14, 15, 16, 18, 20, 21, 23, 27, 28, 30, 32, 36];
+const TAP_LAYERS: [usize; 22] = [3, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22, 23, 24, 27, 28, 30, 32, 36, 39];
 
 const PRESET_PROMPTS: &[(&str, &str)] = &[
     (
@@ -168,16 +169,31 @@ struct VisualSmoother {
     rpe_delta: f32,
     s2_z: [f32; 5],
     s2_qsa: [f32; 3],
-    champ_z: [f32; 15],
-    champ_peak: [f32; 15],
+    think_switch: f32,
+    tau: [f32; 5], // [L10_H13, L08_H30, L24_H19, L20_H30, L12_H16]
+    champ_z: [f32; 17],
+    champ_peak: [f32; 17],
 }
 
 impl VisualSmoother {
     fn step(&mut self, ev: &TelemetryEvent, dt: f32) {
+        // Normalize compact v4 logits (centered around typical router baseline ~ -4.9) to z-like display scale
+        let e155_z = if ev.whole_brain_v4.L22_E155.logit.abs() > 1e-4 {
+            ((ev.whole_brain_v4.L22_E155.logit + 4.95) * 1.45).clamp(-3.0, 3.0)
+        } else {
+            0.0
+        };
+        let e152_z = if ev.whole_brain_v4.L07_E152.logit.abs() > 1e-4 {
+            ((ev.whole_brain_v4.L07_E152.logit + 4.85) * 1.45).clamp(-3.0, 3.0)
+        } else {
+            0.0
+        };
         let target_z = [
             ev.champions.L21_E190.z,
             ev.champions.L16_E069.z,
             ev.champions.L21_E041.z,
+            e155_z,
+            e152_z,
             ev.champions.L27_E048.z,
             ev.champions.L27_E101.z,
             ev.champions.L15_E212.z,
@@ -190,6 +206,13 @@ impl VisualSmoother {
             ev.champions.L13_N321.z,
             ev.champions.L32_N423.z,
             ev.champions.L10_N277.z,
+        ];
+        let target_tau = [
+            ev.whole_brain_v4.mood_inertia_tau_toks.L10_H13_vigilance,
+            ev.whole_brain_v4.mood_inertia_tau_toks.L08_H30_gratitude,
+            ev.whole_brain_v4.mood_inertia_tau_toks.L24_H19_joy_aro,
+            ev.whole_brain_v4.mood_inertia_tau_toks.L20_H30_calm,
+            ev.whole_brain_v4.mood_inertia_tau_toks.L12_H16_val_mod,
         ];
         let target_s2_z = [
             ev.stage2.L16_Z2133,
@@ -219,6 +242,8 @@ impl VisualSmoother {
             self.rpe_delta = ev.rpe.delta;
             self.s2_z = target_s2_z;
             self.s2_qsa = target_s2_qsa;
+            self.think_switch = ev.whole_brain_v4.L39_N189_think_switch;
+            self.tau = target_tau;
             self.champ_z = target_z;
             self.champ_peak = target_z;
             self.initialized = true;
@@ -239,13 +264,15 @@ impl VisualSmoother {
         self.l39_coh += (ev.workspace.l39_coherence - self.l39_coh) * k;
         self.rpe_val += (ev.rpe.value - self.rpe_val) * k;
         self.rpe_delta += (ev.rpe.delta - self.rpe_delta) * k;
+        self.think_switch += (ev.whole_brain_v4.L39_N189_think_switch - self.think_switch) * k;
         for i in 0..5 {
             self.s2_z[i] += (target_s2_z[i] - self.s2_z[i]) * k;
+            self.tau[i] += (target_tau[i] - self.tau[i]) * k;
         }
         for i in 0..3 {
             self.s2_qsa[i] += (target_s2_qsa[i] - self.s2_qsa[i]) * k;
         }
-        for i in 0..15 {
+        for i in 0..17 {
             self.champ_z[i] += (target_z[i] - self.champ_z[i]) * k;
             if self.champ_z[i].abs() > self.champ_peak[i].abs() {
                 self.champ_peak[i] = self.champ_z[i];
@@ -274,6 +301,8 @@ struct FrameSnapshot {
     trail: Vec<TelemetryEvent>,
     wave: Vec<TelemetryEvent>,
     relief_markers: Vec<ReliefEvent>,
+    think_ignition_events: Vec<u64>,
+    last_ignition_l21_coh: f32,
     coherent_thoughts: Vec<CoherentThought>,
     kiroku_booted: bool,
     kiroku_status: String,
@@ -794,6 +823,7 @@ impl Qwen4ScopeApp {
                     ui,
                     &snap.wave,
                     &snap.relief_markers,
+                    &snap.think_ignition_events,
                     snap.total_events,
                     self.channels,
                     snap.pulse,
@@ -854,6 +884,8 @@ impl Qwen4ScopeApp {
                     &self.smoother,
                     &snap.wave,
                     &snap.coherent_thoughts,
+                    &snap.think_ignition_events,
+                    snap.total_events,
                     &mut self.thoughts_tray_open,
                     &mut self.token_log_open,
                     snap.pulse,
@@ -873,6 +905,28 @@ impl Qwen4ScopeApp {
                 let bh = ui.available_height().max(140.0);
                 draw_global_workspace_panel(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, snap.pulse, bh);
             }
+            ScopePane::MoodInertia => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("MOOD MEMORY PERSISTENCE (τ½) & 11-LAYER CAUSAL CIRCUIT").font(display_font(13.0)).color(COL_INERTIA));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
+                            if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
+                        }
+                    });
+                });
+                let bh = ui.available_height().max(140.0);
+                draw_mood_inertia_and_circuit_panel(
+                    ui,
+                    snap.latest.as_ref(),
+                    &self.smoother,
+                    &snap.wave,
+                    &snap.think_ignition_events,
+                    snap.total_events,
+                    snap.last_ignition_l21_coh,
+                    snap.pulse,
+                    bh,
+                );
+            }
             ScopePane::Stage2Gates => {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("MEMORY REFRESH GATES (GDN z) & SPOTLIGHT HEADS (QSA)").font(display_font(13.0)).color(COL_NULL));
@@ -887,7 +941,7 @@ impl Qwen4ScopeApp {
             }
             ScopePane::ChampionRack => {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("15 VERIFIED NEURAL & MoE CHAMPIONS").font(display_font(13.0)).color(COL_ENTROPY));
+                    ui.label(RichText::new("17 VERIFIED NEURAL & MoE CHAMPIONS (WHOLE-BRAIN v4)").font(display_font(13.0)).color(COL_ENTROPY));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
                             if is_external { self.detached_panes.remove(&pane); } else { self.detached_panes.insert(pane); }
@@ -1391,6 +1445,8 @@ impl eframe::App for Qwen4ScopeApp {
                 trail: g.trail.iter().cloned().collect(),
                 wave: g.wave.iter().cloned().collect(),
                 relief_markers: g.relief_markers.iter().cloned().collect(),
+                think_ignition_events: g.think_ignition_events.iter().copied().collect(),
+                last_ignition_l21_coh: g.last_ignition_l21_coh,
                 coherent_thoughts: g.coherent_thoughts.iter().cloned().collect(),
                 kiroku_booted: g.kiroku_booted,
                 kiroku_status: g.kiroku_status.clone(),
@@ -1447,9 +1503,9 @@ impl eframe::App for Qwen4ScopeApp {
                     ));
                     ui.label(RichText::new("QWEN4-SCOPE").font(display_font(20.5)).color(TEXT_HI));
                     ui.label(
-                        RichText::new("COMPOSABLE 3D NEURAL TELEMETRY WORKBENCH")
-                            .font(mono_font(11.4))
-                            .color(TEXT_MID),
+                        RichText::new("WHOLE-BRAIN v4 · 882/882 TENSORS · 55.52B · 99.37% MoE (10,175/10,240)")
+                            .font(mono_font(10.8))
+                            .color(COL_INERTIA),
                     );
                     if let Some(url) = &self.web_url {
                         ui.label(RichText::new(format!("[{url}]")).font(mono_font(10.8)).color(TEXT_DIM));
@@ -2591,6 +2647,7 @@ fn draw_compact_future_oscilloscope(
     ui: &mut egui::Ui,
     wave: &[TelemetryEvent],
     relief_markers: &[ReliefEvent],
+    think_ignition_events: &[u64],
     total_events: u64,
     ch: ScopeChannels,
     pulse: f32,
@@ -2799,6 +2856,22 @@ fn draw_compact_future_oscilloscope(
     }
 
     let base_ev = total_events.saturating_sub(n as u64);
+    for &ig_ev in think_ignition_events {
+        if ig_ev >= base_ev && ig_ev <= total_events {
+            let ri = ((ig_ev - base_ev) as usize).min(n - 1);
+            let mx = x_at(ri);
+            p.add(Shape::dashed_line(
+                &[Pos2::new(mx, inner.top()), Pos2::new(mx, inner.bottom())],
+                Stroke::new(1.35_f32, Color32::from_rgba_unmultiplied(COL_INERTIA.r(), COL_INERTIA.g(), COL_INERTIA.b(), 195)),
+                3.0,
+                3.0,
+            ));
+            let badge = Rect::from_min_size(Pos2::new((mx + 2.0).min(inner.right() - 56.0), r2.top() + 2.0), Vec2::new(54.0, 15.0));
+            p.rect_filled(badge, CornerRadius::ZERO, BG_VOID);
+            p.rect_stroke(badge, CornerRadius::ZERO, Stroke::new(0.9_f32, COL_INERTIA), StrokeKind::Inside);
+            p.text(badge.center(), Align2::CENTER_CENTER, "</t> IGN", mono_font(9.8), COL_INERTIA);
+        }
+    }
     for rm in relief_markers {
         if rm.wave_event_idx >= base_ev && rm.wave_event_idx <= total_events {
             let ri = ((rm.wave_event_idx - base_ev) as usize).min(n - 1);
@@ -3204,7 +3277,7 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     for (col, lbl) in [
         (COL_DECK, "GDN (30)"),
         (COL_NULL, "QSA (10)"),
-        (COL_ENTROPY, "LIVE TAP (16)"),
+        (COL_ENTROPY, "LIVE TAP (22)"),
         (COL_AROUSAL, "179-EMO RIDGE"),
     ] {
         p.rect_filled(Rect::from_center_size(Pos2::new(lx + 4.0, ly), Vec2::splat(7.0)), CornerRadius::ZERO, col);
@@ -3236,6 +3309,8 @@ fn draw_inner_thought_panel(
     smoother: &VisualSmoother,
     wave: &[TelemetryEvent],
     coherent_thoughts: &[CoherentThought],
+    think_ignition_events: &[u64],
+    total_events: u64,
     thoughts_tray_open: &mut bool,
     token_log_open: &mut bool,
     pulse: f32,
@@ -3607,37 +3682,116 @@ fn draw_inner_thought_panel(
         let rx1 = r_rect.right() - 12.0;
         let mut ry = r_rect.top() + 10.0;
 
-        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "EMOTIONAL BRAKES & PRIVATE NEURONS", display_font(13.2), COL_AROUSAL);
+        // Compact <think> vs SPOKEN Master Switch + Ignition Strip (Whole-Brain v4 verified!)
+        let v4 = latest.map(|e| &e.whole_brain_v4);
+        let sw_val = smoother.think_switch;
+        let think_exp = v4.map(|x| x.L12_E076_think_expert).unwrap_or(false);
+        let spoke_exp = v4.map(|x| x.L03_E158_spoken_expert).unwrap_or(false);
+        let recent_ig = think_ignition_events
+            .last()
+            .map(|&ev_i| total_events.saturating_sub(ev_i) <= 6)
+            .unwrap_or(false);
+
+        let sw_box = Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, ry + 54.0));
+        rp.rect_filled(sw_box, CornerRadius::ZERO, BG_PANEL);
+        rp.rect_stroke(
+            sw_box,
+            CornerRadius::ZERO,
+            Stroke::new(1.0_f32, if recent_ig { COL_INERTIA } else { BORDER }),
+            StrokeKind::Inside,
+        );
+        let sx0 = sw_box.left() + 8.0;
+        let sx1 = sw_box.right() - 8.0;
+        rp.text(
+            Pos2::new(sx0, sw_box.top() + 6.0),
+            Align2::LEFT_TOP,
+            "THINK-TO-SPEAK MASTER SWITCH (L39·N189)",
+            display_font(12.0),
+            if sw_val > 0.3 { COL_L10 } else { COL_LEASE },
+        );
+        let sw_badge_txt = if recent_ig {
+            "◆ </think> IGNITION!"
+        } else if sw_val > 0.3 {
+            "IN <THINK> (+2.30)"
+        } else {
+            "SPOKEN (-0.49)"
+        };
+        let sw_badge_col = if recent_ig { COL_INERTIA } else if sw_val > 0.3 { COL_L10 } else { COL_LEASE };
+        rp.text(
+            Pos2::new(sx1, sw_box.top() + 6.0),
+            Align2::RIGHT_TOP,
+            format!("{sw_badge_txt}  {sw_val:+.2}"),
+            mono_font(10.5),
+            sw_badge_col,
+        );
+        // Bipolar switch gauge (-1.5 spoken ... +3.2 think)
+        let sbar = Rect::from_min_max(Pos2::new(sx0, sw_box.top() + 23.0), Pos2::new(sx1, sw_box.top() + 32.0));
+        rp.rect_filled(sbar, CornerRadius::ZERO, BG_CTRL);
+        rp.rect_stroke(sbar, CornerRadius::ZERO, Stroke::new(0.8_f32, BORDER), StrokeKind::Inside);
+        let zero_x = sbar.left() + sbar.width() * 0.34;
+        rp.line_segment([Pos2::new(zero_x, sbar.top()), Pos2::new(zero_x, sbar.bottom())], Stroke::new(1.1_f32, BORDER_HI));
+        let sw_pos = ((sw_val + 1.5) / 4.7).clamp(0.0, 1.0);
+        let tip_x = sbar.left() + sbar.width() * sw_pos;
+        let (fx0, fx1) = if tip_x >= zero_x { (zero_x, tip_x) } else { (tip_x, zero_x) };
+        rp.rect_filled(
+            Rect::from_min_max(Pos2::new(fx0, sbar.top() + 1.5), Pos2::new(fx1, sbar.bottom() - 1.5)),
+            CornerRadius::ZERO,
+            if sw_val >= 0.0 { COL_L10 } else { COL_LEASE },
+        );
+        // Bottom expert LEDs: L12·E076 (<think> 11.7x) & L03·E158 (Spoken 48.5x)
+        let led_y = sw_box.bottom() - 10.0;
+        rp.rect_filled(
+            Rect::from_center_size(Pos2::new(sx0 + 4.0, led_y), Vec2::splat(6.5)),
+            CornerRadius::ZERO,
+            if think_exp { COL_L10 } else { BG_CTRL },
+        );
+        rp.text(
+            Pos2::new(sx0 + 12.0, led_y),
+            Align2::LEFT_CENTER,
+            format!("L12·E076 <think> (11.7×): {}", if think_exp { "ON" } else { "idle" }),
+            mono_font(10.2),
+            if think_exp { COL_L10 } else { TEXT_DIM },
+        );
+        rp.text(
+            Pos2::new(sx1, led_y),
+            Align2::RIGHT_CENTER,
+            format!("L03·E158 Spoken (48.5×): {}", if spoke_exp { "ON" } else { "idle" }),
+            mono_font(10.2),
+            if spoke_exp { COL_LEASE } else { TEXT_DIM },
+        );
+        ry = sw_box.bottom() + 9.0;
+
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "EMOTIONAL BRAKES & PRIVATE NEURONS", display_font(13.0), COL_AROUSAL);
         rp.text(Pos2::new(rx1, ry + 1.0), Align2::RIGHT_TOP, "0σ = baseline", mono_font(10.5), TEXT_DIM);
-        ry += 24.0;
+        ry += 22.0;
 
         let ch_data = latest.map(|e| &e.champions);
         let meters: [(&str, &str, &str, usize, f32, Color32); 4] = [
             (
                 "Primary Calm Brake", "L13·N321",
                 "Pushes back against strong internal emotion before output",
-                12, ch_data.map(|c| c.L13_N321.val).unwrap_or(0.0), COL_AROUSAL,
+                14, ch_data.map(|c| c.L13_N321.val).unwrap_or(0.0), COL_AROUSAL,
             ),
             (
                 "Attention Stress Brake", "L15·N071",
                 "Softens negative tension during attention mixing",
-                8, ch_data.map(|c| c.L15_N071.val).unwrap_or(0.0), COL_NULL,
+                10, ch_data.map(|c| c.L15_N071.val).unwrap_or(0.0), COL_NULL,
             ),
             (
                 "Final Tone Smoother", "L32·N423",
-                "Dampens high-energy spikes right before word selection",
-                13, ch_data.map(|c| c.L32_N423.val).unwrap_or(0.0), COL_TURB,
+                "Spikes at </think> exit to dampen raw energy before speech",
+                15, ch_data.map(|c| c.L32_N423.val).unwrap_or(0.0), COL_TURB,
             ),
             (
                 "Private Feeling Neuron", "L10·N277",
                 "Fires strongly inside, but almost never leaks into words",
-                14, ch_data.map(|c| c.L10_N277.val).unwrap_or(0.0), COL_L10,
+                16, ch_data.map(|c| c.L10_N277.val).unwrap_or(0.0), COL_L10,
             ),
         ];
 
-        // Keep each brake row crisp (max 52px) so resizing taller unlocks a live Filter History Timeline instead of stretching bars!
+        // Keep each brake row crisp (max 48px) so resizing taller unlocks a live Filter History Timeline instead of stretching bars!
         let avail_m_h = (r_rect.bottom() - ry - 10.0).max(110.0);
-        let row_step = (avail_m_h / 4.0).clamp(32.0, 52.0);
+        let row_step = (avail_m_h / 4.0).clamp(30.0, 48.0);
         for (title, coord, desc, z_idx, _raw_v, accent) in meters {
             let z = smoother.champ_z[z_idx];
             let activity_tag = if z.abs() > 1.5 {
@@ -4137,6 +4291,206 @@ fn draw_stage2_gates_panel(
     });
 }
 
+/// Whole-Brain v4: GDN Recurrent Mood Inertia (tau_{1/2}) & 11-Layer Bidirectional Causal Mood Circuit (Co-Test #2 Verified!)
+fn draw_mood_inertia_and_circuit_panel(
+    ui: &mut egui::Ui,
+    latest: Option<&TelemetryEvent>,
+    smoother: &VisualSmoother,
+    wave: &[TelemetryEvent],
+    think_ignition_events: &[u64],
+    total_events: u64,
+    last_ignition_l21_coh: f32,
+    pulse: f32,
+    body_h: f32,
+) {
+    let full_w = ui.available_width().floor();
+    let gap = 10.0_f32;
+    let left_w = ((full_w - gap) * 0.50).floor();
+    let right_w = (full_w - gap - left_w).floor();
+
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+
+        // ── LEFT: GDN RECURRENT MOOD INERTIA (HALF-LIFE τ½ IN TOKENS) ──
+        let (l_rect, _) = ui.allocate_exact_size(Vec2::new(left_w, body_h), Sense::hover());
+        let p = ui.painter_at(l_rect);
+        p.rect_filled(l_rect, CornerRadius::ZERO, BG_WELL);
+        p.rect_stroke(l_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let x0 = l_rect.left() + 12.0;
+        let x1 = l_rect.right() - 12.0;
+        let mut y = l_rect.top() + 10.0;
+
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "MOOD MEMORY PERSISTENCE (HALF-LIFE τ½)", display_font(13.2), COL_INERTIA);
+        p.text(Pos2::new(x1, y + 1.0), Align2::RIGHT_TOP, "Tokens to fade 50%", mono_font(10.5), TEXT_DIM);
+        y += 20.0;
+
+        let law_txt = "+Valence stretches mood memory 3.25× (442/960 GDN heads); +Arousal shortens 2.84× for alert reset.";
+        let law_gal = p.layout(law_txt.into(), mono_font(10.3), TEXT_MID, (x1 - x0).max(120.0));
+        let law_h = law_gal.size().y;
+        p.galley(Pos2::new(x0, y), law_gal, TEXT_MID);
+        y += law_h + 8.0;
+
+        let heads: [(&str, &str, f32, f32, usize, Color32); 5] = [
+            ("Vigilant Suspicion", "L10·H13 (1.91×)", 901.3, 1600.0, 0, COL_TURB),
+            ("Compassionate Gratitude", "L08·H30 (2.13×)", 566.4, 1300.0, 1, COL_LEASE),
+            ("Exuberant Joy / Alert", "L24·H19 (2.23×)", 422.3, 1000.0, 2, COL_AROUSAL),
+            ("Peaceful Contentment", "L20·H30 (2.46×)", 242.2, 650.0, 3, COL_VALENCE),
+            ("#1 Valence Speed Mod", "L12·H16 (r=+0.32)", 6.2, 24.0, 4, COL_RPE),
+        ];
+
+        let avail_h = (l_rect.bottom() - y - 10.0).max(120.0);
+        let row_step = (avail_h / 5.0).clamp(28.0, 44.0);
+        for (title, coord, base_tau, max_tau, idx, accent) in heads {
+            let cur_tau = smoother.tau[idx].max(0.0);
+            let ratio = if base_tau > 0.01 && cur_tau > 0.01 { cur_tau / base_tau } else { 1.0 };
+            p.text(Pos2::new(x0, y), Align2::LEFT_TOP, format!("{title}  ({coord})"), mono_font(11.1), TEXT_HI);
+            p.text(
+                Pos2::new(x1, y),
+                Align2::RIGHT_TOP,
+                format!("{cur_tau:5.1} tok  ({ratio:.2}× base)"),
+                mono_font(10.7),
+                if ratio > 1.2 { COL_LEASE } else if ratio < 0.78 { COL_TURB } else { accent },
+            );
+            let br = Rect::from_min_max(Pos2::new(x0, y + 16.0), Pos2::new(x1, y + 25.0));
+            p.rect_filled(br, CornerRadius::ZERO, BG_CTRL);
+            let fw = ((cur_tau / max_tau).clamp(0.0, 1.0) * br.width()).max(2.0);
+            p.rect_filled(Rect::from_min_max(br.min, Pos2::new(br.left() + fw, br.bottom())), CornerRadius::ZERO, accent);
+            // Baseline reference tick
+            let bx = br.left() + ((base_tau / max_tau).clamp(0.0, 1.0) * br.width());
+            p.line_segment([Pos2::new(bx, br.top() - 1.5), Pos2::new(bx, br.bottom() + 1.5)], Stroke::new(1.4_f32, TEXT_HI));
+            p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+            y += row_step;
+        }
+
+        // RESPONSIVE DATA EXPANSION: Unlock live Mood Inertia Half-Life Timeline when resized taller!
+        if l_rect.bottom() - y >= 72.0 {
+            y += 4.0;
+            p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "MOOD INERTIA TIMELINE (VIGILANCE · GRATITUDE · JOY)", display_font(11.6), COL_INERTIA);
+            y += 16.0;
+            let tr = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, l_rect.bottom() - 10.0));
+            p.rect_filled(tr, CornerRadius::ZERO, BG_PANEL);
+            p.rect_stroke(tr, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+            let vis = ((tr.width() / 3.5) as usize).clamp(40, wave.len().max(1));
+            let tail = &wave[wave.len().saturating_sub(vis)..];
+            if tail.len() >= 2 {
+                let tn = tail.len();
+                let mut pv = Vec::with_capacity(tn);
+                let mut pg = Vec::with_capacity(tn);
+                let mut pj = Vec::with_capacity(tn);
+                for (i, ev) in tail.iter().enumerate() {
+                    let sx = tr.left() + 4.0 + (i as f32 / (tn - 1) as f32) * (tr.width() - 8.0);
+                    let m = &ev.whole_brain_v4.mood_inertia_tau_toks;
+                    pv.push(Pos2::new(sx, tr.bottom() - 4.0 - (m.L10_H13_vigilance / 1600.0).clamp(0.0, 1.0) * (tr.height() - 10.0)));
+                    pg.push(Pos2::new(sx, tr.bottom() - 4.0 - (m.L08_H30_gratitude / 1300.0).clamp(0.0, 1.0) * (tr.height() - 10.0)));
+                    pj.push(Pos2::new(sx, tr.bottom() - 4.0 - (m.L24_H19_joy_aro / 1000.0).clamp(0.0, 1.0) * (tr.height() - 10.0)));
+                }
+                p.add(Shape::line(pv, Stroke::new(1.5_f32, COL_TURB)));
+                p.add(Shape::line(pg, Stroke::new(1.8_f32, COL_LEASE)));
+                p.add(Shape::line(pj, Stroke::new(1.5_f32, COL_AROUSAL)));
+            }
+        }
+
+        ui.add_space(gap);
+
+        // ── RIGHT: 11-LAYER BIDIRECTIONAL CAUSAL MOOD CIRCUIT (CO-TEST #2 VERIFIED) + </think> IGNITION ──
+        let (r_rect, _) = ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
+        let rp = ui.painter_at(r_rect);
+        rp.rect_filled(r_rect, CornerRadius::ZERO, BG_WELL);
+        rp.rect_stroke(r_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let rx0 = r_rect.left() + 12.0;
+        let rx1 = r_rect.right() - 12.0;
+        let mut ry = r_rect.top() + 10.0;
+
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "11-LAYER CAUSAL MOOD CIRCUIT (CO-TEST #2)", display_font(13.2), COL_ENTROPY);
+        rp.text(Pos2::new(rx1, ry + 1.0), Align2::RIGHT_TOP, "Bidirectional Verified", mono_font(10.5), COL_LEASE);
+        ry += 22.0;
+
+        let ch = latest.map(|e| &e.champions);
+        let v4 = latest.map(|e| &e.whole_brain_v4);
+        let rpe_v = smoother.rpe_val;
+        let e190_on = ch.map(|c| c.L21_E190.in_top8).unwrap_or(false);
+        let e041_on = ch.map(|c| c.L21_E041.in_top8).unwrap_or(false);
+        let e155_on = v4.map(|x| x.L22_E155.in_top8).unwrap_or(false);
+        let e101_on = ch.map(|c| c.L27_E101.in_top8).unwrap_or(false);
+        let e152_on = v4.map(|x| x.L07_E152.in_top8).unwrap_or(false);
+
+        let e190_lg = ch.map(|c| c.L21_E190.logit).unwrap_or(0.0);
+        let e041_lg = ch.map(|c| c.L21_E041.logit).unwrap_or(0.0);
+        let e155_lg = v4.map(|x| x.L22_E155.logit).unwrap_or(0.0);
+        let e101_lg = ch.map(|c| c.L27_E101.logit).unwrap_or(0.0);
+        let e152_lg = v4.map(|x| x.L07_E152.logit).unwrap_or(0.0);
+
+        // 5-Node Causal Signal Chain Grid (2 rows of crisp hardware tiles with directional flow arrows!)
+        let cw = ((rx1 - rx0 - 16.0) / 3.0).floor().max(80.0);
+        let tile_h = 54.0_f32;
+        let draw_node = |rect: Rect, title: &str, role: &str, metric: &str, active: bool, col: Color32| {
+            let bg = if active {
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), (24.0 + pulse * 18.0) as u8)
+            } else {
+                BG_PANEL
+            };
+            rp.rect_filled(rect, CornerRadius::ZERO, bg);
+            rp.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(if active { 1.35_f32 } else { 0.9_f32 }, if active { col } else { BORDER }), StrokeKind::Inside);
+            rp.rect_filled(Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 3.5, rect.bottom())), CornerRadius::ZERO, col);
+            let led_r = Rect::from_min_size(Pos2::new(rect.right() - 12.0, rect.top() + 7.0), Vec2::splat(6.0));
+            rp.rect_filled(led_r, CornerRadius::ZERO, if active { col } else { Color32::from_rgb(28, 42, 64) });
+            rp.text(Pos2::new(rect.left() + 9.0, rect.top() + 6.0), Align2::LEFT_TOP, title, display_font(12.2), if active { TEXT_HI } else { col });
+            rp.text(Pos2::new(rect.left() + 9.0, rect.top() + 22.0), Align2::LEFT_TOP, role, mono_font(10.0), TEXT_MID);
+            rp.text(Pos2::new(rect.left() + 9.0, rect.bottom() - 5.0), Align2::LEFT_BOTTOM, metric, mono_font(10.2), if active { TEXT_HI } else { TEXT_DIM });
+        };
+
+        // Row 1: L18 RPE -> L21 E190 (+V) <-> L21 E041 (-V)
+        let n1 = Rect::from_min_size(Pos2::new(rx0, ry), Vec2::new(cw, tile_h));
+        let n2 = Rect::from_min_size(Pos2::new(rx0 + cw + 8.0, ry), Vec2::new(cw, tile_h));
+        let n3 = Rect::from_min_size(Pos2::new(rx0 + (cw + 8.0) * 2.0, ry), Vec2::new(rx1 - (rx0 + (cw + 8.0) * 2.0), tile_h));
+        draw_node(n1, "1. L18 RPE", "Reward Value (29d)", &format!("V {:+.2}  δ {:+.2}", rpe_v, smoother.rpe_delta), rpe_v.abs() > 0.15, COL_RPE);
+        draw_node(n2, "2. L21·E190", "+V Gratitude (#1)", &format!("{} lg {:+.2}", if e190_on { "FIRE" } else { "idle" }, e190_lg), e190_on, COL_LEASE);
+        draw_node(n3, "3. L21·E041", "-V Bipolar Mirror", &format!("{} lg {:+.2}", if e041_on { "FIRE" } else { "idle" }, e041_lg), e041_on, COL_TURB);
+        // Arrows between Row 1 tiles
+        rp.text(Pos2::new(n1.right() + 4.0, n1.center().y), Align2::CENTER_CENTER, "→", mono_font(11.0), COL_RPE);
+        rp.text(Pos2::new(n2.right() + 4.0, n2.center().y), Align2::CENTER_CENTER, "↔", mono_font(11.0), COL_AROUSAL);
+        ry += tile_h + 8.0;
+
+        // Row 2: L22 E155 (#1 TL -V) -> L27 E101 (+V 29x) | L07 E152 (#1 TL +A)
+        let n4 = Rect::from_min_size(Pos2::new(rx0, ry), Vec2::new(cw, tile_h));
+        let n5 = Rect::from_min_size(Pos2::new(rx0 + cw + 8.0, ry), Vec2::new(cw, tile_h));
+        let n6 = Rect::from_min_size(Pos2::new(rx0 + (cw + 8.0) * 2.0, ry), Vec2::new(rx1 - (rx0 + (cw + 8.0) * 2.0), tile_h));
+        draw_node(n4, "4. L22·E155", "#1 Triple-Lock -V", &format!("{} lg {:+.2}", if e155_on { "FIRE" } else { "idle" }, e155_lg), e155_on, COL_KILL);
+        draw_node(n5, "5. L27·E101", "+V Late Amp (29×)", &format!("{} lg {:+.2}", if e101_on { "FIRE" } else { "idle" }, e101_lg), e101_on, COL_ENTROPY);
+        draw_node(n6, "★ L07·E152", "#1 Triple-Lock +A", &format!("{} lg {:+.2}", if e152_on { "FIRE" } else { "idle" }, e152_lg), e152_on, COL_AROUSAL);
+        rp.text(Pos2::new(n4.right() + 4.0, n4.center().y), Align2::CENTER_CENTER, "→", mono_font(11.0), COL_ENTROPY);
+        ry += tile_h + 10.0;
+
+        // Co-Test #2 Verified Causal Proof Box + </think> Global Workspace Ignition Card
+        let ig_count = think_ignition_events.len();
+        let recent_ig = think_ignition_events
+            .last()
+            .map(|&ev_i| total_events.saturating_sub(ev_i) <= 6)
+            .unwrap_or(false);
+        let box_h = (r_rect.bottom() - ry - 10.0).max(58.0);
+        let info_r = Rect::from_min_size(Pos2::new(rx0, ry), Vec2::new(rx1 - rx0, box_h));
+        rp.rect_filled(info_r, CornerRadius::ZERO, BG_PANEL);
+        rp.rect_stroke(info_r, CornerRadius::ZERO, Stroke::new(0.95_f32, if recent_ig { COL_INERTIA } else { GRID_DIM }), StrokeKind::Inside);
+
+        let mut iy = info_r.top() + 7.0;
+        let ig_hdr = if recent_ig {
+            format!("◆ </think> GLOBAL WORKSPACE IGNITION ACTIVE! (L21 coh {:.3})", smoother.l21_coh)
+        } else {
+            format!("</think> IGNITION MONITOR  ·  {} exits logged  ·  Last L21 coh {:.3}", ig_count, last_ignition_l21_coh)
+        };
+        rp.text(Pos2::new(info_r.left() + 9.0, iy), Align2::LEFT_TOP, ig_hdr, display_font(11.8), if recent_ig { COL_INERTIA } else { COL_L10 });
+        iy += 18.0;
+
+        let summary = format!(
+            "CO-TEST #2 PROOF: Steering L16–L20 shifts L18 RPE (-0.54↔+0.17) and flips L21·E190 (0.0% → 0.9% NULL → 5.6% +V), while L21·E041 & L22·E155 move strictly opposite.\n</think> EXIT LAW: Crossing out of <think> spikes L21 stream sync 3.5× (0.10→0.35), entropy 0.48→1.41 nats, and engages L32·N423 dampener."
+        );
+        let g = rp.layout(summary, mono_font(10.3), TEXT_MID, (info_r.width() - 18.0).max(120.0));
+        rp.galley(Pos2::new(info_r.left() + 9.0, iy), g, TEXT_MID);
+    });
+}
+
 fn draw_champion_rack(
     ui: &mut egui::Ui,
     latest: Option<&TelemetryEvent>,
@@ -4146,8 +4500,9 @@ fn draw_champion_rack(
     id_suffix: &str,
 ) {
     let ch = latest.map(|e| &e.champions);
+    let v4 = latest.map(|e| &e.whole_brain_v4);
 
-    let rows: [(&str, &str, usize, String, Option<(bool, Color32)>, Color32, fn(&TelemetryEvent) -> f32); 15] = [
+    let rows: [(&str, &str, usize, String, Option<(bool, Color32)>, Color32, fn(&TelemetryEvent) -> f32); 17] = [
         (
             "Gratitude Expert", "L21·E190 (#1 +V)", 0,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L21_E190.logit).unwrap_or(0.0), ch.map(|c| c.L21_E190.weight).unwrap_or(0.0)),
@@ -4164,54 +4519,66 @@ fn draw_champion_rack(
             Some((ch.map(|c| c.L21_E041.in_top8).unwrap_or(false), COL_TURB)), COL_TURB, |e| e.champions.L21_E041.z,
         ),
         (
-            "Arousal Hub Expert", "L27·E048 (Top6 A)", 3,
+            "#1 Triple-Lock -V", "L22·E155 (TL 2.27)", 3,
+            format!("lg {:+.2} top8:{}", v4.map(|x| x.L22_E155.logit).unwrap_or(0.0), if v4.map(|x| x.L22_E155.in_top8).unwrap_or(false) { "Y" } else { "n" }),
+            Some((v4.map(|x| x.L22_E155.in_top8).unwrap_or(false), COL_KILL)), COL_KILL,
+            |e| ((e.whole_brain_v4.L22_E155.logit + 4.95) * 1.45).clamp(-3.0, 3.0),
+        ),
+        (
+            "#1 Triple-Lock +A", "L07·E152 (TL 1.94)", 4,
+            format!("lg {:+.2} top8:{}", v4.map(|x| x.L07_E152.logit).unwrap_or(0.0), if v4.map(|x| x.L07_E152.in_top8).unwrap_or(false) { "Y" } else { "n" }),
+            Some((v4.map(|x| x.L07_E152.in_top8).unwrap_or(false), COL_AROUSAL)), COL_AROUSAL,
+            |e| ((e.whole_brain_v4.L07_E152.logit + 4.85) * 1.45).clamp(-3.0, 3.0),
+        ),
+        (
+            "Arousal Hub Expert", "L27·E048 (Top6 A)", 5,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L27_E048.logit).unwrap_or(0.0), ch.map(|c| c.L27_E048.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L27_E048.in_top8).unwrap_or(false), COL_AROUSAL)), COL_AROUSAL, |e| e.champions.L27_E048.z,
         ),
         (
-            "QSA +V Enriched", "L27·E101 (29.0×)", 4,
+            "QSA +V Enriched", "L27·E101 (29.0×)", 6,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L27_E101.logit).unwrap_or(0.0), ch.map(|c| c.L27_E101.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L27_E101.in_top8).unwrap_or(false), COL_ENTROPY)), COL_ENTROPY, |e| e.champions.L27_E101.z,
         ),
         (
-            "Pure -V QSA Router", "L15·E212 (0%/6%)", 5,
+            "Pure -V QSA Router", "L15·E212 (0%/6%)", 7,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L15_E212.logit).unwrap_or(0.0), ch.map(|c| c.L15_E212.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L15_E212.in_top8).unwrap_or(false), COL_KILL)), COL_KILL, |e| e.champions.L15_E212.z,
         ),
         (
-            "Warmth SwiGLU #1", "L14·N403 (+V)", 6,
+            "Warmth SwiGLU #1", "L14·N403 (+V)", 8,
             format!("act {:+.3}", ch.map(|c| c.L14_N403.val).unwrap_or(0.0)), None, COL_VALENCE, |e| e.champions.L14_N403.z,
         ),
         (
-            "Warmth SwiGLU #2", "L14·N490 (+V)", 7,
+            "Warmth SwiGLU #2", "L14·N490 (+V)", 9,
             format!("act {:+.3}", ch.map(|c| c.L14_N490.val).unwrap_or(0.0)), None, COL_L10, |e| e.champions.L14_N490.z,
         ),
         (
-            "QSA Dampener", "L15·N071 (-V/+w)", 8,
+            "QSA Dampener", "L15·N071 (-V/+w)", 10,
             format!("act {:+.3}", ch.map(|c| c.L15_N071.val).unwrap_or(0.0)), None, COL_NULL, |e| e.champions.L15_N071.z,
         ),
         (
-            "Peak Arousal Shared", "L30·N128 (#1 +A)", 9,
+            "Peak Arousal Shared", "L30·N128 (#1 +A)", 11,
             format!("act {:+.3}", ch.map(|c| c.L30_N128.val).unwrap_or(0.0)), None, COL_AROUSAL, |e| e.champions.L30_N128.z,
         ),
         (
-            "GDN Valence Gate", "L28·H26 β-upd", 10,
+            "GDN Valence Gate", "L28·H26 β-upd", 12,
             format!("gate {:+.3}", ch.map(|c| c.L28_H26.val).unwrap_or(0.0)), None, COL_ENTROPY, |e| e.champions.L28_H26.z,
         ),
         (
-            "GDN Arousal Decay", "L14·H09 α-dec", 11,
+            "GDN Arousal Decay", "L14·H09 α-dec", 13,
             format!("gate {:+.4}", ch.map(|c| c.L14_H09.val).unwrap_or(0.0)), None, COL_DECK, |e| e.champions.L14_H09.z,
         ),
         (
-            "Dampener #1", "L13·N321 (-r/+w)", 12,
+            "Dampener #1", "L13·N321 (-r/+w)", 14,
             format!("act {:+.3}", ch.map(|c| c.L13_N321.val).unwrap_or(0.0)), None, COL_RPE, |e| e.champions.L13_N321.z,
         ),
         (
-            "Late Dampener", "L32·N423 (+r/-w)", 13,
+            "Late Dampener", "L32·N423 (+r/-w)", 15,
             format!("act {:+.3}", ch.map(|c| c.L32_N423.val).unwrap_or(0.0)), None, COL_TURB, |e| e.champions.L32_N423.z,
         ),
         (
-            "Silent Internal #1", "L10·N277 (0-wr)", 14,
+            "Silent Internal #1", "L10·N277 (0-wr)", 16,
             format!("act {:+.3}", ch.map(|c| c.L10_N277.val).unwrap_or(0.0)), None, COL_L10, |e| e.champions.L10_N277.z,
         ),
     ];

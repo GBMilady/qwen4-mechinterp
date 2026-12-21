@@ -120,6 +120,46 @@ pub struct Stage2Metrics {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct CompactExpertSample {
+    #[serde(default)]
+    pub logit: f32,
+    #[serde(default)]
+    pub in_top8: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[allow(non_snake_case)]
+pub struct MoodInertiaTau {
+    #[serde(default)]
+    pub L08_H30_gratitude: f32,
+    #[serde(default)]
+    pub L10_H13_vigilance: f32,
+    #[serde(default)]
+    pub L12_H16_val_mod: f32,
+    #[serde(default)]
+    pub L20_H30_calm: f32,
+    #[serde(default)]
+    pub L24_H19_joy_aro: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[allow(non_snake_case)]
+pub struct WholeBrainV4Metrics {
+    #[serde(default)]
+    pub L22_E155: CompactExpertSample,
+    #[serde(default)]
+    pub L07_E152: CompactExpertSample,
+    #[serde(default)]
+    pub L39_N189_think_switch: f32,
+    #[serde(default)]
+    pub L12_E076_think_expert: bool,
+    #[serde(default)]
+    pub L03_E158_spoken_expert: bool,
+    #[serde(default)]
+    pub mood_inertia_tau_toks: MoodInertiaTau,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct TurbulenceMetrics {
     #[serde(default)]
     pub index: f32,
@@ -240,6 +280,8 @@ pub struct TelemetryEvent {
     pub rpe: RpeMetrics,
     #[serde(default)]
     pub stage2: Stage2Metrics,
+    #[serde(default)]
+    pub whole_brain_v4: WholeBrainV4Metrics,
     #[serde(default)]
     pub champions: ChampionsData,
     #[serde(default)]
@@ -578,6 +620,9 @@ pub struct ScopeState {
     pub coherent_thoughts: VecDeque<CoherentThought>,
     pub next_thought_id: u64,
     pub filter_cooldown_toks: u8,
+    pub prev_in_think: bool,
+    pub think_ignition_events: VecDeque<u64>,
+    pub last_ignition_l21_coh: f32,
 
     // Live Kiroku autobiographical memory & multi-turn chat state
     pub kiroku_booted: bool,
@@ -674,7 +719,18 @@ impl ScopeState {
             });
         }
 
-        // Group contiguous private <think> tokens & filtered spoken clauses into coherent readable thoughts!
+        // Track </think> -> SPOKEN Global Workspace Ignition transitions (L21 coherence 3.5x burst!)
+        let crossed_think_exit = self.prev_in_think && !ev.inner_thought.in_think;
+        if crossed_think_exit {
+            if self.think_ignition_events.len() >= 64 {
+                self.think_ignition_events.pop_front();
+            }
+            self.think_ignition_events.push_back(self.total_events);
+            self.last_ignition_l21_coh = ev.workspace.l21_coherence;
+        }
+        self.prev_in_think = ev.inner_thought.in_think;
+
+        // Group contiguous <think> scratchpad tokens & tone-filtered spoken clauses into coherent readable thoughts!
         self.update_coherent_thoughts(&ev);
 
         self.latest = Some(ev);
@@ -844,6 +900,9 @@ impl ScopeState {
         self.live_stream_tokens.clear();
         self.coherent_thoughts.clear();
         self.filter_cooldown_toks = 0;
+        self.prev_in_think = false;
+        self.think_ignition_events.clear();
+        self.last_ignition_l21_coh = 0.0;
         self.latest = None;
     }
 }

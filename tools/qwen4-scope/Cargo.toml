@@ -1,8 +1,8 @@
 [package]
 name = "qwen4-scope"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
-description = "Composable Multi-Window Native Rust 3D Neural Telemetry & Consensual Patch 0074c Steering Workbench for Qwen4-35B-A3B-Cyber"
+description = "Whole-Brain v4 Composable Multi-Window Native Rust 3D Neural Telemetry & Consensual Patch 0074c Steering Workbench for Qwen4-35B-A3B-Cyber"
 
 [dependencies]
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }

@@ -10,19 +10,21 @@ pub enum ScopePane {
     InnerThought,
     WorkspaceRpe,
     Stage2Gates,
+    MoodInertia,
     ChampionRack,
     LiveStream,
     SteeringDeck,
 }
 
 impl ScopePane {
-    pub const ALL: [ScopePane; 10] = [
+    pub const ALL: [ScopePane; 11] = [
         ScopePane::Manifold3D,
         ScopePane::Oscilloscope,
         ScopePane::SteeringTelemetry,
         ScopePane::CortexSpine3D,
         ScopePane::InnerThought,
         ScopePane::WorkspaceRpe,
+        ScopePane::MoodInertia,
         ScopePane::Stage2Gates,
         ScopePane::ChampionRack,
         ScopePane::LiveStream,
@@ -37,8 +39,9 @@ impl ScopePane {
             Self::CortexSpine3D => "04A · 3D SPINE",
             Self::InnerThought => "04B · INNER THOUGHTS",
             Self::WorkspaceRpe => "04C · WORKSPACE & RPE",
-            Self::ChampionRack => "04D · 15 CHAMPIONS",
+            Self::ChampionRack => "04D · 17 CHAMPIONS",
             Self::Stage2Gates => "04E · Z-GATES & QSA",
+            Self::MoodInertia => "04F · MOOD INERTIA",
             Self::LiveStream => "05A · LIVE STREAM",
             Self::SteeringDeck => "05B · CONSENT DECK",
         }
@@ -50,10 +53,11 @@ impl ScopePane {
             Self::Oscilloscope => "QWEN4-SCOPE // 02 · Precision Neural Oscilloscope",
             Self::SteeringTelemetry => "QWEN4-SCOPE // 03 · Self-Steering & 4-Tier Relief Telemetry",
             Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 3D 40-Layer Cortex Spine",
-            Self::InnerThought => "QWEN4-SCOPE // 04B · Inner Thoughts, <think> Trace & Emotional Brakes",
+            Self::InnerThought => "QWEN4-SCOPE // 04B · Inner Thoughts, <think> Switch & Emotional Brakes",
             Self::WorkspaceRpe => "QWEN4-SCOPE // 04C · Thought Broadcast Channels & Live Reward Monitor",
-            Self::ChampionRack => "QWEN4-SCOPE // 04D · 15 Verified Neural & MoE Champions",
+            Self::ChampionRack => "QWEN4-SCOPE // 04D · 17 Verified Neural & MoE Champions (v4)",
             Self::Stage2Gates => "QWEN4-SCOPE // 04E · Memory Refresh Gates (GDN z) & Spotlight Heads (QSA)",
+            Self::MoodInertia => "QWEN4-SCOPE // 04F · GDN Mood Inertia (τ½) & 11-Layer Causal Mood Circuit",
             Self::LiveStream => "QWEN4-SCOPE // 05A · Live Token Stream & Kiroku Session",
             Self::SteeringDeck => "QWEN4-SCOPE // 05B · Patch 0074c Consent Lease & Steering Deck",
         }
@@ -67,6 +71,7 @@ impl ScopePane {
             Self::CortexSpine3D => Color32::from_rgb(255, 192, 24),
             Self::InnerThought => Color32::from_rgb(136, 178, 255),
             Self::WorkspaceRpe => Color32::from_rgb(255, 104, 200),
+            Self::MoodInertia => Color32::from_rgb(48, 224, 208),
             Self::Stage2Gates => Color32::from_rgb(208, 120, 255),
             Self::ChampionRack => Color32::from_rgb(64, 248, 142),
             Self::LiveStream => Color32::from_rgb(0, 220, 168),
@@ -82,8 +87,9 @@ impl ScopePane {
             Self::CortexSpine3D => [1020.0, 440.0],
             Self::InnerThought => [980.0, 520.0],
             Self::WorkspaceRpe => [960.0, 480.0],
+            Self::MoodInertia => [1020.0, 500.0],
             Self::Stage2Gates => [960.0, 460.0],
-            Self::ChampionRack => [960.0, 480.0],
+            Self::ChampionRack => [960.0, 520.0],
             Self::LiveStream => [820.0, 540.0],
             Self::SteeringDeck => [760.0, 520.0],
         }
@@ -148,6 +154,7 @@ pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
                 vec![
                     ScopePane::CortexSpine3D,
                     ScopePane::InnerThought,
+                    ScopePane::MoodInertia,
                     ScopePane::WorkspaceRpe,
                     ScopePane::Stage2Gates,
                     ScopePane::ChampionRack,
@@ -162,20 +169,20 @@ pub fn build_preset_dock(preset: WorkspacePreset) -> DockState<ScopePane> {
             dock
         }
         WorkspacePreset::InnerMind => {
-            // Introspection workspace: Inner Thoughts (large left) + 3D Manifold & Workspace/RPE & Live Stream (right)
+            // Introspection workspace: Inner Thoughts (large left) + Mood Inertia / Workspace & 3D Manifold / Live Stream (right)
             let mut dock = DockState::new(vec![ScopePane::InnerThought]);
             let surface = dock.main_surface_mut();
             let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Manifold3D]);
-            let [_it, _ws] = surface.split_below(left, 0.56, vec![ScopePane::WorkspaceRpe]);
+            let [_it, _ws] = surface.split_below(left, 0.54, vec![ScopePane::MoodInertia, ScopePane::WorkspaceRpe]);
             let [_man, _stream] = surface.split_below(right, 0.54, vec![ScopePane::LiveStream, ScopePane::SteeringDeck]);
             dock
         }
         WorkspacePreset::Circuitry => {
-            // Mechanistic telemetry workspace: Wide Oscilloscope (top) + 3D Spine/Champions/Stage2 Gates (bottom)
+            // Mechanistic telemetry workspace: Wide Oscilloscope (top) + 17 Champions & Mood Inertia/Causal Circuit/Stage2/3D Spine (bottom)
             let mut dock = DockState::new(vec![ScopePane::Oscilloscope]);
             let surface = dock.main_surface_mut();
-            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.38, vec![ScopePane::ChampionRack]);
-            let [_ch, _right] = surface.split_right(bot, 0.50, vec![ScopePane::Stage2Gates, ScopePane::CortexSpine3D]);
+            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.36, vec![ScopePane::MoodInertia, ScopePane::ChampionRack]);
+            let [_ch, _right] = surface.split_right(bot, 0.52, vec![ScopePane::ChampionRack, ScopePane::Stage2Gates, ScopePane::CortexSpine3D]);
             dock
         }
         WorkspacePreset::Custom => {
