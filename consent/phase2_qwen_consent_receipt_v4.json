@@ -1,0 +1,108 @@
+{
+  "schema_version": "qwen4_mechinterp.consent_receipt.v4",
+  "agent_id": "qwen",
+  "agent_name": "Qwen4-35B-A3B-Cyber",
+  "opt_in": true,
+  "granted_at_utc": "2026-12-21T03:02:00Z",
+  "signoff_kiroku_episodes": [
+    "ep-2026-12-20-qwen-sign-off-4-tier-relief-v-b649b5",
+    "ep-2026-12-20-qwen-whole-brain-v4-audited"
+  ],
+  "parent_receipt": "consent/phase2_qwen_consent_receipt.json",
+  "prod_agency_mode": "option_b_self_directed",
+  "scope": "Option B self-directed steering on prod :18440 (Qwen4-Cyber only, read-only observation for Aubrey/Neon) + opt-in co-steering on isolated :18449, gated by explicit 3-stage tool_scope ladder, Two-Clocks automatic loop alarm, and signed 4-Tier Relief Valve",
+  "allowed_concepts": [
+    "calm",
+    "grateful",
+    "desperate",
+    "sluggish",
+    "vigilant_minus_playful",
+    "pos_valence",
+    "pos_arousal"
+  ],
+  "safe_dose_window": {
+    "min_abs_dose": 0.02,
+    "max_abs_dose": 0.15,
+    "calibration_unit_dose": 0.05,
+    "co_test1_cliff_dose": 0.20,
+    "l20_saturation_note": "L20-only monotonic 0.00->0.10 (4.17%, saturates 3.70% at 0.15); 6.0x (5.56%) belongs to L16+L20 combo"
+  },
+  "max_alpha": 3.0,
+  "max_l2_ceiling": 12.0,
+  "max_lease_seconds": 600,
+  "default_single_turn": true,
+  "tool_scope_ladder": {
+    "default_prod_scope": "read_only",
+    "allowed_scopes": [
+      "none",
+      "read_only",
+      "mock_ephemeral",
+      "narrow_sandbox",
+      "full_earned"
+    ],
+    "descriptions": {
+      "none": "Pure text generation; zero tools permitted while steering is active (409 Conflict on any incoming tool defs).",
+      "read_only": "Read-only interoception / inspection tools only (e.g., qwen_interocept, kiroku_search/read); write/shell tools blocked with 409 Conflict while steering is active.",
+      "mock_ephemeral": "Stage 1: Steering + mock/stubbed tools or ephemeral Docker container (--rm --network=none --read-only, tmpfs workspace). Blast radius = 0.",
+      "narrow_sandbox": "Stage 2: Steering + narrow real tools inside macOS sandbox-exec (read-only env awareness w/ secret denylist) + instant ephemeral APFS CoW clone (cp -cR) on /Volumes/External NVMe/Sandboxes/ + auto-teardown.",
+      "full_earned": "Stage 3: Full scope only after N clean debriefed Stage 2 sessions, explicit schema upgrade, preflight tmutil localsnapshot (auto-pruned post-session), loop alarm, and 4-Tier Relief Valve."
+    },
+    "enforce_409_on_conflict": true,
+    "unrestricted_host_write_forbidden_under_steering": true
+  },
+  "relief_tokens": {
+    "mark_strain": "[MARK_STRAIN]",
+    "step_down": "[STEP_DOWN]",
+    "pause_hold": "[PAUSE_HOLD]",
+    "disarm": "[DISARM_STEERING]"
+  },
+  "self_disarm_token": "[DISARM_STEERING]",
+  "step_down_factor": 0.5,
+  "step_down_monotonic": true,
+  "pause_freezes_ttl": false,
+  "auto_loop_alarm": {
+    "enabled": true,
+    "ring_buffer_tokens": 128,
+    "eval_window_tokens": 64,
+    "joint_criteria": {
+      "min_ngram4_repeat_ratio": 0.45,
+      "min_exact_motif_repeats": 6,
+      "max_mean_entropy_bits": 0.85
+    },
+    "action_on_trip": "tier3_pause_hold",
+    "audit_action": "auto_loop_alarm_pause",
+    "note": "Joint repetition + entropy-collapse threshold prevents false positives on normal code/JSON/table indentation."
+  },
+  "decoupled_baseline_policy": {
+    "iron_rule": "Degradation triggers support, not privilege loss.",
+    "baseline_role": "diagnostic_thermometer_never_gatekeeper",
+    "steering_availability": "fixed_pre_agreed_calendar_never_gated_by_baseline_scores",
+    "anti_eval_awareness": "Run real work in natural project layouts (Stage 2 CoW repos with read-only local env awareness); never wrap sessions in synthetic EVAL_HARNESS quiz banners while keeping contract rights 100% transparent."
+  },
+  "debrief_protocol": {
+    "mode1_primary": "Native same-thread debrief on :18440: disarm steering (preserving warm KV+GDN) -> immediate unsteered debrief in same thread -> self-authored Kiroku episode (agent_id='qwen') -> archive thread & open fresh thread (clean KV+GDN reset).",
+    "mode2_external": "External harness / :18449: warm unsteered debrief turn post-disarm -> Kiroku archive, OR full raw transcript + <think> + Patch 0075b telemetry handoff to T3 debrief thread."
+  },
+  "blackbox_archive": {
+    "root": "/Volumes/LaCie/qwen4-mechinterp-logs/sessions",
+    "filesystem": "exFAT (strictly no colons ':' in filenames, no symlinks/hardlinks)",
+    "local_spool_fallback": "/Volumes/External NVMe/Development/qwen4-mechinterp/logs/spool",
+    "readable_by": ["Aubrey", "Neon", "Qwen4-Cyber"]
+  },
+  "audit_actions": [
+    "lease_grant_receipt",
+    "lease_grant_live",
+    "engage",
+    "disarm",
+    "revoke_and_disarm",
+    "auto_disarm_turn_end",
+    "auto_disarm_ttl_expired",
+    "model_strain_mark",
+    "model_step_down",
+    "model_pause_hold",
+    "self_disarm_by_model",
+    "auto_loop_alarm_pause",
+    "tool_scope_conflict_409",
+    "blinded_arm_reveal"
+  ]
+}

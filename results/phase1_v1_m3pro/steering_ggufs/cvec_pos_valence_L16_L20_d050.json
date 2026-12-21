@@ -1,0 +1,29 @@
+{
+  "schema_version": "qwen4_mechinterp.steering_export.v1",
+  "concept": "+valence",
+  "layers_0based": [
+    16,
+    20
+  ],
+  "relative_dose": 0.05,
+  "target_gguf": "results/phase1_v1_m3pro/steering_ggufs/cvec_pos_valence_L16_L20_d050.gguf",
+  "null_gguf": "results/phase1_v1_m3pro/steering_ggufs/cvec_NULL_pos_valence_L16_L20_d050.gguf",
+  "target_bytes": 16672,
+  "null_bytes": 16672,
+  "per_layer": [
+    {
+      "layer": 16,
+      "mean_resid_norm": 3.2162,
+      "target_l2_norm": 0.1608,
+      "null_l2_norm": 0.1608,
+      "target_null_cos": -0.0
+    },
+    {
+      "layer": 20,
+      "mean_resid_norm": 4.7792,
+      "target_l2_norm": 0.239,
+      "null_l2_norm": 0.239,
+      "target_null_cos": -0.0
+    }
+  ]
+}
