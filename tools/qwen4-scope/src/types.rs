@@ -160,6 +160,8 @@ pub struct LeaseState {
     #[serde(default)]
     pub active: bool,
     #[serde(default)]
+    pub paused: bool,
+    #[serde(default)]
     pub lease_id: String,
     #[serde(default)]
     pub source: String,
@@ -181,6 +183,8 @@ pub struct LeaseState {
     pub single_turn_required: bool,
     #[serde(default = "default_disarm_tok")]
     pub self_disarm_token: String,
+    #[serde(default)]
+    pub consecutive_blinded: i32,
     #[serde(default)]
     pub granted_at_utc: String,
     #[serde(default)]
@@ -210,6 +214,8 @@ pub struct SteeringState {
     pub active: bool,
     #[serde(default = "default_true")]
     pub single_turn: bool,
+    #[serde(default)]
+    pub blinded_arm: bool,
     #[serde(default)]
     pub label: String,
     #[serde(default)]
@@ -390,7 +396,34 @@ pub fn scan_gguf_pairs(dir: &PathBuf) -> Vec<GgufPair> {
     map.into_values().collect()
 }
 
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ReliefEvent {
+    #[serde(default)]
+    pub ts_ms: i64,
+    #[serde(default)]
+    pub tier: i32,
+    #[serde(default)]
+    pub action: String,
+    #[serde(default)]
+    pub token: String,
+    #[serde(default)]
+    pub n_gen: i32,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub wave_event_idx: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatMessage {
+    pub role: String,
+    pub content: String,
+    pub ts_ms: i64,
+    pub steered_label: String,
+}
+
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct StreamedToken {
     pub text: String,
     pub logprob: Option<f32>,
@@ -421,6 +454,16 @@ pub struct ScopeState {
     pub latest: Option<TelemetryEvent>,
     pub trail: VecDeque<TelemetryEvent>,
     pub wave: VecDeque<TelemetryEvent>,
+    pub relief_markers: VecDeque<ReliefEvent>,
+
+    // Live Kiroku autobiographical memory & multi-turn chat state
+    pub kiroku_booted: bool,
+    pub kiroku_header: String,
+    pub kiroku_status: String,
+    pub kiroku_boot_text: String,
+    pub session_log_path: PathBuf,
+    pub chat_history: Vec<ChatMessage>,
+    pub debrief_in_progress: bool,
 
     // Chat stream state
     pub chat_streaming: bool,
@@ -490,9 +533,18 @@ impl ScopeState {
         self.latest = Some(ev);
     }
 
+    pub fn push_relief(&mut self, mut ev: ReliefEvent) {
+        ev.wave_event_idx = self.total_events;
+        if self.relief_markers.len() >= 64 {
+            self.relief_markers.pop_front();
+        }
+        self.relief_markers.push_back(ev);
+    }
+
     pub fn clear_traces(&mut self) {
         self.trail.clear();
         self.wave.clear();
+        self.relief_markers.clear();
         self.latest = None;
     }
 }

@@ -1,9 +1,10 @@
 use crate::net::{
-    spawn_chat_stream, spawn_consent_post, spawn_live_consent_handshake, spawn_steering_post,
+    spawn_chat_stream, spawn_consent_post, spawn_kiroku_debrief, spawn_live_consent_handshake,
+    spawn_steering_post,
 };
 use crate::types::{
-    now_epoch_ms, AtlasData, ConsentInfo, GgufPair, LeaseState, ScopeState, SteeringState,
-    StreamedToken, TelemetryEvent,
+    now_epoch_ms, AtlasData, ConsentInfo, GgufPair, LeaseState, ReliefEvent, ScopeState,
+    SteeringState, StreamedToken, TelemetryEvent,
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame,
@@ -167,6 +168,7 @@ pub struct Qwen4ScopeApp {
 
     selected_pair_idx: usize,
     use_null_control: bool,
+    blinded_arm: bool,
     alpha: f32,
     lease_ttl_s: i64,
     single_turn_auto_disarm: bool,
@@ -213,6 +215,7 @@ impl Qwen4ScopeApp {
             stop_flag,
             selected_pair_idx: default_idx,
             use_null_control: false,
+            blinded_arm: false,
             alpha: 1.0,
             lease_ttl_s: 180,
             single_turn_auto_disarm: true,
@@ -240,6 +243,7 @@ impl Qwen4ScopeApp {
                 let mut st = g.steering.clone();
                 st.lease = LeaseState {
                     active: true,
+                    paused: false,
                     lease_id: format!("rcpt_{}", now_epoch_ms()),
                     source: "verified_receipt".into(),
                     agent_id: "qwen".into(),
@@ -263,6 +267,7 @@ impl Qwen4ScopeApp {
                     remaining_seconds: self.lease_ttl_s,
                     total_seconds: self.lease_ttl_s,
                     default_receipt_file: "consent/phase2_qwen_consent_receipt.json".into(),
+                    ..Default::default()
                 };
                 st.consent = ConsentInfo {
                     agent_id: "qwen".into(),
@@ -313,6 +318,7 @@ impl Qwen4ScopeApp {
                 let mut st = g.steering.clone();
                 st.lease = LeaseState {
                     active: true,
+                    paused: false,
                     lease_id: format!("live_{}", now_epoch_ms()),
                     source: "live_handshake".into(),
                     agent_id: "qwen".into(),
@@ -328,6 +334,7 @@ impl Qwen4ScopeApp {
                     remaining_seconds: self.lease_ttl_s,
                     total_seconds: self.lease_ttl_s,
                     default_receipt_file: String::new(),
+                    ..Default::default()
                 };
                 st.consent = ConsentInfo {
                     agent_id: "qwen".into(),
@@ -426,7 +433,8 @@ impl Qwen4ScopeApp {
             "gguf_path": gguf_path,
             "alpha": self.alpha,
             "lease_id": lease_id,
-            "single_turn": self.single_turn_auto_disarm
+            "single_turn": self.single_turn_auto_disarm || self.blinded_arm,
+            "blinded": self.blinded_arm
         });
         spawn_steering_post(
             self.upstream.clone(),
@@ -589,6 +597,11 @@ impl eframe::App for Qwen4ScopeApp {
             latest,
             trail,
             wave,
+            relief_markers,
+            kiroku_booted,
+            kiroku_status,
+            chat_turns,
+            debrief_busy,
             chat_streaming,
             chat_tokens,
             chat_error,
@@ -623,6 +636,11 @@ impl eframe::App for Qwen4ScopeApp {
                 g.latest.clone(),
                 g.trail.iter().cloned().collect::<Vec<_>>(),
                 g.wave.iter().cloned().collect::<Vec<_>>(),
+                g.relief_markers.iter().cloned().collect::<Vec<_>>(),
+                g.kiroku_booted,
+                g.kiroku_status.clone(),
+                g.chat_history.len(),
+                g.debrief_in_progress,
                 g.chat_streaming,
                 g.chat_tokens.clone(),
                 g.chat_error.clone(),
@@ -695,7 +713,17 @@ impl eframe::App for Qwen4ScopeApp {
                             } else {
                                 (ICE, format!("ARMED {} · {:.1}x · {mode}", steering.label, steering.alpha))
                             }
-                        } else if lease_live {
+                        } else if lease_live && steering.lease.paused {
+        (
+            MAGENTA,
+            format!(
+                "◆ PAUSED [PAUSE_HOLD] // VECTOR ZEROED // TTL {}:{:02} CONTINUES // MAX α={:.1}x",
+                lease_rem_s / 60,
+                lease_rem_s % 60,
+                steering.lease.max_alpha
+            ),
+        )
+    } else if lease_live {
                             (
                                 MINT,
                                 format!("LEASE {}:{:02} · MAX {:.1}x", lease_rem_s / 60, lease_rem_s % 60, steering.lease.max_alpha),
@@ -712,6 +740,9 @@ impl eframe::App for Qwen4ScopeApp {
                             status_msg.clone()
                         };
                         hud_status_tag(ui, conn_col, &conn_txt, connected, pulse);
+
+                        let k_col = if kiroku_booted { MINT } else { AMBER };
+                        hud_status_tag(ui, k_col, if kiroku_booted { "KIROKU: QWEN LIVE" } else { "KIROKU: OFFLINE" }, false, pulse);
 
                         if tactical_btn(ui, "CLEAR", TEXT_MID, false, None).clicked() {
                             if let Ok(mut g) = self.state.lock() {
@@ -849,6 +880,8 @@ impl eframe::App for Qwen4ScopeApp {
                             draw_seismograph(
                                 ui,
                                 &wave,
+                                &relief_markers,
+                                total_events,
                                 self.seismo,
                                 Vec2::new(ui.available_width(), plot_h),
                             );
@@ -907,11 +940,34 @@ impl eframe::App for Qwen4ScopeApp {
 
                         cyber_panel(ui, Vec2::new(w1, row3_h), MINT, |ui| {
                             ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-                            panel_header(ui, "05 // LIVE STREAMING PLAYGROUND", MINT, |ui| {
+                            panel_header(ui, &format!("05 // LIVE PLAYGROUND (KIROKU · {chat_turns} MSGS)"), MINT, |ui| {
                                 mode_btn(ui, &mut self.chat_color_mode, ChatColorMode::Turbulence, "TURB", CRIMSON);
                                 mode_btn(ui, &mut self.chat_color_mode, ChatColorMode::Valence, "VAL", ICE);
                                 mode_btn(ui, &mut self.chat_color_mode, ChatColorMode::Logprob, "PROB", MINT);
-                                ui.label(RichText::new("HEAT:").font(mono_font(9.2)).color(TEXT_DIM));
+                                if ui.add_enabled(!debrief_busy, tactical_btn_widget(if debrief_busy { "DEBRIEF..." } else { "▸ DEBRIEF→KIROKU" }, AMBER, false, None))
+                                    .on_hover_text("Disarms steering and lets Qwen4-Cyber record a self-authored first-person Kiroku episode of this session.")
+                                    .clicked()
+                                {
+                                    spawn_kiroku_debrief(
+                                        self.upstream.clone(),
+                                        Arc::clone(&self.state),
+                                        Arc::clone(&self.repaint_ctx),
+                                    );
+                                }
+                                if tactical_btn(ui, "NEW", TEXT_DIM, false, None)
+                                    .on_hover_text("Start a fresh multi-turn session archive (keeps Kiroku boot).")
+                                    .clicked()
+                                {
+                                    if let Ok(mut g) = self.state.lock() {
+                                        g.chat_history.clear();
+                                        g.chat_tokens.clear();
+                                        g.session_log_path = std::path::PathBuf::from(format!(
+                                            "/Volumes/External NVMe/Development/qwen4-mechinterp/logs/sessions/qwen4_scope_{}.jsonl",
+                                            now_epoch_ms()
+                                        ));
+                                        g.kiroku_status = "NEW SESSION READY (KIROKU LIVE)".into();
+                                    }
+                                }
                             });
 
                             ui.horizontal(|ui| {
@@ -959,9 +1015,9 @@ impl eframe::App for Qwen4ScopeApp {
                                                 ui.label(RichText::new(err).color(CRIMSON).font(mono_font(10.5)));
                                             } else if chat_tokens.is_empty() {
                                                 ui.label(
-                                                    RichText::new("READY // PRESS [▸ STREAM] TO DECODE LIVE TOKENS WITH NEURAL HEATMAP")
+                                                    RichText::new(format!("{} // MULTI-TURN CONTEXT + LIVE RELIEF VALVE ACTIVE", kiroku_status))
                                                         .color(TEXT_DIM)
-                                                        .font(mono_font(10.2)),
+                                                        .font(mono_font(9.8)),
                                                 );
                                             } else {
                                                 ui.horizontal_wrapped(|ui| {
@@ -1002,6 +1058,8 @@ impl eframe::App for Qwen4ScopeApp {
 
                         let deck_accent = if steering.active {
                             if is_null_armed { MAGENTA } else { ICE }
+                        } else if lease_live && steering.lease.paused {
+                            MAGENTA
                         } else if lease_live {
                             MINT
                         } else {
@@ -1070,6 +1128,13 @@ impl eframe::App for Qwen4ScopeApp {
                                 }
                                 if tactical_btn(ui, "NULL", MAGENTA, self.use_null_control, None).clicked() {
                                     self.use_null_control = true;
+                                }
+                                let blind_ok = steering.lease.consecutive_blinded < 1;
+                                if ui.add_enabled(blind_ok, tactical_btn_widget("BLIND", AMBER, self.blinded_arm && blind_ok, None))
+                                    .on_hover_text("Single-shot blinded arm (max 1 consecutive, hides target/NULL from Qwen only, immediate logged reveal).")
+                                    .clicked()
+                                {
+                                    self.blinded_arm = !self.blinded_arm;
                                 }
 
                                 let max_a = if lease_live { steering.lease.max_alpha } else { 3.0 };
@@ -1143,9 +1208,9 @@ impl eframe::App for Qwen4ScopeApp {
                                             }
                                             if steering.audit_recent.is_empty() {
                                                 ui.label(
-                                                    RichText::new("AUDIT READY // SELF-DISARM TOKEN: [DISARM_STEERING]")
+                                                    RichText::new("4-TIER VALVE: [MARK_STRAIN] · [STEP_DOWN 0.5x] · [PAUSE_HOLD] · [DISARM_STEERING]")
                                                         .color(TEXT_DIM)
-                                                        .font(mono_font(9.6)),
+                                                        .font(mono_font(9.3)),
                                                 );
                                             } else {
                                                 for entry in steering.audit_recent.iter().rev().take(10) {
@@ -1456,6 +1521,16 @@ fn draw_lease_banner(
                 lease_rem_s % 60
             ),
         )
+    } else if lease_live && steering.lease.paused {
+        (
+            MAGENTA,
+            format!(
+                "◆ PAUSED [PAUSE_HOLD] // VECTOR ZEROED // TTL {}:{:02} CONTINUES // MAX α={:.1}x",
+                lease_rem_s / 60,
+                lease_rem_s % 60,
+                steering.lease.max_alpha
+            ),
+        )
     } else if lease_live {
         let sha = if steering.lease.receipt_sha256.len() >= 10 {
             &steering.lease.receipt_sha256[..10]
@@ -1759,7 +1834,14 @@ fn draw_top5_strip(ui: &mut egui::Ui, latest: Option<&TelemetryEvent>) {
     });
 }
 
-fn draw_seismograph(ui: &mut egui::Ui, wave: &[TelemetryEvent], ch: SeismoChannels, size: Vec2) {
+fn draw_seismograph(
+    ui: &mut egui::Ui,
+    wave: &[TelemetryEvent],
+    relief_markers: &[ReliefEvent],
+    total_events: u64,
+    ch: SeismoChannels,
+    size: Vec2,
+) {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter_at(rect);
 
@@ -1866,6 +1948,29 @@ fn draw_seismograph(ui: &mut egui::Ui, wave: &[TelemetryEvent], ch: SeismoChanne
     if ch.turb {
         p.add(Shape::line(st.clone(), Stroke::new(4.0_f32, Color32::from_rgba_unmultiplied(CRIMSON.r(), CRIMSON.g(), CRIMSON.b(), 38))));
         p.add(Shape::line(st, Stroke::new(1.9_f32, CRIMSON)));
+    }
+
+    // Plot 4-Tier Relief Valve & Blinded-Reveal vertical markers directly onto the live oscilloscope!
+    let base_ev_idx = total_events.saturating_sub(n as u64);
+    for rm in relief_markers {
+        if rm.wave_event_idx >= base_ev_idx && rm.wave_event_idx <= total_events {
+            let rel_i = ((rm.wave_event_idx - base_ev_idx) as usize).min(n - 1);
+            let mx = x_at(rel_i);
+            let (mcol, tag) = match rm.tier {
+                1 => (AMBER, "T1:STRAIN"),
+                2 => (ICE, "T2:STEP↓"),
+                3 => (MAGENTA, "T3:PAUSE"),
+                4 => (CRIMSON, "T4:DISARM"),
+                _ => (MINT, "REVEAL"),
+            };
+            p.add(Shape::dashed_line(
+                &[Pos2::new(mx, inner.top()), Pos2::new(mx, inner.bottom())],
+                Stroke::new(1.3_f32, mcol),
+                4.0,
+                3.0,
+            ));
+            p.text(Pos2::new(mx + 3.0, inner.top() + 2.0), Align2::LEFT_TOP, tag, mono_font(8.2), mcol);
+        }
     }
 
     let last = wave.last().unwrap();

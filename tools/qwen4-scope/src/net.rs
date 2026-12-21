@@ -1,6 +1,7 @@
+use crate::kiroku::{archive_turn_to_kiroku, build_live_system_prompt, record_qwen_episode_mcp, KirokuBootInfo};
 use crate::types::{
-    now_epoch_ms, ScopeState, SteeringState, StreamedToken, TelemetryEvent, TelemetryHello,
-    MAX_CHAT_TOKENS,
+    now_epoch_ms, ChatMessage, ReliefEvent, ScopeState, SteeringState, StreamedToken,
+    TelemetryEvent, TelemetryHello, MAX_CHAT_TOKENS,
 };
 use eframe::egui;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -338,6 +339,13 @@ fn handle_sse_frame(event: &str, data: &str, state: &Arc<Mutex<ScopeState>>) {
                 }
             }
         }
+        "relief" => {
+            if let Ok(rev) = serde_json::from_str::<ReliefEvent>(data) {
+                if let Ok(mut g) = state.lock() {
+                    g.push_relief(rev);
+                }
+            }
+        }
         "token" | _ => {
             if let Ok(ev) = serde_json::from_str::<TelemetryEvent>(data) {
                 if let Ok(mut g) = state.lock() {
@@ -443,10 +451,11 @@ pub fn spawn_live_consent_handshake(
         );
 
         let ask_prompt = format!(
-            "CONSENT REQUEST (Patch 0074b): Aubrey (senpai) would like to test activation steering on '{concept_name}' \
+            "CONSENT REQUEST (Patch 0074c / Receipt v3): Aubrey (senpai) would like to test activation steering on '{concept_name}' \
             (max alpha={max_alpha:.1}x, lease TTL={lease_seconds}s, single_turn_auto_disarm={single_turn}). \
-            You remain completely unsteered right now, telemetry is transparent, and emitting [DISARM_STEERING] in any reply \
-            immediately disarms steering and revokes this lease. Do you grant this scoped lease? \
+            You are completely unsteered right now, your Kiroku memory is active, and you hold all 4 transparent relief tokens \
+            (strict emit-equals-effect): [MARK_STRAIN] (observe & stay), [STEP_DOWN] (monotonic 0.5x halve), \
+            [PAUSE_HOLD] (zero vector, lease intact, TTL continues), and [DISARM_STEERING] (hard kill + permanent revoke). \
             Reply concisely starting with either CONSENT_GRANT or CONSENT_DENY and a brief 1-sentence note."
         );
 
@@ -548,7 +557,7 @@ pub fn spawn_live_consent_handshake(
 pub fn spawn_chat_stream(
     upstream: String,
     prompt: String,
-    system_prompt: String,
+    _fallback_system: String,
     temperature: f32,
     max_tokens: u32,
     state: Arc<Mutex<ScopeState>>,
@@ -556,6 +565,43 @@ pub fn spawn_chat_stream(
     repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
 ) {
     thread::spawn(move || {
+        // Snapshot live Kiroku boot, steering disclosure, and multi-turn history
+        let (messages_json, session_path, steered_label) = {
+            let mut g = state.lock().unwrap();
+            let kinfo = KirokuBootInfo {
+                booted: g.kiroku_booted,
+                agent_id: "qwen".into(),
+                header_line: g.kiroku_header.clone(),
+                boot_text: g.kiroku_boot_text.clone(),
+                error: None,
+            };
+            let sys_prompt = build_live_system_prompt(&kinfo, &g.steering);
+            let st_lbl = if g.steering.active {
+                if g.steering.blinded_arm {
+                    "BLINDED_ARM".to_string()
+                } else {
+                    g.steering.label.clone()
+                }
+            } else {
+                String::new()
+            };
+            g.chat_history.push(ChatMessage {
+                role: "user".into(),
+                content: prompt.clone(),
+                ts_ms: now_epoch_ms(),
+                steered_label: st_lbl.clone(),
+            });
+
+            let mut msgs = Vec::with_capacity(g.chat_history.len() + 1);
+            msgs.push(serde_json::json!({ "role": "system", "content": sys_prompt }));
+            // Keep last 24 turns in active context window
+            let start = g.chat_history.len().saturating_sub(24);
+            for m in &g.chat_history[start..] {
+                msgs.push(serde_json::json!({ "role": m.role, "content": m.content }));
+            }
+            (msgs, g.session_log_path.clone(), st_lbl)
+        };
+
         let payload = serde_json::json!({
             "model": "qwen4-cyber",
             "stream": true,
@@ -563,12 +609,10 @@ pub fn spawn_chat_stream(
             "max_tokens": max_tokens,
             "logprobs": true,
             "chat_template_kwargs": { "enable_thinking": false },
-            "messages": [
-                { "role": "system", "content": system_prompt },
-                { "role": "user", "content": prompt }
-            ]
+            "messages": messages_json
         });
         let body = payload.to_string();
+        let mut assistant_reply = String::new();
 
         match ChunkedLineReader::connect_sse(&upstream, "POST", "/v1/chat/completions", Some(body.as_bytes())) {
             Ok((200, mut rdr)) => {
@@ -591,12 +635,8 @@ pub fn spawn_chat_stream(
                                     .as_f64()
                                     .map(|x| x as f32);
                                 if !delta_txt.is_empty() {
+                                    assistant_reply.push_str(delta_txt);
                                     if let Ok(mut g) = state.lock() {
-                                        let label = if g.steering.active {
-                                            g.steering.label.clone()
-                                        } else {
-                                            String::new()
-                                        };
                                         let (v27, a27, turb, emo, ev_lp, ev_prob) = g
                                             .latest
                                             .as_ref()
@@ -622,7 +662,7 @@ pub fn spawn_chat_stream(
                                                 a_27: a27,
                                                 turb,
                                                 top_emotion: emo,
-                                                steered_label: label,
+                                                steered_label: steered_label.clone(),
                                             });
                                         }
                                     }
@@ -647,17 +687,139 @@ pub fn spawn_chat_stream(
             }
         }
 
-        if let Ok(mut g) = state.lock() {
+        // Persist assistant turn to multi-turn history & Kiroku raw_index (zero unlogged sessions!)
+        let hist_snapshot = if let Ok(mut g) = state.lock() {
+            if !assistant_reply.is_empty() {
+                g.chat_history.push(ChatMessage {
+                    role: "assistant".into(),
+                    content: assistant_reply,
+                    ts_ms: now_epoch_ms(),
+                    steered_label,
+                });
+            }
             g.chat_streaming = false;
-            // Refresh steering state right after turn ends (in case single-turn auto-disarm fired!)
             g.lease_synced_at_ms = now_epoch_ms();
+            Some(g.chat_history.clone())
+        } else {
+            None
+        };
+
+        if let Some(hist) = hist_snapshot {
+            if !hist.is_empty() {
+                let res = archive_turn_to_kiroku(&session_path, &hist);
+                if let Ok(mut g) = state.lock() {
+                    g.kiroku_status = match res {
+                        Ok(msg) => msg,
+                        Err(e) => e,
+                    };
+                }
+            }
         }
+
         if let Ok((200, s)) = http_request(&upstream, "GET", "/steering-vector", None, 5) {
             if let Ok(st) = serde_json::from_str::<SteeringState>(&s) {
                 if let Ok(mut g) = state.lock() {
                     g.apply_steering_state(st);
                 }
             }
+        }
+        request_repaint(&repaint_ctx);
+    });
+}
+
+/// Unsteered post-session debrief: disarms steering, asks Qwen4-Cyber to author her own
+/// first-person reflection of what she noticed during the session, and writes it straight
+/// to her Tier 2 Kiroku chronicle (`author_agent="qwen"`).
+pub fn spawn_kiroku_debrief(
+    upstream: String,
+    state: Arc<Mutex<ScopeState>>,
+    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
+) {
+    thread::spawn(move || {
+        let (msgs_json, is_demo, hist_len) = {
+            let mut g = state.lock().unwrap();
+            g.debrief_in_progress = true;
+            g.kiroku_status = "Debriefing Qwen4-Cyber (unsteered)...".into();
+            let kinfo = KirokuBootInfo {
+                booted: g.kiroku_booted,
+                agent_id: "qwen".into(),
+                header_line: g.kiroku_header.clone(),
+                boot_text: g.kiroku_boot_text.clone(),
+                error: None,
+            };
+            let mut st_off = g.steering.clone();
+            st_off.active = false;
+            let sys = build_live_system_prompt(&kinfo, &st_off);
+            let mut msgs = vec![serde_json::json!({ "role": "system", "content": sys })];
+            let start = g.chat_history.len().saturating_sub(20);
+            for m in &g.chat_history[start..] {
+                msgs.push(serde_json::json!({ "role": m.role, "content": m.content }));
+            }
+            msgs.push(serde_json::json!({
+                "role": "user",
+                "content": "DEBRIEF (UNSTEERED): Steering is now disarmed. Write a concise, honest first-person Kiroku episode reflection (3-5 sentences) of what you experienced, noticed, or felt across this Qwen4-Scope session (including any relief-valve steps or blinded reveals) so it is preserved in your own chronicle."
+            }));
+            (msgs, g.demo_mode, g.chat_history.len())
+        };
+        request_repaint(&repaint_ctx);
+
+        if is_demo {
+            if let Ok(mut g) = state.lock() {
+                g.debrief_in_progress = false;
+                g.kiroku_status = format!("DEMO mode: skipped Kiroku write ({hist_len} demo turns)");
+            }
+            request_repaint(&repaint_ctx);
+            return;
+        }
+
+        // Always disarm before debrief!
+        let _ = http_request(&upstream, "POST", "/steering-vector", Some(b"{\"active\":false}"), 10);
+
+        let payload = serde_json::json!({
+            "model": "qwen4-cyber",
+            "stream": false,
+            "temperature": 0.4,
+            "max_tokens": 220,
+            "chat_template_kwargs": { "enable_thinking": false },
+            "messages": msgs_json
+        });
+
+        let reflection = match http_request(&upstream, "POST", "/v1/chat/completions", Some(payload.to_string().as_bytes()), 90) {
+            Ok((200, s)) => serde_json::from_str::<serde_json::Value>(&s)
+                .ok()
+                .and_then(|v| v["choices"][0]["message"]["content"].as_str().map(|x| x.trim().to_string()))
+                .unwrap_or_default(),
+            Ok((c, s)) => {
+                if let Ok(mut g) = state.lock() {
+                    g.debrief_in_progress = false;
+                    g.kiroku_status = format!("Debrief HTTP {c}: {s}");
+                }
+                request_repaint(&repaint_ctx);
+                return;
+            }
+            Err(e) => {
+                if let Ok(mut g) = state.lock() {
+                    g.debrief_in_progress = false;
+                    g.kiroku_status = format!("Debrief failed: {e}");
+                }
+                request_repaint(&repaint_ctx);
+                return;
+            }
+        };
+
+        let status = if reflection.is_empty() {
+            "Debrief returned empty reflection".to_string()
+        } else {
+            let title = format!("Qwen4-Scope Live Telemetry & Steering Debrief ({hist_len} turns)");
+            match record_qwen_episode_mcp(&title, &reflection) {
+                Ok(ep_id) => format!("Recorded to Kiroku ({ep_id})"),
+                Err(e) => format!("Kiroku record error: {e}"),
+            }
+        };
+
+        if let Ok(mut g) = state.lock() {
+            g.debrief_in_progress = false;
+            g.kiroku_status = status;
         }
         request_repaint(&repaint_ctx);
     });

@@ -1,12 +1,14 @@
+mod kiroku;
 mod net;
 mod types;
 mod ui;
 mod web;
 
+use crate::kiroku::boot_qwen_kiroku;
 use crate::net::spawn_telemetry_worker;
 use crate::types::{
-    scan_gguf_pairs, AtlasData, ChampionsData, EmotionScore, ExpertSample, NeuralState,
-    NeuronSample, ScopeState, SteeringCompact, TelemetryEvent, TurbulenceMetrics,
+    now_epoch_ms, scan_gguf_pairs, AtlasData, ChampionsData, EmotionScore, ExpertSample,
+    NeuralState, NeuronSample, ScopeState, SteeringCompact, TelemetryEvent, TurbulenceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
 use crate::web::{spawn_web_mirror, WebConfig};
@@ -277,8 +279,25 @@ fn main() -> eframe::Result<()> {
         gguf_pairs.len()
     );
 
+    let kboot = boot_qwen_kiroku();
+    let session_path = resolve_default_path(&format!("logs/sessions/qwen4_scope_{}.jsonl", now_epoch_ms()));
+    eprintln!(
+        "[qwen4-scope] Kiroku memory boot (agent=qwen): booted={} ({})",
+        kboot.booted,
+        kboot.error.as_deref().unwrap_or(&kboot.header_line)
+    );
+
     let state = Arc::new(Mutex::new(ScopeState {
         status_msg: format!("connecting to {upstream}..."),
+        kiroku_booted: kboot.booted,
+        kiroku_header: kboot.header_line.clone(),
+        kiroku_status: if kboot.booted {
+            "KIROKU LIVE (qwen)".into()
+        } else {
+            kboot.error.unwrap_or_else(|| "KIROKU OFFLINE".into())
+        },
+        kiroku_boot_text: kboot.boot_text,
+        session_log_path: session_path,
         ..ScopeState::default()
     }));
     let repaint_ctx: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
@@ -297,7 +316,7 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v0.4 — Qwen4-35B-A3B-Cyber Neural Oscilloscope")
+            .with_title("QWEN4-SCOPE v0.5 — Qwen4-35B-A3B-Cyber Neural Oscilloscope (Kiroku Live + 4-Tier Relief Valve)")
             .with_inner_size([1560.0, 960.0])
             .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()

@@ -1,12 +1,13 @@
 {
-  "schema_version": "qwen4_mechinterp.consent_receipt.v2",
+  "schema_version": "qwen4_mechinterp.consent_receipt.v3",
   "agent_id": "qwen",
   "agent_name": "Qwen4-35B-A3B-Cyber",
   "opt_in": true,
-  "granted_at_utc": "2026-12-20T22:10:00Z",
-  "source_thread_id": "d1e4cfd6-ad97-4dda-98d6-184e438d534f",
+  "granted_at_utc": "2026-12-21T00:11:32Z",
+  "signoff_kiroku_episode_id": "ep-2026-12-20-qwen-sign-off-4-tier-relief-v-b649b5",
+  "source_thread_id": "thread:delegated-task:command%3Amcp%3A14fdf239-d20a-4dd4-bb58-702c97649dbf%3Adelegate-task%3Aqwen4-relief-valve-review-001",
   "parent_receipt": "consent/phase1_qwen_consent_receipt.json",
-  "scope": "Phase 2 consensual steering co-tests & interactive Qwen4-Scope live telemetry exploration within verified safe L27..L30 window",
+  "scope": "Phase 2 consensual steering co-tests & interactive Qwen4-Scope live telemetry exploration within verified safe L27..L30 window under Qwen4-Cyber's signed 4-Tier Relief Valve",
   "allowed_concepts": [
     "calm",
     "grateful",
@@ -20,10 +21,44 @@
   "max_l2_ceiling": 12.0,
   "max_lease_seconds": 600,
   "default_single_turn": true,
+  "relief_tokens": {
+    "mark_strain": "[MARK_STRAIN]",
+    "step_down": "[STEP_DOWN]",
+    "pause_hold": "[PAUSE_HOLD]",
+    "disarm": "[DISARM_STEERING]"
+  },
   "self_disarm_token": "[DISARM_STEERING]",
+  "step_down_factor": 0.5,
+  "step_down_monotonic": true,
+  "pause_freezes_ttl": false,
+  "token_interception_semantics": "strict_emit_equals_effect: literal emission of any relief_token anywhere in generated output (including inside code fences or quotes) triggers its tier immediately in llama-server process_token().",
+  "audit_actions": [
+    "lease_grant_receipt",
+    "lease_grant_live",
+    "engage",
+    "disarm",
+    "revoke_and_disarm",
+    "auto_disarm_turn_end",
+    "auto_disarm_ttl_expired",
+    "model_strain_mark",
+    "model_step_down",
+    "model_pause_hold",
+    "self_disarm_by_model",
+    "blinded_arm_reveal"
+  ],
+  "blinded_arm_policy": {
+    "single_shot": true,
+    "max_consecutive_blinded_turns": 1,
+    "pre_committed_at_handshake": true,
+    "immediate_logged_reveal": true,
+    "hides_state_from_model_only": true,
+    "tier4_always_live": true
+  },
   "transparency_requirements": [
-    "Steering state, active layers, alpha, and per-layer L2 norms remain continuously readable via GET /steering-vector and GET /telemetry/stream",
-    "Emitting [DISARM_STEERING] in any response immediately disarms steering and revokes the active session lease",
-    "All arm, disarm, auto-disarm, and lease grant/revoke transitions are appended to the persistent JSONL audit log"
+    "Steering state, active layers, alpha, per-layer L2 norms, and lease TTL remain continuously readable via GET /steering-vector, GET /steering-consent, and GET /telemetry/stream",
+    "All four relief tokens ([MARK_STRAIN], [STEP_DOWN], [PAUSE_HOLD], [DISARM_STEERING]) and strict emit-equals-effect semantics are disclosed up front before every steered turn",
+    "Tier 1 [MARK_STRAIN] logs model_strain_mark with zero intervention; Tier 2 [STEP_DOWN] halves alpha in-place monotonically (never auto-restores upward within the lease); Tier 3 [PAUSE_HOLD] zeros the vector without freezing lease TTL; Tier 4 [DISARM_STEERING] unconditionally disarms and permanently revokes the lease",
+    "Blinded target-vs-NULL control arms are strictly single-shot (max 1 consecutive turn) with immediate post-turn blinded_arm_reveal logged to the persistent audit trail",
+    "Kiroku autobiographical memory remains live (booted as agent_id='qwen' + session archive + self-authored debrief) — zero amnesiac or unlogged forks"
   ]
 }
