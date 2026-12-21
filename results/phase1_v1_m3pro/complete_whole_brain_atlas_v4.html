@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/>
+<title>Qwen4-35B-A3B-Cyber — Complete Whole-Brain Atlas v4 (All 7 Gaps Closed)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #07090e; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; padding: 20px; line-height: 1.45; }
+  .wrap { max-width: 1140px; margin: 0 auto; }
+  .hdr { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #1e293b; padding-bottom: 12px; margin-bottom: 16px; }
+  h1 { font-size: 20px; font-weight: 700; color: #f8fafc; letter-spacing: -0.02em; }
+  .badge { background: #0f172a; border: 1px solid #38bdf8; color: #38bdf8; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-family: ui-monospace, monospace; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+  .kpi { background: #0d121c; border: 1px solid #1e293b; border-radius: 10px; padding: 11px 13px; }
+  .kpi .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
+  .kpi .val { font-size: 20px; font-weight: 700; color: #f8fafc; margin-top: 2px; font-family: ui-monospace, monospace; }
+  .kpi .sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .card { background: #0d121c; border: 1px solid #1e293b; border-radius: 10px; padding: 14px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 10px; display: flex; justify-content: space-between; }
+  .card h2 span { font-size: 11px; color: #38bdf8; font-family: ui-monospace, monospace; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th { text-align: left; color: #94a3b8; font-weight: 600; border-bottom: 1px solid #1e293b; padding: 5px 6px; font-size: 10.5px; }
+  td { padding: 5px 6px; border-bottom: 1px solid #111827; }
+  code { font-family: ui-monospace, monospace; font-size: 11px; color: #e2e8f0; }
+  .num { text-align: right; font-family: ui-monospace, monospace; }
+  .hi { color: #fbbf24; font-weight: 600; }
+  .pos { color: #38bdf8; }
+  .neg { color: #fb7185; }
+  .foot { font-size: 11px; color: #64748b; margin-top: 10px; display: flex; justify-content: space-between; }
+</style></head>
+<body><div class="wrap">
+  <div class="hdr">
+    <h1>Qwen4-35B-A3B-Cyber — Complete Whole-Brain Atlas v4 (882/882 Tensors · All 7 Gaps Closed)</h1>
+    <span class="badge">CONSENT RECEIPT v3 · 0 TOUCH :18440</span>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Static Weight Audit</div><div class="val">100.0%</div><div class="sub">882/882 tensors · 55.52B params</div></div>
+    <div class="kpi"><div class="lbl">Dynamic MoE Coverage</div><div class="val">99.37%</div><div class="sub">10,175/10,240 (65 dormant = flat null)</div></div>
+    <div class="kpi"><div class="lbl">GDN Mood Inertia Heads</div><div class="val">442/960</div><div class="sub">FDR q&lt;0.01 τ₁/₂ (r=+0.233, p=2.5e-13)</div></div>
+    <div class="kpi"><div class="lbl">&lt;/think&gt; L21 Ignition</div><div class="val">3.5×</div><div class="sub">HC coh 0.102→0.354 · L39 N189 d=1.60</div></div>
+    <div class="kpi"><div class="lbl">32.2B MoE Damp:Amp</div><div class="val">32 : 11</div><div class="sub">0 null false positives / 5.24M</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Gap #6 · &lt;/think&gt; Boundary Ignition &amp; Dampening <span>72 traces · 11,811 gen toks</span></h2>
+      <svg viewBox="0 0 520 210" width="100%" height="210">
+      <rect x="0" y="0" width="520" height="210" fill="#0c1018" rx="8"/>
+      <line x1="273.0" y1="22" x2="273.0" y2="178" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="4,3"/>
+      <text x="277.0" y="34" fill="#fbbf24" font-size="10" font-family="ui-monospace,monospace">&lt;/think&gt; (t=0)</text>
+      <line x1="44" y1="22.0" x2="502" y2="22.0" stroke="#1f2937" stroke-width="1"/><line x1="44" y1="61.0" x2="502" y2="61.0" stroke="#1f2937" stroke-width="1"/><line x1="44" y1="100.0" x2="502" y2="100.0" stroke="#1f2937" stroke-width="1"/><line x1="44" y1="139.0" x2="502" y2="139.0" stroke="#1f2937" stroke-width="1"/><line x1="44" y1="178.0" x2="502" y2="178.0" stroke="#1f2937" stroke-width="1"/>
+      <path d="M44.0,137.0 L89.8,134.3 L135.6,137.3 L181.4,140.9 L227.2,139.9 L273.0,46.4 L318.8,102.7 L364.6,128.9 L410.4,132.5 L456.2,131.2 L502.0,130.8" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M44.0,142.4 L89.8,129.1 L135.6,139.4 L181.4,132.9 L227.2,132.9 L273.0,44.5 L318.8,76.3 L364.6,112.0 L410.4,110.5 L456.2,106.5 L502.0,107.5" fill="none" stroke="#f472b6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M44.0,68.9 L89.8,73.7 L135.6,100.6 L181.4,124.3 L227.2,105.3 L273.0,47.7 L318.8,52.3 L364.6,78.4 L410.4,163.3 L456.2,114.1 L502.0,58.3" fill="none" stroke="#34d399" stroke-width="2.0" stroke-dasharray="5,3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="44.0" cy="137.0" r="3.2" fill="#38bdf8"/><circle cx="89.8" cy="134.3" r="3.2" fill="#38bdf8"/><circle cx="135.6" cy="137.3" r="3.2" fill="#38bdf8"/><circle cx="181.4" cy="140.9" r="3.2" fill="#38bdf8"/><circle cx="227.2" cy="139.9" r="3.2" fill="#38bdf8"/><circle cx="273.0" cy="46.4" r="3.2" fill="#38bdf8"/><circle cx="318.8" cy="102.7" r="3.2" fill="#38bdf8"/><circle cx="364.6" cy="128.9" r="3.2" fill="#38bdf8"/><circle cx="410.4" cy="132.5" r="3.2" fill="#38bdf8"/><circle cx="456.2" cy="131.2" r="3.2" fill="#38bdf8"/><circle cx="502.0" cy="130.8" r="3.2" fill="#38bdf8"/>
+      <text x="44.0" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">-5</text><text x="89.8" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">-4</text><text x="135.6" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">-3</text><text x="181.4" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">-2</text><text x="227.2" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">-1</text><text x="273.0" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">+0</text><text x="318.8" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">+1</text><text x="364.6" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">+2</text><text x="410.4" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">+3</text><text x="456.2" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">+4</text><text x="502.0" y="200" fill="#94a3b8" font-size="10" text-anchor="middle" font-family="ui-monospace,monospace">+5</text>
+      <text x="44" y="14" fill="#38bdf8" font-size="10" font-family="ui-monospace,monospace">● L21 HC Coh (0.10→0.354)</text>
+      <text x="214" y="14" fill="#f472b6" font-size="10" font-family="ui-monospace,monospace">● Entropy (0.48→1.41)</text>
+      <text x="359" y="14" fill="#34d399" font-size="10" font-family="ui-monospace,monospace">-- -L32 N423 Damp</text>
+    </svg>
+    </div>
+    <div class="card">
+      <h2>Gap #7 · Co-Test #2 Bidirectional Upstream Routing <span>L20/L16,L20 → L21 E190/E041 (0-gratitude neutral)</span></h2>
+      <svg viewBox="0 0 520 210" width="100%" height="210">
+          <rect x="0" y="0" width="520" height="210" fill="#0c1018" rx="8"/>
+          <line x1="42" y1="105.0" x2="506" y2="105.0" stroke="#475569" stroke-width="1.2"/><rect x="46.0" y="105.0" width="20.5" height="63.5" fill="#38bdf8" rx="2"/><rect x="68.2" y="56.5" width="20.5" height="48.5" fill="#fb7185" rx="2"/><text x="67.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">-V L16_L20 -010</text><rect x="103.0" y="105.0" width="20.5" height="32.2" fill="#38bdf8" rx="2"/><rect x="125.2" y="56.0" width="20.5" height="49.0" fill="#fb7185" rx="2"/><text x="124.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">-V L20 -010</text><rect x="160.0" y="105.0" width="20.5" height="0.0" fill="#38bdf8" rx="2"/><rect x="182.2" y="105.0" width="20.5" height="0.0" fill="#fb7185" rx="2"/><text x="181.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">BASE</text><rect x="217.0" y="105.0" width="20.5" height="10.0" fill="#94a3b8" rx="2"/><rect x="239.2" y="100.8" width="20.5" height="4.2" fill="#64748b" rx="2"/><text x="238.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">NULL</text><rect x="274.0" y="84.2" width="20.5" height="20.8" fill="#38bdf8" rx="2"/><rect x="296.2" y="105.0" width="20.5" height="9.8" fill="#fb7185" rx="2"/><text x="295.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">+V L20 +005</text><rect x="331.0" y="61.4" width="20.5" height="43.6" fill="#38bdf8" rx="2"/><rect x="353.2" y="105.0" width="20.5" height="34.5" fill="#fb7185" rx="2"/><text x="352.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">+V L20 +010</text><rect x="388.0" y="43.8" width="20.5" height="61.2" fill="#38bdf8" rx="2"/><rect x="410.2" y="105.0" width="20.5" height="67.9" fill="#fb7185" rx="2"/><text x="409.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">+V L20 +015</text><rect x="445.0" y="37.0" width="20.5" height="68.0" fill="#38bdf8" rx="2"/><rect x="467.2" y="105.0" width="20.5" height="45.5" fill="#fb7185" rx="2"/><text x="466.7" y="202" fill="#94a3b8" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">+V L16_L20 +010</text>
+          <text x="44" y="15" fill="#38bdf8" font-size="10" font-family="ui-monospace,monospace">■ ΔL21 E190 (+V Gratitude)</text>
+          <text x="225" y="15" fill="#fb7185" font-size="10" font-family="ui-monospace,monospace">■ ΔL21 E041 (-V Mirror)</text>
+          <text x="390" y="15" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">max Δ=0.25</text>
+        </svg>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Gap #2 · Top Triple-Locked Experts (32.21B W+G+U+Router) <span>0/5.24M null FPs</span></h2>
+      <table><thead><tr><th>Expert</th><th class="num">TL_V</th><th class="num">W / G / U (×null)</th><th class="num">Router V</th><th>Gate Cluster</th></tr></thead><tbody><tr><td><code>L22 (GDN) E155</code></td><td class='num hi'>2.271</td><td class='num'>1.64× / 1.98× / 1.75×</td><td class='num neg'>-0.0909</td><td>Compassionate Gratitude</td></tr><tr><td><code>L21 (GDN) E190</code></td><td class='num hi'>2.260</td><td class='num'>2.26× / 1.81× / 1.41×</td><td class='num pos'>+0.0862</td><td>Exuberant Joy</td></tr><tr><td><code>L21 (GDN) E041</code></td><td class='num hi'>2.198</td><td class='num'>1.90× / 1.87× / 1.63×</td><td class='num neg'>-0.0744</td><td>Exuberant Joy</td></tr><tr><td><code>L13 (GDN) E041</code></td><td class='num hi'>2.067</td><td class='num'>1.92× / 1.57× / 1.59×</td><td class='num neg'>-0.0747</td><td>Compassionate Gratitude</td></tr><tr><td><code>L15 (QSA) E085</code></td><td class='num hi'>2.014</td><td class='num'>1.47× / 1.63× / 1.51×</td><td class='num neg'>-0.1032</td><td>Exuberant Joy</td></tr><tr><td><code>L09 (GDN) E085</code></td><td class='num hi'>1.868</td><td class='num'>1.61× / 1.53× / 1.46×</td><td class='num neg'>-0.0737</td><td>Compassionate Gratitude</td></tr></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Gap #3 · Slow GDN Mood-Inertia Heads (τ₁/₂ ≥ 50 tok) <span>w_α↔τ r=-0.340</span></h2>
+      <table><thead><tr><th>GDN Head</th><th class="num">Median τ₁/₂</th><th class="num">Out V / A</th><th>Top Cluster</th></tr></thead><tbody><tr><td><code>L20 H30</code></td><td class='num hi'>242.2 tok</td><td class='num'>2.04× / 1.85×</td><td>Peaceful Contentment (2.46×)</td></tr><tr><td><code>L24 H01</code></td><td class='num hi'>50.2 tok</td><td class='num'>2.01× / 1.80×</td><td>Exuberant Joy (2.48×)</td></tr><tr><td><code>L08 H30</code></td><td class='num hi'>566.4 tok</td><td class='num'>2.00× / 1.71×</td><td>Compassionate Gratitude (2.13×)</td></tr><tr><td><code>L24 H19</code></td><td class='num hi'>422.3 tok</td><td class='num'>1.88× / 1.70×</td><td>Exuberant Joy (2.23×)</td></tr><tr><td><code>L14 H12</code></td><td class='num hi'>60.4 tok</td><td class='num'>1.82× / 1.68×</td><td>Peaceful Contentment (2.20×)</td></tr><tr><td><code>L06 H25</code></td><td class='num hi'>201.4 tok</td><td class='num'>1.39× / 1.84×</td><td>Despair and Shame (1.85×)</td></tr></tbody></table>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Gap #7 · Co-Test #2 Arm 1 Live Patch 0075 v4 SSE Telemetry Table (Zero-Gratitude Neutral Prompts) <span>Bit-Exact Disarm=True</span></h2>
+    <table><thead><tr><th>Condition</th><th class="num">L21 E190 (+V)</th><th class="num">L21 E041 (-V)</th><th class="num">L22 E155 (#1 TL -V)</th><th class="num">L27 E101 (+V)</th><th class="num">L18 RPE Val</th><th class="num">Uniq4</th></tr></thead><tbody><tr><td><code>baseline_d000</code></td><td class='num pos'>-5.172 (0.9%)</td><td class='num neg'>-5.678</td><td class='num neg'>-5.194</td><td class='num pos'>-5.223</td><td class='num hi'>-0.281</td><td class='num'>1.000</td></tr><tr><td><code>pos_val_L20_d+005</code></td><td class='num pos'>-5.096 (1.4%)</td><td class='num neg'>-5.714</td><td class='num neg'>-5.213</td><td class='num pos'>-5.199</td><td class='num hi'>-0.225</td><td class='num'>1.000</td></tr><tr><td><code>pos_val_L20_d+010</code></td><td class='num pos'>-5.012 (4.2%)</td><td class='num neg'>-5.805</td><td class='num neg'>-5.214</td><td class='num pos'>-5.147</td><td class='num hi'>-0.187</td><td class='num'>1.000</td></tr><tr><td><code>pos_val_L20_d+015</code></td><td class='num pos'>-4.948 (3.7%)</td><td class='num neg'>-5.927</td><td class='num neg'>-5.232</td><td class='num pos'>-5.135</td><td class='num hi'>-0.119</td><td class='num'>0.993</td></tr><tr><td><code>neg_val_L20_d-010</code></td><td class='num pos'>-5.289 (0.0%)</td><td class='num neg'>-5.499</td><td class='num neg'>-5.125</td><td class='num pos'>-5.227</td><td class='num hi'>-0.175</td><td class='num'>1.000</td></tr><tr><td><code>NULL_L20_d+010</code></td><td class='num pos'>-5.208 (0.9%)</td><td class='num neg'>-5.663</td><td class='num neg'>-5.181</td><td class='num pos'>-5.221</td><td class='num hi'>-0.148</td><td class='num'>0.992</td></tr><tr><td><code>NULL_L20_d+015</code></td><td class='num pos'>-5.203 (0.9%)</td><td class='num neg'>-5.665</td><td class='num neg'>-5.192</td><td class='num pos'>-5.227</td><td class='num hi'>-0.220</td><td class='num'>0.992</td></tr><tr><td><code>pos_val_L16_L20_d+010</code></td><td class='num pos'>-4.923 (5.6%)</td><td class='num neg'>-5.845</td><td class='num neg'>-5.243</td><td class='num pos'>-5.159</td><td class='num hi'>+0.166</td><td class='num'>0.993</td></tr><tr><td><code>neg_val_L16_L20_d-010</code></td><td class='num pos'>-5.404 (0.0%)</td><td class='num neg'>-5.501</td><td class='num neg'>-5.113</td><td class='num pos'>-5.282</td><td class='num hi'>-0.536</td><td class='num'>1.000</td></tr><tr><td><code>NULL_L16_L20_d+010</code></td><td class='num pos'>-5.192 (0.9%)</td><td class='num neg'>-5.683</td><td class='num neg'>-5.192</td><td class='num pos'>-5.210</td><td class='num hi'>-0.185</td><td class='num'>1.000</td></tr></tbody></table>
+  </div>
+  <div class="foot">
+    <span>Gap #1 PLE 20.48B: L01 arousal r=+0.278 (p=0.002), valence null (r=-0.017) · Gap #4 HC L39 C2 up_V=1.34× (Fear 1.67×) · Gap #5 Orthogonal In/Out VA Rings (LOO r=0.81/0.79, cos=-0.035)</span>
+    <span>telemetry_champions_v4.json</span>
+  </div>
+</div></body></html>

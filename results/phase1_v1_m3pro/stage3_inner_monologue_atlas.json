@@ -1,0 +1,3406 @@
+{
+  "schema_version": "qwen4_mechinterp.stage3_inner_monologue_atlas.v1",
+  "elapsed_sec": 3.69,
+  "manifest": {
+    "elapsed_sec": 738.69006475,
+    "max_gen": 165,
+    "max_think": 90,
+    "n_prompts": 72,
+    "phase_tok_cnt": [
+      6480,
+      288,
+      5043
+    ],
+    "prompts_natural_end_think": 0,
+    "prompts_with_both_phases": 72,
+    "schema_version": "qwen4_mechinterp.stage3_inner_monologue_manifest.v2",
+    "spotlight_neurons": [
+      [
+        13,
+        321
+      ],
+      [
+        15,
+        71
+      ],
+      [
+        32,
+        423
+      ],
+      [
+        10,
+        277
+      ],
+      [
+        14,
+        301
+      ],
+      [
+        15,
+        236
+      ],
+      [
+        30,
+        128
+      ],
+      [
+        27,
+        236
+      ],
+      [
+        21,
+        179
+      ],
+      [
+        27,
+        471
+      ],
+      [
+        27,
+        14
+      ],
+      [
+        28,
+        319
+      ],
+      [
+        10,
+        412
+      ],
+      [
+        17,
+        92
+      ],
+      [
+        18,
+        145
+      ],
+      [
+        20,
+        118
+      ],
+      [
+        9,
+        256
+      ],
+      [
+        12,
+        384
+      ],
+      [
+        24,
+        102
+      ],
+      [
+        31,
+        411
+      ],
+      [
+        33,
+        215
+      ],
+      [
+        35,
+        198
+      ],
+      [
+        36,
+        407
+      ],
+      [
+        39,
+        88
+      ]
+    ],
+    "total_gen_tokens": 11811
+  },
+  "cumulative_expert_coverage": {
+    "stage2_ge1": 9581,
+    "stage3_ge1": 10149,
+    "newly_woken_by_stage3": 594,
+    "union_ge1": 10175,
+    "union_ge1_pct": 99.37,
+    "union_ge10": 9997,
+    "union_ge10_pct": 97.63,
+    "still_dormant_count": 65,
+    "still_dormant_pct": 0.63,
+    "per_layer": [
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "stage2_ge1": 245,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "stage2_ge1": 239,
+        "stage3_ge1": 254,
+        "union_ge1": 254,
+        "union_ge10": 252,
+        "still_dormant": 2
+      },
+      {
+        "layer": 2,
+        "kind": "GDN",
+        "stage2_ge1": 238,
+        "stage3_ge1": 254,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "stage2_ge1": 244,
+        "stage3_ge1": 255,
+        "union_ge1": 256,
+        "union_ge10": 251,
+        "still_dormant": 0
+      },
+      {
+        "layer": 4,
+        "kind": "GDN",
+        "stage2_ge1": 253,
+        "stage3_ge1": 254,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "stage2_ge1": 241,
+        "stage3_ge1": 256,
+        "union_ge1": 256,
+        "union_ge10": 255,
+        "still_dormant": 0
+      },
+      {
+        "layer": 6,
+        "kind": "GDN",
+        "stage2_ge1": 254,
+        "stage3_ge1": 254,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 7,
+        "kind": "QSA",
+        "stage2_ge1": 255,
+        "stage3_ge1": 255,
+        "union_ge1": 256,
+        "union_ge10": 254,
+        "still_dormant": 0
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "stage2_ge1": 254,
+        "stage3_ge1": 253,
+        "union_ge1": 254,
+        "union_ge10": 251,
+        "still_dormant": 2
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "stage2_ge1": 239,
+        "stage3_ge1": 248,
+        "union_ge1": 250,
+        "union_ge10": 244,
+        "still_dormant": 6
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "stage2_ge1": 250,
+        "stage3_ge1": 252,
+        "union_ge1": 252,
+        "union_ge10": 241,
+        "still_dormant": 4
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "stage2_ge1": 238,
+        "stage3_ge1": 253,
+        "union_ge1": 253,
+        "union_ge10": 244,
+        "still_dormant": 3
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "stage2_ge1": 225,
+        "stage3_ge1": 248,
+        "union_ge1": 250,
+        "union_ge10": 235,
+        "still_dormant": 6
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "stage2_ge1": 230,
+        "stage3_ge1": 251,
+        "union_ge1": 252,
+        "union_ge10": 239,
+        "still_dormant": 4
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "stage2_ge1": 240,
+        "stage3_ge1": 256,
+        "union_ge1": 256,
+        "union_ge10": 253,
+        "still_dormant": 0
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "stage2_ge1": 245,
+        "stage3_ge1": 254,
+        "union_ge1": 254,
+        "union_ge10": 251,
+        "still_dormant": 2
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "stage2_ge1": 249,
+        "stage3_ge1": 253,
+        "union_ge1": 255,
+        "union_ge10": 249,
+        "still_dormant": 1
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "stage2_ge1": 218,
+        "stage3_ge1": 253,
+        "union_ge1": 253,
+        "union_ge10": 246,
+        "still_dormant": 3
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "stage2_ge1": 227,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "stage2_ge1": 253,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 254,
+        "still_dormant": 1
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "stage2_ge1": 249,
+        "stage3_ge1": 251,
+        "union_ge1": 251,
+        "union_ge10": 250,
+        "still_dormant": 5
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "stage2_ge1": 245,
+        "stage3_ge1": 252,
+        "union_ge1": 254,
+        "union_ge10": 248,
+        "still_dormant": 2
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "stage2_ge1": 211,
+        "stage3_ge1": 250,
+        "union_ge1": 251,
+        "union_ge10": 243,
+        "still_dormant": 5
+      },
+      {
+        "layer": 23,
+        "kind": "QSA",
+        "stage2_ge1": 216,
+        "stage3_ge1": 254,
+        "union_ge1": 254,
+        "union_ge10": 248,
+        "still_dormant": 2
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "stage2_ge1": 251,
+        "stage3_ge1": 253,
+        "union_ge1": 254,
+        "union_ge10": 252,
+        "still_dormant": 2
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "stage2_ge1": 249,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 251,
+        "still_dormant": 1
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "stage2_ge1": 219,
+        "stage3_ge1": 255,
+        "union_ge1": 256,
+        "union_ge10": 252,
+        "still_dormant": 0
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "stage2_ge1": 256,
+        "stage3_ge1": 254,
+        "union_ge1": 256,
+        "union_ge10": 253,
+        "still_dormant": 0
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "stage2_ge1": 245,
+        "stage3_ge1": 254,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "stage2_ge1": 243,
+        "stage3_ge1": 255,
+        "union_ge1": 256,
+        "union_ge10": 255,
+        "still_dormant": 0
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "stage2_ge1": 251,
+        "stage3_ge1": 256,
+        "union_ge1": 256,
+        "union_ge10": 254,
+        "still_dormant": 0
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "stage2_ge1": 250,
+        "stage3_ge1": 254,
+        "union_ge1": 255,
+        "union_ge10": 252,
+        "still_dormant": 1
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "stage2_ge1": 250,
+        "stage3_ge1": 256,
+        "union_ge1": 256,
+        "union_ge10": 248,
+        "still_dormant": 0
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "stage2_ge1": 250,
+        "stage3_ge1": 253,
+        "union_ge1": 255,
+        "union_ge10": 249,
+        "still_dormant": 1
+      },
+      {
+        "layer": 34,
+        "kind": "GDN",
+        "stage2_ge1": 246,
+        "stage3_ge1": 254,
+        "union_ge1": 255,
+        "union_ge10": 249,
+        "still_dormant": 1
+      },
+      {
+        "layer": 35,
+        "kind": "QSA",
+        "stage2_ge1": 234,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 248,
+        "still_dormant": 1
+      },
+      {
+        "layer": 36,
+        "kind": "GDN",
+        "stage2_ge1": 239,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 253,
+        "still_dormant": 1
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "stage2_ge1": 224,
+        "stage3_ge1": 255,
+        "union_ge1": 255,
+        "union_ge10": 247,
+        "still_dormant": 1
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "stage2_ge1": 209,
+        "stage3_ge1": 254,
+        "union_ge1": 254,
+        "union_ge10": 252,
+        "still_dormant": 2
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "stage2_ge1": 207,
+        "stage3_ge1": 256,
+        "union_ge1": 256,
+        "union_ge10": 256,
+        "still_dormant": 0
+      }
+    ]
+  },
+  "fdr_q001_think_vs_spoken_counts": {
+    "routers_10k": 8596,
+    "routers_think_higher": 4744,
+    "routers_spoken_higher": 3852,
+    "shexp_20k": 10328,
+    "routed_tested_experts": 8469,
+    "routed_tested_neurons": 4336128,
+    "routed_fdr_neurons": 509468,
+    "gdn_z_122k": 104572,
+    "qsa_160_heads": 154
+  },
+  "think_vs_spoken_circuits": {
+    "top_think_exclusive_experts": [
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 10,
+        "d_think_vs_spoken": 1.5529,
+        "q_val": 0.0,
+        "rate_think_pct": 1.6,
+        "rate_spoken_pct": 0.04,
+        "ratio_t_over_s": 32.52,
+        "cnt_think": 104,
+        "cnt_spoken": 2
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 209,
+        "d_think_vs_spoken": 1.2621,
+        "q_val": 0.0,
+        "rate_think_pct": 19.23,
+        "rate_spoken_pct": 2.66,
+        "ratio_t_over_s": 7.21,
+        "cnt_think": 1246,
+        "cnt_spoken": 134
+      },
+      {
+        "layer": 2,
+        "kind": "GDN",
+        "expert": 65,
+        "d_think_vs_spoken": 1.2506,
+        "q_val": 3.5504e-320,
+        "rate_think_pct": 14.78,
+        "rate_spoken_pct": 1.15,
+        "ratio_t_over_s": 12.75,
+        "cnt_think": 958,
+        "cnt_spoken": 58
+      },
+      {
+        "layer": 23,
+        "kind": "QSA",
+        "expert": 237,
+        "d_think_vs_spoken": 1.2201,
+        "q_val": 0.0,
+        "rate_think_pct": 1.77,
+        "rate_spoken_pct": 0.06,
+        "ratio_t_over_s": 25.68,
+        "cnt_think": 115,
+        "cnt_spoken": 3
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 76,
+        "d_think_vs_spoken": 1.2015,
+        "q_val": 0.0,
+        "rate_think_pct": 26.7,
+        "rate_spoken_pct": 2.28,
+        "ratio_t_over_s": 11.66,
+        "cnt_think": 1730,
+        "cnt_spoken": 115
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 32,
+        "d_think_vs_spoken": 1.1546,
+        "q_val": 3.365546735862617e-228,
+        "rate_think_pct": 3.01,
+        "rate_spoken_pct": 0.12,
+        "ratio_t_over_s": 23.41,
+        "cnt_think": 195,
+        "cnt_spoken": 6
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 71,
+        "d_think_vs_spoken": 1.1334,
+        "q_val": 0.0,
+        "rate_think_pct": 17.67,
+        "rate_spoken_pct": 1.39,
+        "ratio_t_over_s": 12.65,
+        "cnt_think": 1145,
+        "cnt_spoken": 70
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 104,
+        "d_think_vs_spoken": 1.1184,
+        "q_val": 0.0,
+        "rate_think_pct": 40.71,
+        "rate_spoken_pct": 8.21,
+        "ratio_t_over_s": 4.95,
+        "cnt_think": 2638,
+        "cnt_spoken": 414
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 217,
+        "d_think_vs_spoken": 1.1078,
+        "q_val": 1.216000477253602e-192,
+        "rate_think_pct": 3.32,
+        "rate_spoken_pct": 0.08,
+        "ratio_t_over_s": 37.26,
+        "cnt_think": 215,
+        "cnt_spoken": 4
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 25,
+        "d_think_vs_spoken": 1.1044,
+        "q_val": 0.0,
+        "rate_think_pct": 16.56,
+        "rate_spoken_pct": 1.69,
+        "ratio_t_over_s": 9.77,
+        "cnt_think": 1073,
+        "cnt_spoken": 85
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 161,
+        "d_think_vs_spoken": 1.0931,
+        "q_val": 3.71719236e-315,
+        "rate_think_pct": 0.51,
+        "rate_spoken_pct": 0.2,
+        "ratio_t_over_s": 2.49,
+        "cnt_think": 33,
+        "cnt_spoken": 10
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 60,
+        "d_think_vs_spoken": 1.0776,
+        "q_val": 0.0,
+        "rate_think_pct": 57.15,
+        "rate_spoken_pct": 16.99,
+        "ratio_t_over_s": 3.36,
+        "cnt_think": 3703,
+        "cnt_spoken": 857
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 200,
+        "d_think_vs_spoken": 1.0738,
+        "q_val": 0.0,
+        "rate_think_pct": 26.93,
+        "rate_spoken_pct": 4.42,
+        "ratio_t_over_s": 6.08,
+        "cnt_think": 1745,
+        "cnt_spoken": 223
+      },
+      {
+        "layer": 23,
+        "kind": "QSA",
+        "expert": 239,
+        "d_think_vs_spoken": 1.0555,
+        "q_val": 0.0,
+        "rate_think_pct": 9.49,
+        "rate_spoken_pct": 0.67,
+        "ratio_t_over_s": 13.89,
+        "cnt_think": 615,
+        "cnt_spoken": 34
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 231,
+        "d_think_vs_spoken": 1.007,
+        "q_val": 0.0,
+        "rate_think_pct": 8.04,
+        "rate_spoken_pct": 1.51,
+        "ratio_t_over_s": 5.31,
+        "cnt_think": 521,
+        "cnt_spoken": 76
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 170,
+        "d_think_vs_spoken": 1.0005,
+        "q_val": 0.0,
+        "rate_think_pct": 18.4,
+        "rate_spoken_pct": 0.95,
+        "ratio_t_over_s": 19.14,
+        "cnt_think": 1192,
+        "cnt_spoken": 48
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "expert": 126,
+        "d_think_vs_spoken": 0.9878,
+        "q_val": 0.0,
+        "rate_think_pct": 2.05,
+        "rate_spoken_pct": 0.06,
+        "ratio_t_over_s": 29.68,
+        "cnt_think": 133,
+        "cnt_spoken": 3
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 5,
+        "d_think_vs_spoken": 0.9808,
+        "q_val": 0.0,
+        "rate_think_pct": 4.88,
+        "rate_spoken_pct": 0.18,
+        "ratio_t_over_s": 25.93,
+        "cnt_think": 316,
+        "cnt_spoken": 9
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "expert": 184,
+        "d_think_vs_spoken": 0.9556,
+        "q_val": 0.0,
+        "rate_think_pct": 22.7,
+        "rate_spoken_pct": 5.51,
+        "ratio_t_over_s": 4.11,
+        "cnt_think": 1471,
+        "cnt_spoken": 278
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 44,
+        "d_think_vs_spoken": 0.9533,
+        "q_val": 0.0,
+        "rate_think_pct": 30.91,
+        "rate_spoken_pct": 6.9,
+        "ratio_t_over_s": 4.47,
+        "cnt_think": 2003,
+        "cnt_spoken": 348
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 190,
+        "d_think_vs_spoken": 0.9326,
+        "q_val": 3.628164237297326e-298,
+        "rate_think_pct": 7.01,
+        "rate_spoken_pct": 0.69,
+        "ratio_t_over_s": 9.97,
+        "cnt_think": 454,
+        "cnt_spoken": 35
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "expert": 40,
+        "d_think_vs_spoken": 0.9312,
+        "q_val": 0.0,
+        "rate_think_pct": 9.95,
+        "rate_spoken_pct": 1.35,
+        "ratio_t_over_s": 7.33,
+        "cnt_think": 645,
+        "cnt_spoken": 68
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 205,
+        "d_think_vs_spoken": 0.9171,
+        "q_val": 0.0,
+        "rate_think_pct": 10.76,
+        "rate_spoken_pct": 0.56,
+        "ratio_t_over_s": 19.05,
+        "cnt_think": 697,
+        "cnt_spoken": 28
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 211,
+        "d_think_vs_spoken": 0.9046,
+        "q_val": 0.0,
+        "rate_think_pct": 30.12,
+        "rate_spoken_pct": 5.91,
+        "ratio_t_over_s": 5.09,
+        "cnt_think": 1952,
+        "cnt_spoken": 298
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 238,
+        "d_think_vs_spoken": 0.9012,
+        "q_val": 6.0038567787552365e-286,
+        "rate_think_pct": 12.95,
+        "rate_spoken_pct": 2.68,
+        "ratio_t_over_s": 4.82,
+        "cnt_think": 839,
+        "cnt_spoken": 135
+      }
+    ],
+    "top_spoken_exclusive_experts": [
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 65,
+        "d_think_vs_spoken": -1.5386,
+        "q_val": 2.5901844069292263e-204,
+        "rate_think_pct": 0.0,
+        "rate_spoken_pct": 0.56,
+        "ratio_t_over_s": 0.02,
+        "cnt_think": 0,
+        "cnt_spoken": 28
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 158,
+        "d_think_vs_spoken": -1.4505,
+        "q_val": 0.0,
+        "rate_think_pct": 0.77,
+        "rate_spoken_pct": 38.81,
+        "ratio_t_over_s": 0.02,
+        "cnt_think": 50,
+        "cnt_spoken": 1957
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 125,
+        "d_think_vs_spoken": -1.2936,
+        "q_val": 0.0,
+        "rate_think_pct": 0.19,
+        "rate_spoken_pct": 12.59,
+        "ratio_t_over_s": 0.02,
+        "cnt_think": 12,
+        "cnt_spoken": 635
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 77,
+        "d_think_vs_spoken": -1.2211,
+        "q_val": 1.0697479452148887e-185,
+        "rate_think_pct": 0.29,
+        "rate_spoken_pct": 0.93,
+        "ratio_t_over_s": 0.32,
+        "cnt_think": 19,
+        "cnt_spoken": 47
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 2,
+        "d_think_vs_spoken": -1.1573,
+        "q_val": 2.1028747879755296e-298,
+        "rate_think_pct": 0.02,
+        "rate_spoken_pct": 0.58,
+        "ratio_t_over_s": 0.04,
+        "cnt_think": 1,
+        "cnt_spoken": 29
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 97,
+        "d_think_vs_spoken": -1.088,
+        "q_val": 0.0,
+        "rate_think_pct": 1.02,
+        "rate_spoken_pct": 5.57,
+        "ratio_t_over_s": 0.18,
+        "cnt_think": 66,
+        "cnt_spoken": 281
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 3,
+        "d_think_vs_spoken": -1.0698,
+        "q_val": 0.0,
+        "rate_think_pct": 2.47,
+        "rate_spoken_pct": 37.74,
+        "ratio_t_over_s": 0.07,
+        "cnt_think": 160,
+        "cnt_spoken": 1903
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 253,
+        "d_think_vs_spoken": -0.995,
+        "q_val": 0.0,
+        "rate_think_pct": 3.7,
+        "rate_spoken_pct": 16.08,
+        "ratio_t_over_s": 0.23,
+        "cnt_think": 240,
+        "cnt_spoken": 811
+      },
+      {
+        "layer": 23,
+        "kind": "QSA",
+        "expert": 75,
+        "d_think_vs_spoken": -0.9519,
+        "q_val": 0.0,
+        "rate_think_pct": 1.11,
+        "rate_spoken_pct": 13.98,
+        "ratio_t_over_s": 0.08,
+        "cnt_think": 72,
+        "cnt_spoken": 705
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 133,
+        "d_think_vs_spoken": -0.9481,
+        "q_val": 2.2916181334535124e-196,
+        "rate_think_pct": 0.0,
+        "rate_spoken_pct": 1.59,
+        "ratio_t_over_s": 0.01,
+        "cnt_think": 0,
+        "cnt_spoken": 80
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 221,
+        "d_think_vs_spoken": -0.9474,
+        "q_val": 4.082437435330501e-230,
+        "rate_think_pct": 0.19,
+        "rate_spoken_pct": 1.07,
+        "ratio_t_over_s": 0.18,
+        "cnt_think": 12,
+        "cnt_spoken": 54
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 22,
+        "d_think_vs_spoken": -0.861,
+        "q_val": 1.0943709991336357e-168,
+        "rate_think_pct": 0.68,
+        "rate_spoken_pct": 1.35,
+        "ratio_t_over_s": 0.51,
+        "cnt_think": 44,
+        "cnt_spoken": 68
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 132,
+        "d_think_vs_spoken": -0.8585,
+        "q_val": 1.5080051385851155e-246,
+        "rate_think_pct": 1.93,
+        "rate_spoken_pct": 10.67,
+        "ratio_t_over_s": 0.18,
+        "cnt_think": 125,
+        "cnt_spoken": 538
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "expert": 186,
+        "d_think_vs_spoken": -0.8351,
+        "q_val": 0.0,
+        "rate_think_pct": 2.16,
+        "rate_spoken_pct": 24.15,
+        "ratio_t_over_s": 0.09,
+        "cnt_think": 140,
+        "cnt_spoken": 1218
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 47,
+        "d_think_vs_spoken": -0.8185,
+        "q_val": 0.0,
+        "rate_think_pct": 0.02,
+        "rate_spoken_pct": 4.84,
+        "ratio_t_over_s": 0.01,
+        "cnt_think": 1,
+        "cnt_spoken": 244
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 63,
+        "d_think_vs_spoken": -0.8063,
+        "q_val": 9.160349305992037e-191,
+        "rate_think_pct": 0.02,
+        "rate_spoken_pct": 2.91,
+        "ratio_t_over_s": 0.01,
+        "cnt_think": 1,
+        "cnt_spoken": 147
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 136,
+        "d_think_vs_spoken": -0.7855,
+        "q_val": 4.800096593335836e-33,
+        "rate_think_pct": 0.52,
+        "rate_spoken_pct": 3.01,
+        "ratio_t_over_s": 0.18,
+        "cnt_think": 34,
+        "cnt_spoken": 152
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 72,
+        "d_think_vs_spoken": -0.7845,
+        "q_val": 2.0800485457002106e-154,
+        "rate_think_pct": 0.88,
+        "rate_spoken_pct": 0.93,
+        "ratio_t_over_s": 0.94,
+        "cnt_think": 57,
+        "cnt_spoken": 47
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 132,
+        "d_think_vs_spoken": -0.7744,
+        "q_val": 1.1465254944638006e-283,
+        "rate_think_pct": 3.75,
+        "rate_spoken_pct": 28.46,
+        "ratio_t_over_s": 0.13,
+        "cnt_think": 243,
+        "cnt_spoken": 1435
+      },
+      {
+        "layer": 2,
+        "kind": "GDN",
+        "expert": 66,
+        "d_think_vs_spoken": -0.7699,
+        "q_val": 5.151004954525705e-113,
+        "rate_think_pct": 0.6,
+        "rate_spoken_pct": 1.23,
+        "ratio_t_over_s": 0.49,
+        "cnt_think": 39,
+        "cnt_spoken": 62
+      },
+      {
+        "layer": 2,
+        "kind": "GDN",
+        "expert": 157,
+        "d_think_vs_spoken": -0.7693,
+        "q_val": 1.020318476258489e-170,
+        "rate_think_pct": 2.07,
+        "rate_spoken_pct": 2.68,
+        "ratio_t_over_s": 0.77,
+        "cnt_think": 134,
+        "cnt_spoken": 135
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 73,
+        "d_think_vs_spoken": -0.7668,
+        "q_val": 0.0,
+        "rate_think_pct": 1.51,
+        "rate_spoken_pct": 20.52,
+        "ratio_t_over_s": 0.07,
+        "cnt_think": 98,
+        "cnt_spoken": 1035
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "expert": 197,
+        "d_think_vs_spoken": -0.7653,
+        "q_val": 2.6016432192862046e-54,
+        "rate_think_pct": 0.26,
+        "rate_spoken_pct": 0.52,
+        "ratio_t_over_s": 0.52,
+        "cnt_think": 17,
+        "cnt_spoken": 26
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "expert": 67,
+        "d_think_vs_spoken": -0.7648,
+        "q_val": 9.814743798536543e-186,
+        "rate_think_pct": 0.43,
+        "rate_spoken_pct": 2.2,
+        "ratio_t_over_s": 0.2,
+        "cnt_think": 28,
+        "cnt_spoken": 111
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 191,
+        "d_think_vs_spoken": -0.7546,
+        "q_val": 5.422557149264923e-281,
+        "rate_think_pct": 0.71,
+        "rate_spoken_pct": 5.41,
+        "ratio_t_over_s": 0.13,
+        "cnt_think": 46,
+        "cnt_spoken": 273
+      }
+    ],
+    "spotlight_experts_phase": [
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 212,
+        "d_think_vs_spoken": -0.0133,
+        "q_val": 0.501448393732694,
+        "rate_think_pct": 11.25,
+        "rate_spoken_pct": 11.82,
+        "ratio_t_over_s": 0.95,
+        "cnt_think": 729,
+        "cnt_spoken": 596
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 41,
+        "d_think_vs_spoken": -0.2132,
+        "q_val": 7.570459431768338e-29,
+        "rate_think_pct": 8.66,
+        "rate_spoken_pct": 13.52,
+        "ratio_t_over_s": 0.64,
+        "cnt_think": 561,
+        "cnt_spoken": 682
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 69,
+        "d_think_vs_spoken": -0.0115,
+        "q_val": 0.5654907861005971,
+        "rate_think_pct": 4.21,
+        "rate_spoken_pct": 7.24,
+        "ratio_t_over_s": 0.58,
+        "cnt_think": 273,
+        "cnt_spoken": 365
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 190,
+        "d_think_vs_spoken": -0.2959,
+        "q_val": 1.3145076432995245e-53,
+        "rate_think_pct": 12.89,
+        "rate_spoken_pct": 21.48,
+        "ratio_t_over_s": 0.6,
+        "cnt_think": 835,
+        "cnt_spoken": 1083
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "d_think_vs_spoken": -0.3235,
+        "q_val": 1.6229654020273523e-66,
+        "rate_think_pct": 4.32,
+        "rate_spoken_pct": 3.99,
+        "ratio_t_over_s": 1.08,
+        "cnt_think": 280,
+        "cnt_spoken": 201
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 101,
+        "d_think_vs_spoken": -0.2531,
+        "q_val": 3.825254418799771e-39,
+        "rate_think_pct": 6.39,
+        "rate_spoken_pct": 11.98,
+        "ratio_t_over_s": 0.53,
+        "cnt_think": 414,
+        "cnt_spoken": 604
+      },
+      {
+        "layer": 35,
+        "kind": "QSA",
+        "expert": 119,
+        "d_think_vs_spoken": -0.2216,
+        "q_val": 1.3190531777494244e-31,
+        "rate_think_pct": 7.01,
+        "rate_spoken_pct": 8.15,
+        "ratio_t_over_s": 0.86,
+        "cnt_think": 454,
+        "cnt_spoken": 411
+      }
+    ],
+    "top_think_shexp_neurons": [
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 189,
+        "d_think_vs_spoken": 1.5949,
+        "q_val": 0.0,
+        "mean_think": 2.3036,
+        "mean_spoken": -0.4916
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 255,
+        "d_think_vs_spoken": 1.2018,
+        "q_val": 0.0,
+        "mean_think": 0.8066,
+        "mean_spoken": -0.2676
+      },
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "neuron": 414,
+        "d_think_vs_spoken": 1.1336,
+        "q_val": 0.01881109511914004,
+        "mean_think": 0.0585,
+        "mean_spoken": 0.022
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "neuron": 291,
+        "d_think_vs_spoken": 0.8926,
+        "q_val": 0.004529846153881359,
+        "mean_think": 0.0204,
+        "mean_spoken": -0.0326
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "neuron": 6,
+        "d_think_vs_spoken": 0.8562,
+        "q_val": 1.090590466206522e-160,
+        "mean_think": 0.2872,
+        "mean_spoken": 0.0822
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 92,
+        "d_think_vs_spoken": 0.8537,
+        "q_val": 0.0,
+        "mean_think": -21.8944,
+        "mean_spoken": -28.8054
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "neuron": 274,
+        "d_think_vs_spoken": 0.8434,
+        "q_val": 1.375027275607775e-163,
+        "mean_think": 0.5964,
+        "mean_spoken": 0.3919
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 180,
+        "d_think_vs_spoken": 0.768,
+        "q_val": 0.0,
+        "mean_think": -3.7981,
+        "mean_spoken": -6.2808
+      },
+      {
+        "layer": 36,
+        "kind": "GDN",
+        "neuron": 73,
+        "d_think_vs_spoken": 0.7572,
+        "q_val": 0.0,
+        "mean_think": 1.1164,
+        "mean_spoken": 0.3964
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "neuron": 201,
+        "d_think_vs_spoken": 0.7548,
+        "q_val": 6.98832210162371e-10,
+        "mean_think": 0.1322,
+        "mean_spoken": 0.0645
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "neuron": 46,
+        "d_think_vs_spoken": 0.744,
+        "q_val": 1.3046014390025344e-14,
+        "mean_think": 0.0076,
+        "mean_spoken": -0.0688
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "neuron": 394,
+        "d_think_vs_spoken": 0.7253,
+        "q_val": 5.561147933614982e-05,
+        "mean_think": 0.0232,
+        "mean_spoken": -0.0294
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "neuron": 38,
+        "d_think_vs_spoken": 0.7232,
+        "q_val": 0.0005351571167191959,
+        "mean_think": -0.0656,
+        "mean_spoken": -0.1132
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 99,
+        "d_think_vs_spoken": 0.7094,
+        "q_val": 5.188213496456803e-279,
+        "mean_think": 0.735,
+        "mean_spoken": 0.392
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "neuron": 25,
+        "d_think_vs_spoken": 0.6993,
+        "q_val": 2.3208731686661303e-304,
+        "mean_think": 1.4263,
+        "mean_spoken": 0.3616
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 183,
+        "d_think_vs_spoken": 0.6988,
+        "q_val": 9.521190744157224e-283,
+        "mean_think": -16.3123,
+        "mean_spoken": -20.6369
+      },
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "neuron": 491,
+        "d_think_vs_spoken": 0.6975,
+        "q_val": 0.029847834227986723,
+        "mean_think": 0.0194,
+        "mean_spoken": -0.0022
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 260,
+        "d_think_vs_spoken": 0.6919,
+        "q_val": 1.5674974254365556e-290,
+        "mean_think": 1.5829,
+        "mean_spoken": 0.725
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "neuron": 104,
+        "d_think_vs_spoken": 0.6795,
+        "q_val": 1.6314918869387944e-273,
+        "mean_think": 0.8875,
+        "mean_spoken": -0.0563
+      },
+      {
+        "layer": 36,
+        "kind": "GDN",
+        "neuron": 345,
+        "d_think_vs_spoken": 0.6721,
+        "q_val": 6.887358382267143e-267,
+        "mean_think": -0.2046,
+        "mean_spoken": -0.6147
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "neuron": 469,
+        "d_think_vs_spoken": 0.6717,
+        "q_val": 2.606085248110947e-264,
+        "mean_think": -0.3555,
+        "mean_spoken": -1.2004
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 386,
+        "d_think_vs_spoken": 0.6603,
+        "q_val": 3.4341111922027344e-269,
+        "mean_think": 3.2565,
+        "mean_spoken": 0.9495
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "neuron": 186,
+        "d_think_vs_spoken": 0.6566,
+        "q_val": 2.7962735048311122e-05,
+        "mean_think": 0.0044,
+        "mean_spoken": -0.0437
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "neuron": 486,
+        "d_think_vs_spoken": 0.6559,
+        "q_val": 2.4537504539398684e-68,
+        "mean_think": 0.2059,
+        "mean_spoken": 0.0869
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 343,
+        "d_think_vs_spoken": 0.6521,
+        "q_val": 1.7233553906857905e-26,
+        "mean_think": 0.0216,
+        "mean_spoken": -0.0624
+      }
+    ],
+    "top_spoken_shexp_neurons": [
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 59,
+        "d_think_vs_spoken": -1.1585,
+        "q_val": 0.0,
+        "mean_think": -0.6753,
+        "mean_spoken": -0.0702
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 375,
+        "d_think_vs_spoken": -1.087,
+        "q_val": 1.6666511291978255e-47,
+        "mean_think": 0.1378,
+        "mean_spoken": 0.2907
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "neuron": 106,
+        "d_think_vs_spoken": -0.9527,
+        "q_val": 0.0,
+        "mean_think": 1.5566,
+        "mean_spoken": 1.921
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "neuron": 108,
+        "d_think_vs_spoken": -0.9437,
+        "q_val": 0.0,
+        "mean_think": -0.1136,
+        "mean_spoken": 0.7937
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "neuron": 225,
+        "d_think_vs_spoken": -0.8949,
+        "q_val": 1.4226146820419838e-17,
+        "mean_think": 0.0021,
+        "mean_spoken": 0.0957
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "neuron": 172,
+        "d_think_vs_spoken": -0.8543,
+        "q_val": 0.00578109798190683,
+        "mean_think": -0.0418,
+        "mean_spoken": 0.0106
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "neuron": 284,
+        "d_think_vs_spoken": -0.8522,
+        "q_val": 8.851259368629299e-11,
+        "mean_think": 0.0182,
+        "mean_spoken": 0.0955
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "neuron": 482,
+        "d_think_vs_spoken": -0.8194,
+        "q_val": 0.0,
+        "mean_think": 2.5122,
+        "mean_spoken": 4.1744
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 178,
+        "d_think_vs_spoken": -0.8046,
+        "q_val": 0.0,
+        "mean_think": 19.4233,
+        "mean_spoken": 24.9863
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "neuron": 327,
+        "d_think_vs_spoken": -0.7831,
+        "q_val": 1.4246601982087533e-55,
+        "mean_think": 0.0115,
+        "mean_spoken": 0.134
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "neuron": 476,
+        "d_think_vs_spoken": -0.7773,
+        "q_val": 0.016590914629553623,
+        "mean_think": -0.0023,
+        "mean_spoken": 0.0395
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "neuron": 433,
+        "d_think_vs_spoken": -0.7696,
+        "q_val": 4.981715280768413e-08,
+        "mean_think": -0.0733,
+        "mean_spoken": -0.0083
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "neuron": 120,
+        "d_think_vs_spoken": -0.7426,
+        "q_val": 7.243969502290764e-133,
+        "mean_think": 0.1469,
+        "mean_spoken": 0.3201
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 144,
+        "d_think_vs_spoken": -0.7274,
+        "q_val": 1.9771170111592414e-303,
+        "mean_think": -9.7997,
+        "mean_spoken": -7.4036
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 273,
+        "d_think_vs_spoken": -0.7261,
+        "q_val": 1.98352658135486e-102,
+        "mean_think": -0.0672,
+        "mean_spoken": 0.0844
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "neuron": 58,
+        "d_think_vs_spoken": -0.7181,
+        "q_val": 6.921427117465496e-95,
+        "mean_think": -0.1813,
+        "mean_spoken": -0.031
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "neuron": 11,
+        "d_think_vs_spoken": -0.7109,
+        "q_val": 7.348966181863325e-77,
+        "mean_think": -0.1245,
+        "mean_spoken": 0.0081
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "neuron": 332,
+        "d_think_vs_spoken": -0.7073,
+        "q_val": 5.898573413957853e-88,
+        "mean_think": -0.3393,
+        "mean_spoken": -0.1993
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "neuron": 465,
+        "d_think_vs_spoken": -0.7054,
+        "q_val": 1.2008710308245691e-14,
+        "mean_think": 0.0134,
+        "mean_spoken": 0.0861
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 102,
+        "d_think_vs_spoken": -0.705,
+        "q_val": 4.0422492369401606e-257,
+        "mean_think": -0.4839,
+        "mean_spoken": -0.0396
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 315,
+        "d_think_vs_spoken": -0.7012,
+        "q_val": 2.310577751603417e-291,
+        "mean_think": -1.7861,
+        "mean_spoken": -0.6468
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 317,
+        "d_think_vs_spoken": -0.6859,
+        "q_val": 9.092950062778204e-273,
+        "mean_think": -4.4899,
+        "mean_spoken": -2.7307
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "neuron": 343,
+        "d_think_vs_spoken": -0.6818,
+        "q_val": 5.525017643159929e-275,
+        "mean_think": -2.0923,
+        "mean_spoken": -1.5834
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 58,
+        "d_think_vs_spoken": -0.6737,
+        "q_val": 6.964124914389337e-269,
+        "mean_think": -2.3236,
+        "mean_spoken": -1.3891
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "neuron": 240,
+        "d_think_vs_spoken": -0.6721,
+        "q_val": 9.734741059004864e-271,
+        "mean_think": -4.3695,
+        "mean_spoken": -1.391
+      }
+    ],
+    "top_think_routed_neurons": [
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "expert": 115,
+        "neuron": 361,
+        "d_think_vs_spoken": 5.1394,
+        "q_val": 4.331335773567061e-15
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 473,
+        "d_think_vs_spoken": 4.7015,
+        "q_val": 4.274891298380396e-29
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 414,
+        "d_think_vs_spoken": 4.4607,
+        "q_val": 2.0295272366496066e-18
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 482,
+        "d_think_vs_spoken": 4.431,
+        "q_val": 2.234452550001354e-10
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 227,
+        "d_think_vs_spoken": 4.4293,
+        "q_val": 7.655235959971788e-22
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 292,
+        "d_think_vs_spoken": 4.1549,
+        "q_val": 1.5216549098289873e-26
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 388,
+        "d_think_vs_spoken": 3.792,
+        "q_val": 3.686630309004315e-10
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 440,
+        "d_think_vs_spoken": 3.6869,
+        "q_val": 1.6615089440218668e-17
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 176,
+        "neuron": 121,
+        "d_think_vs_spoken": 3.6167,
+        "q_val": 6.4222332600028585e-25
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 189,
+        "d_think_vs_spoken": 3.4817,
+        "q_val": 4.628779392968673e-08
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 176,
+        "neuron": 362,
+        "d_think_vs_spoken": 3.4511,
+        "q_val": 4.257872584160118e-21
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 19,
+        "neuron": 34,
+        "d_think_vs_spoken": 3.4426,
+        "q_val": 2.6501460907644935e-26
+      },
+      {
+        "layer": 4,
+        "kind": "GDN",
+        "expert": 168,
+        "neuron": 268,
+        "d_think_vs_spoken": 3.4399,
+        "q_val": 8.447790135250689e-14
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 19,
+        "neuron": 35,
+        "d_think_vs_spoken": 3.3615,
+        "q_val": 1.8978943755094872e-23
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 197,
+        "d_think_vs_spoken": 3.3046,
+        "q_val": 3.5913363800059083e-09
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 134,
+        "d_think_vs_spoken": 3.3002,
+        "q_val": 1.995421448414069e-21
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 19,
+        "neuron": 6,
+        "d_think_vs_spoken": 3.2738,
+        "q_val": 2.711018990006612e-23
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 213,
+        "d_think_vs_spoken": 3.2727,
+        "q_val": 2.8336907450963532e-11
+      },
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "expert": 169,
+        "neuron": 333,
+        "d_think_vs_spoken": 3.2502,
+        "q_val": 7.102715944643853e-42
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 184,
+        "neuron": 181,
+        "d_think_vs_spoken": 3.2485,
+        "q_val": 1.777520132553401e-18
+      }
+    ],
+    "top_spoken_routed_neurons": [
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 322,
+        "d_think_vs_spoken": -4.6099,
+        "q_val": 1.3013561847747975e-22
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 218,
+        "d_think_vs_spoken": -3.9605,
+        "q_val": 1.1917878087441323e-14
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 305,
+        "d_think_vs_spoken": -3.9359,
+        "q_val": 3.5675382528425515e-18
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 176,
+        "neuron": 102,
+        "d_think_vs_spoken": -3.8173,
+        "q_val": 2.069604271360522e-24
+      },
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "expert": 115,
+        "neuron": 328,
+        "d_think_vs_spoken": -3.5597,
+        "q_val": 1.5169820696817944e-09
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 19,
+        "neuron": 368,
+        "d_think_vs_spoken": -3.3128,
+        "q_val": 1.403610733973663e-20
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 139,
+        "d_think_vs_spoken": -3.2621,
+        "q_val": 1.4289341188591399e-18
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 236,
+        "d_think_vs_spoken": -3.2195,
+        "q_val": 8.985055058092602e-16
+      },
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "expert": 250,
+        "neuron": 392,
+        "d_think_vs_spoken": -3.1655,
+        "q_val": 4.3651392028312444e-18
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 149,
+        "neuron": 437,
+        "d_think_vs_spoken": -3.1644,
+        "q_val": 3.602352842914395e-103
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 123,
+        "neuron": 9,
+        "d_think_vs_spoken": -3.0965,
+        "q_val": 6.505487273149583e-11
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "expert": 144,
+        "neuron": 8,
+        "d_think_vs_spoken": -3.0847,
+        "q_val": 4.295108709377631e-09
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 184,
+        "neuron": 153,
+        "d_think_vs_spoken": -3.0447,
+        "q_val": 1.0179932099251278e-16
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 176,
+        "neuron": 195,
+        "d_think_vs_spoken": -3.0264,
+        "q_val": 1.4319748483313252e-11
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "expert": 176,
+        "neuron": 65,
+        "d_think_vs_spoken": -3.0195,
+        "q_val": 1.556071706949272e-14
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 17,
+        "neuron": 10,
+        "d_think_vs_spoken": -3.0103,
+        "q_val": 2.526062902116691e-06
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 161,
+        "neuron": 49,
+        "d_think_vs_spoken": -2.9646,
+        "q_val": 1.9785478108542062e-11
+      },
+      {
+        "layer": 4,
+        "kind": "GDN",
+        "expert": 168,
+        "neuron": 255,
+        "d_think_vs_spoken": -2.834,
+        "q_val": 4.223852313691193e-11
+      },
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "expert": 250,
+        "neuron": 366,
+        "d_think_vs_spoken": -2.8083,
+        "q_val": 1.2330718945499064e-13
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "expert": 19,
+        "neuron": 421,
+        "d_think_vs_spoken": -2.8014,
+        "q_val": 4.592756720887119e-15
+      }
+    ],
+    "top_think_gdn_z_channels": [
+      {
+        "layer": 26,
+        "channel": 3886,
+        "head": 30,
+        "d_think_vs_spoken": 2.2672,
+        "q_val": 0.0
+      },
+      {
+        "layer": 14,
+        "channel": 2443,
+        "head": 19,
+        "d_think_vs_spoken": 1.8131,
+        "q_val": 0.0
+      },
+      {
+        "layer": 37,
+        "channel": 740,
+        "head": 5,
+        "d_think_vs_spoken": 1.7496,
+        "q_val": 0.0
+      },
+      {
+        "layer": 37,
+        "channel": 3294,
+        "head": 25,
+        "d_think_vs_spoken": 1.64,
+        "q_val": 0.0
+      },
+      {
+        "layer": 37,
+        "channel": 677,
+        "head": 5,
+        "d_think_vs_spoken": 1.5083,
+        "q_val": 0.0
+      },
+      {
+        "layer": 29,
+        "channel": 3436,
+        "head": 26,
+        "d_think_vs_spoken": 1.4664,
+        "q_val": 0.0
+      },
+      {
+        "layer": 33,
+        "channel": 880,
+        "head": 6,
+        "d_think_vs_spoken": 1.4404,
+        "q_val": 0.0
+      },
+      {
+        "layer": 37,
+        "channel": 72,
+        "head": 0,
+        "d_think_vs_spoken": 1.3926,
+        "q_val": 0.0
+      },
+      {
+        "layer": 4,
+        "channel": 3677,
+        "head": 28,
+        "d_think_vs_spoken": 1.3838,
+        "q_val": 0.0
+      },
+      {
+        "layer": 33,
+        "channel": 66,
+        "head": 0,
+        "d_think_vs_spoken": 1.3684,
+        "q_val": 0.0
+      },
+      {
+        "layer": 33,
+        "channel": 870,
+        "head": 6,
+        "d_think_vs_spoken": 1.3664,
+        "q_val": 0.0
+      },
+      {
+        "layer": 29,
+        "channel": 1335,
+        "head": 10,
+        "d_think_vs_spoken": 1.3596,
+        "q_val": 0.0
+      },
+      {
+        "layer": 33,
+        "channel": 118,
+        "head": 0,
+        "d_think_vs_spoken": 1.3533,
+        "q_val": 0.0
+      },
+      {
+        "layer": 33,
+        "channel": 822,
+        "head": 6,
+        "d_think_vs_spoken": 1.3521,
+        "q_val": 0.0
+      },
+      {
+        "layer": 14,
+        "channel": 2504,
+        "head": 19,
+        "d_think_vs_spoken": 1.3509,
+        "q_val": 0.0
+      }
+    ],
+    "top_spoken_gdn_z_channels": [
+      {
+        "layer": 25,
+        "channel": 2569,
+        "head": 20,
+        "d_think_vs_spoken": -2.3823,
+        "q_val": 0.0
+      },
+      {
+        "layer": 37,
+        "channel": 715,
+        "head": 5,
+        "d_think_vs_spoken": -1.8659,
+        "q_val": 0.0
+      },
+      {
+        "layer": 22,
+        "channel": 2096,
+        "head": 16,
+        "d_think_vs_spoken": -1.8589,
+        "q_val": 0.0
+      },
+      {
+        "layer": 22,
+        "channel": 2142,
+        "head": 16,
+        "d_think_vs_spoken": -1.8364,
+        "q_val": 0.0
+      },
+      {
+        "layer": 22,
+        "channel": 3273,
+        "head": 25,
+        "d_think_vs_spoken": -1.7005,
+        "q_val": 0.0
+      },
+      {
+        "layer": 26,
+        "channel": 3902,
+        "head": 30,
+        "d_think_vs_spoken": -1.6199,
+        "q_val": 0.0
+      },
+      {
+        "layer": 22,
+        "channel": 2133,
+        "head": 16,
+        "d_think_vs_spoken": -1.5138,
+        "q_val": 0.0
+      },
+      {
+        "layer": 26,
+        "channel": 1796,
+        "head": 14,
+        "d_think_vs_spoken": -1.4845,
+        "q_val": 0.0
+      },
+      {
+        "layer": 26,
+        "channel": 3960,
+        "head": 30,
+        "d_think_vs_spoken": -1.4752,
+        "q_val": 0.0
+      },
+      {
+        "layer": 26,
+        "channel": 1869,
+        "head": 14,
+        "d_think_vs_spoken": -1.4751,
+        "q_val": 0.0
+      },
+      {
+        "layer": 26,
+        "channel": 1915,
+        "head": 14,
+        "d_think_vs_spoken": -1.4307,
+        "q_val": 0.0
+      },
+      {
+        "layer": 14,
+        "channel": 3355,
+        "head": 26,
+        "d_think_vs_spoken": -1.4221,
+        "q_val": 0.0
+      },
+      {
+        "layer": 14,
+        "channel": 3334,
+        "head": 26,
+        "d_think_vs_spoken": -1.4148,
+        "q_val": 0.0
+      },
+      {
+        "layer": 17,
+        "channel": 2307,
+        "head": 18,
+        "d_think_vs_spoken": -1.4071,
+        "q_val": 0.0
+      },
+      {
+        "layer": 26,
+        "channel": 3586,
+        "head": 28,
+        "d_think_vs_spoken": -1.3883,
+        "q_val": 0.0
+      }
+    ],
+    "top_think_qsa_heads": [
+      {
+        "layer": 7,
+        "head": 3,
+        "d_think_vs_spoken": 0.9382,
+        "q_val": 1.6842168127138024e-71,
+        "mean_think": 2.399,
+        "mean_spoken": 2.2389
+      },
+      {
+        "layer": 27,
+        "head": 4,
+        "d_think_vs_spoken": 0.8623,
+        "q_val": 0.0,
+        "mean_think": 2.2879,
+        "mean_spoken": 1.7281
+      },
+      {
+        "layer": 23,
+        "head": 13,
+        "d_think_vs_spoken": 0.8379,
+        "q_val": 0.0,
+        "mean_think": 5.2487,
+        "mean_spoken": 4.0988
+      },
+      {
+        "layer": 27,
+        "head": 13,
+        "d_think_vs_spoken": 0.8341,
+        "q_val": 1.0193353971660815e-239,
+        "mean_think": 1.3433,
+        "mean_spoken": 1.0916
+      },
+      {
+        "layer": 23,
+        "head": 15,
+        "d_think_vs_spoken": 0.8246,
+        "q_val": 0.0,
+        "mean_think": 4.7005,
+        "mean_spoken": 3.8767
+      },
+      {
+        "layer": 27,
+        "head": 7,
+        "d_think_vs_spoken": 0.8136,
+        "q_val": 0.0,
+        "mean_think": 1.4673,
+        "mean_spoken": 0.9164
+      },
+      {
+        "layer": 23,
+        "head": 5,
+        "d_think_vs_spoken": 0.7905,
+        "q_val": 0.0,
+        "mean_think": 4.9581,
+        "mean_spoken": 4.3262
+      },
+      {
+        "layer": 27,
+        "head": 10,
+        "d_think_vs_spoken": 0.7444,
+        "q_val": 0.0,
+        "mean_think": 1.1297,
+        "mean_spoken": 0.7224
+      },
+      {
+        "layer": 23,
+        "head": 12,
+        "d_think_vs_spoken": 0.7344,
+        "q_val": 0.0,
+        "mean_think": 4.1903,
+        "mean_spoken": 3.5629
+      },
+      {
+        "layer": 23,
+        "head": 10,
+        "d_think_vs_spoken": 0.731,
+        "q_val": 0.0,
+        "mean_think": 5.8865,
+        "mean_spoken": 4.8754
+      },
+      {
+        "layer": 27,
+        "head": 15,
+        "d_think_vs_spoken": 0.7074,
+        "q_val": 4.377145648356747e-215,
+        "mean_think": 0.7665,
+        "mean_spoken": 0.5364
+      },
+      {
+        "layer": 23,
+        "head": 0,
+        "d_think_vs_spoken": 0.7068,
+        "q_val": 6.365634587071464e-293,
+        "mean_think": 4.2968,
+        "mean_spoken": 3.5878
+      },
+      {
+        "layer": 27,
+        "head": 8,
+        "d_think_vs_spoken": 0.6948,
+        "q_val": 7.123517378895055e-165,
+        "mean_think": 1.4196,
+        "mean_spoken": 1.2302
+      },
+      {
+        "layer": 39,
+        "head": 15,
+        "d_think_vs_spoken": 0.6896,
+        "q_val": 1.1454113102396425e-289,
+        "mean_think": 3.4147,
+        "mean_spoken": 2.8747
+      },
+      {
+        "layer": 23,
+        "head": 11,
+        "d_think_vs_spoken": 0.6876,
+        "q_val": 1.4101808012746103e-282,
+        "mean_think": 3.8245,
+        "mean_spoken": 3.4023
+      }
+    ],
+    "top_spoken_qsa_heads": [
+      {
+        "layer": 19,
+        "head": 14,
+        "d_think_vs_spoken": -0.457,
+        "q_val": 4.976470038354249e-124,
+        "mean_think": 3.4503,
+        "mean_spoken": 3.6727
+      },
+      {
+        "layer": 11,
+        "head": 7,
+        "d_think_vs_spoken": -0.2678,
+        "q_val": 6.759968735990338e-43,
+        "mean_think": 2.0917,
+        "mean_spoken": 2.1776
+      },
+      {
+        "layer": 19,
+        "head": 11,
+        "d_think_vs_spoken": -0.1906,
+        "q_val": 1.2955545264833744e-23,
+        "mean_think": 2.8703,
+        "mean_spoken": 2.9633
+      },
+      {
+        "layer": 11,
+        "head": 10,
+        "d_think_vs_spoken": -0.1885,
+        "q_val": 7.691096496327141e-23,
+        "mean_think": 2.8461,
+        "mean_spoken": 2.9039
+      },
+      {
+        "layer": 11,
+        "head": 5,
+        "d_think_vs_spoken": -0.1759,
+        "q_val": 2.0122658569825299e-19,
+        "mean_think": 2.6218,
+        "mean_spoken": 2.668
+      },
+      {
+        "layer": 15,
+        "head": 7,
+        "d_think_vs_spoken": -0.1562,
+        "q_val": 3.5821472872266557e-16,
+        "mean_think": 2.0505,
+        "mean_spoken": 2.1105
+      },
+      {
+        "layer": 19,
+        "head": 12,
+        "d_think_vs_spoken": -0.1429,
+        "q_val": 3.940830250124715e-14,
+        "mean_think": 3.3892,
+        "mean_spoken": 3.467
+      },
+      {
+        "layer": 11,
+        "head": 2,
+        "d_think_vs_spoken": -0.0736,
+        "q_val": 0.00012028404340850253,
+        "mean_think": 2.3518,
+        "mean_spoken": 2.3816
+      },
+      {
+        "layer": 11,
+        "head": 12,
+        "d_think_vs_spoken": -0.0724,
+        "q_val": 0.00013759097049631289,
+        "mean_think": 2.7124,
+        "mean_spoken": 2.7334
+      },
+      {
+        "layer": 3,
+        "head": 6,
+        "d_think_vs_spoken": -0.0663,
+        "q_val": 0.00034755077550547794,
+        "mean_think": 1.5866,
+        "mean_spoken": 1.6074
+      },
+      {
+        "layer": 19,
+        "head": 7,
+        "d_think_vs_spoken": -0.0491,
+        "q_val": 0.008997196312652235,
+        "mean_think": 1.9537,
+        "mean_spoken": 1.969
+      },
+      {
+        "layer": 19,
+        "head": 1,
+        "d_think_vs_spoken": -0.049,
+        "q_val": 0.009260938056967953,
+        "mean_think": 2.2463,
+        "mean_spoken": 2.2607
+      },
+      {
+        "layer": 3,
+        "head": 7,
+        "d_think_vs_spoken": -0.0443,
+        "q_val": 0.01703572391167635,
+        "mean_think": 1.5169,
+        "mean_spoken": 1.5348
+      },
+      {
+        "layer": 19,
+        "head": 2,
+        "d_think_vs_spoken": -0.0406,
+        "q_val": 0.030861881192660503,
+        "mean_think": 1.8854,
+        "mean_spoken": 1.9043
+      },
+      {
+        "layer": 19,
+        "head": 3,
+        "d_think_vs_spoken": -0.0197,
+        "q_val": 0.2992439852150698,
+        "mean_think": 2.0953,
+        "mean_spoken": 2.1011
+      }
+    ]
+  },
+  "gdn_mood_inertia_think_vs_spoken": {
+    "global_median_tau_think_toks": 29.32,
+    "global_median_tau_spoken_toks": 27.71,
+    "median_log2_think_over_spoken": 0.0729,
+    "mean_multiplier_think_over_spoken": 0.9877,
+    "heads_longer_in_think": 402,
+    "heads_longer_in_spoken": 283,
+    "top_longer_in_think_heads": [
+      {
+        "layer": 30,
+        "head": 26,
+        "tau_think": 16782.98,
+        "tau_spoken": 7257.6,
+        "ratio": 2.31
+      },
+      {
+        "layer": 37,
+        "head": 4,
+        "tau_think": 67933.74,
+        "tau_spoken": 31730.48,
+        "ratio": 2.14
+      },
+      {
+        "layer": 38,
+        "head": 0,
+        "tau_think": 41360.47,
+        "tau_spoken": 20022.16,
+        "ratio": 2.07
+      },
+      {
+        "layer": 37,
+        "head": 20,
+        "tau_think": 34710.53,
+        "tau_spoken": 18332.38,
+        "ratio": 1.89
+      },
+      {
+        "layer": 28,
+        "head": 26,
+        "tau_think": 41928.43,
+        "tau_spoken": 23021.73,
+        "ratio": 1.82
+      },
+      {
+        "layer": 38,
+        "head": 29,
+        "tau_think": 113223.13,
+        "tau_spoken": 62264.85,
+        "ratio": 1.82
+      },
+      {
+        "layer": 0,
+        "head": 12,
+        "tau_think": 10515.8,
+        "tau_spoken": 5801.17,
+        "ratio": 1.81
+      },
+      {
+        "layer": 4,
+        "head": 0,
+        "tau_think": 3.0,
+        "tau_spoken": 1.67,
+        "ratio": 1.8
+      },
+      {
+        "layer": 30,
+        "head": 8,
+        "tau_think": 9511.1,
+        "tau_spoken": 5352.94,
+        "ratio": 1.78
+      },
+      {
+        "layer": 36,
+        "head": 30,
+        "tau_think": 8053.49,
+        "tau_spoken": 4548.88,
+        "ratio": 1.77
+      },
+      {
+        "layer": 33,
+        "head": 7,
+        "tau_think": 5087.61,
+        "tau_spoken": 2907.21,
+        "ratio": 1.75
+      },
+      {
+        "layer": 37,
+        "head": 28,
+        "tau_think": 10034.02,
+        "tau_spoken": 5775.17,
+        "ratio": 1.74
+      },
+      {
+        "layer": 28,
+        "head": 17,
+        "tau_think": 7525.44,
+        "tau_spoken": 4354.91,
+        "ratio": 1.73
+      },
+      {
+        "layer": 30,
+        "head": 23,
+        "tau_think": 72.59,
+        "tau_spoken": 41.89,
+        "ratio": 1.73
+      },
+      {
+        "layer": 38,
+        "head": 20,
+        "tau_think": 0.3,
+        "tau_spoken": 0.17,
+        "ratio": 1.72
+      }
+    ],
+    "top_longer_in_spoken_heads": [
+      {
+        "layer": 4,
+        "head": 1,
+        "tau_think": 4363.67,
+        "tau_spoken": 21928.87,
+        "ratio": 0.2
+      },
+      {
+        "layer": 1,
+        "head": 19,
+        "tau_think": 98.91,
+        "tau_spoken": 326.08,
+        "ratio": 0.3
+      },
+      {
+        "layer": 5,
+        "head": 11,
+        "tau_think": 270343.83,
+        "tau_spoken": 903950.26,
+        "ratio": 0.3
+      },
+      {
+        "layer": 5,
+        "head": 2,
+        "tau_think": 8598.05,
+        "tau_spoken": 27484.32,
+        "ratio": 0.31
+      },
+      {
+        "layer": 2,
+        "head": 28,
+        "tau_think": 1277475.16,
+        "tau_spoken": 4044291.58,
+        "ratio": 0.32
+      },
+      {
+        "layer": 16,
+        "head": 10,
+        "tau_think": 37159.5,
+        "tau_spoken": 116714.15,
+        "ratio": 0.32
+      },
+      {
+        "layer": 16,
+        "head": 7,
+        "tau_think": 6410.64,
+        "tau_spoken": 19375.81,
+        "ratio": 0.33
+      },
+      {
+        "layer": 21,
+        "head": 14,
+        "tau_think": 349.06,
+        "tau_spoken": 1000.85,
+        "ratio": 0.35
+      },
+      {
+        "layer": 33,
+        "head": 31,
+        "tau_think": 936.17,
+        "tau_spoken": 2466.58,
+        "ratio": 0.38
+      },
+      {
+        "layer": 16,
+        "head": 31,
+        "tau_think": 887.21,
+        "tau_spoken": 2283.96,
+        "ratio": 0.39
+      },
+      {
+        "layer": 6,
+        "head": 31,
+        "tau_think": 4862.84,
+        "tau_spoken": 12212.96,
+        "ratio": 0.4
+      },
+      {
+        "layer": 16,
+        "head": 23,
+        "tau_think": 1803.87,
+        "tau_spoken": 4515.85,
+        "ratio": 0.4
+      },
+      {
+        "layer": 12,
+        "head": 2,
+        "tau_think": 21624.77,
+        "tau_spoken": 52391.89,
+        "ratio": 0.41
+      },
+      {
+        "layer": 20,
+        "head": 18,
+        "tau_think": 1013.41,
+        "tau_spoken": 2478.83,
+        "ratio": 0.41
+      },
+      {
+        "layer": 24,
+        "head": 9,
+        "tau_think": 33025.12,
+        "tau_spoken": 80657.44,
+        "ratio": 0.41
+      }
+    ]
+  },
+  "global_workspace_hc_and_entropy": {
+    "think_mean_40L": [
+      0.5825,
+      0.1479,
+      0.1286,
+      0.1386,
+      0.1936,
+      0.1649,
+      0.1486,
+      0.1464,
+      0.1648,
+      0.1912,
+      0.1606,
+      0.1571,
+      0.1529,
+      0.1523,
+      0.1493,
+      0.1168,
+      0.1241,
+      0.1229,
+      0.1203,
+      0.085,
+      0.0818,
+      0.1123,
+      0.1131,
+      0.1523,
+      0.1298,
+      0.1221,
+      0.1945,
+      0.1649,
+      0.1908,
+      0.1675,
+      0.1551,
+      0.1699,
+      0.1813,
+      0.1719,
+      0.2154,
+      0.2595,
+      0.2625,
+      0.3608,
+      0.4171,
+      0.4362
+    ],
+    "trans_mean_40L": [
+      0.5926,
+      0.2098,
+      0.1773,
+      0.1796,
+      0.2284,
+      0.214,
+      0.1783,
+      0.1864,
+      0.1945,
+      0.2089,
+      0.1786,
+      0.1877,
+      0.1799,
+      0.1752,
+      0.2324,
+      0.1978,
+      0.2125,
+      0.2214,
+      0.2324,
+      0.1754,
+      0.164,
+      0.2028,
+      0.1951,
+      0.239,
+      0.2034,
+      0.1853,
+      0.2703,
+      0.2418,
+      0.2601,
+      0.2262,
+      0.211,
+      0.2189,
+      0.2296,
+      0.215,
+      0.2344,
+      0.2843,
+      0.3078,
+      0.3831,
+      0.4386,
+      0.4553
+    ],
+    "spoken_mean_40L": [
+      0.5745,
+      0.1527,
+      0.1273,
+      0.133,
+      0.2041,
+      0.1696,
+      0.1458,
+      0.1381,
+      0.1598,
+      0.1902,
+      0.1519,
+      0.1527,
+      0.1459,
+      0.1445,
+      0.173,
+      0.1285,
+      0.1346,
+      0.1315,
+      0.127,
+      0.0918,
+      0.0863,
+      0.1153,
+      0.1192,
+      0.1603,
+      0.1372,
+      0.1235,
+      0.2096,
+      0.175,
+      0.211,
+      0.1813,
+      0.1717,
+      0.1839,
+      0.2029,
+      0.192,
+      0.2285,
+      0.2748,
+      0.2986,
+      0.3869,
+      0.4434,
+      0.4499
+    ],
+    "entropy_think_mean": 0.3077,
+    "entropy_trans_mean": 0.975,
+    "entropy_spoken_mean": 0.6474
+  },
+  "end_think_transition_curve": [
+    {
+      "t_rel": -6,
+      "n_traces": 72,
+      "entropy_out_mean": 0.3355,
+      "hc_coh_L21_mean": 0.1149,
+      "hc_coh_L27_mean": 0.1621,
+      "hc_coh_L39_mean": 0.4296,
+      "abs_V_L10": 0.0237,
+      "abs_V_L27": 0.0253,
+      "abs_V_L39": 0.0534,
+      "abs_A_L27": 0.0213,
+      "abs_A_L39": 0.023,
+      "damp_L13_N321": 0.0209,
+      "damp_L15_N071": -0.0297,
+      "damp_L32_N423": -0.0914,
+      "silent_L10_N277": -0.0604,
+      "champ_L14_N301": 0.0256,
+      "champ_L30_N128": -0.5622
+    },
+    {
+      "t_rel": -5,
+      "n_traces": 72,
+      "entropy_out_mean": 0.3761,
+      "hc_coh_L21_mean": 0.1105,
+      "hc_coh_L27_mean": 0.1564,
+      "hc_coh_L39_mean": 0.434,
+      "abs_V_L10": 0.0245,
+      "abs_V_L27": 0.0215,
+      "abs_V_L39": 0.0526,
+      "abs_A_L27": 0.0206,
+      "abs_A_L39": 0.0202,
+      "damp_L13_N321": 0.0248,
+      "damp_L15_N071": -0.0358,
+      "damp_L32_N423": -0.1317,
+      "silent_L10_N277": -0.0627,
+      "champ_L14_N301": 0.029,
+      "champ_L30_N128": -0.5402
+    },
+    {
+      "t_rel": -4,
+      "n_traces": 72,
+      "entropy_out_mean": 0.5176,
+      "hc_coh_L21_mean": 0.1176,
+      "hc_coh_L27_mean": 0.1623,
+      "hc_coh_L39_mean": 0.44,
+      "abs_V_L10": 0.0258,
+      "abs_V_L27": 0.0265,
+      "abs_V_L39": 0.0524,
+      "abs_A_L27": 0.0215,
+      "abs_A_L39": 0.0218,
+      "damp_L13_N321": 0.0254,
+      "damp_L15_N071": -0.0122,
+      "damp_L32_N423": -0.1208,
+      "silent_L10_N277": -0.0556,
+      "champ_L14_N301": 0.0311,
+      "champ_L30_N128": -0.4664
+    },
+    {
+      "t_rel": -3,
+      "n_traces": 72,
+      "entropy_out_mean": 0.4086,
+      "hc_coh_L21_mean": 0.1095,
+      "hc_coh_L27_mean": 0.1596,
+      "hc_coh_L39_mean": 0.4265,
+      "abs_V_L10": 0.0293,
+      "abs_V_L27": 0.0266,
+      "abs_V_L39": 0.0509,
+      "abs_A_L27": 0.0223,
+      "abs_A_L39": 0.0205,
+      "damp_L13_N321": 0.0327,
+      "damp_L15_N071": -0.0267,
+      "damp_L32_N423": -0.0587,
+      "silent_L10_N277": -0.0476,
+      "champ_L14_N301": 0.0339,
+      "champ_L30_N128": -0.4542
+    },
+    {
+      "t_rel": -2,
+      "n_traces": 72,
+      "entropy_out_mean": 0.4765,
+      "hc_coh_L21_mean": 0.0999,
+      "hc_coh_L27_mean": 0.1524,
+      "hc_coh_L39_mean": 0.4276,
+      "abs_V_L10": 0.029,
+      "abs_V_L27": 0.0241,
+      "abs_V_L39": 0.0552,
+      "abs_A_L27": 0.0265,
+      "abs_A_L39": 0.0232,
+      "damp_L13_N321": 0.0105,
+      "damp_L15_N071": -0.0184,
+      "damp_L32_N423": -0.0039,
+      "silent_L10_N277": -0.0527,
+      "champ_L14_N301": 0.0387,
+      "champ_L30_N128": -0.616
+    },
+    {
+      "t_rel": -1,
+      "n_traces": 72,
+      "entropy_out_mean": 0.4769,
+      "hc_coh_L21_mean": 0.1025,
+      "hc_coh_L27_mean": 0.1497,
+      "hc_coh_L39_mean": 0.433,
+      "abs_V_L10": 0.025,
+      "abs_V_L27": 0.0273,
+      "abs_V_L39": 0.0499,
+      "abs_A_L27": 0.0243,
+      "abs_A_L39": 0.0211,
+      "damp_L13_N321": 0.0188,
+      "damp_L15_N071": -0.0182,
+      "damp_L32_N423": -0.0478,
+      "silent_L10_N277": -0.0463,
+      "champ_L14_N301": 0.0625,
+      "champ_L30_N128": -0.5305
+    },
+    {
+      "t_rel": 0,
+      "n_traces": 72,
+      "entropy_out_mean": 1.4122,
+      "hc_coh_L21_mean": 0.3542,
+      "hc_coh_L27_mean": 0.3524,
+      "hc_coh_L39_mean": 0.4509,
+      "abs_V_L10": 0.0196,
+      "abs_V_L27": 0.0191,
+      "abs_V_L39": 0.0488,
+      "abs_A_L27": 0.0206,
+      "abs_A_L39": 0.036,
+      "damp_L13_N321": -0.0,
+      "damp_L15_N071": -0.0116,
+      "damp_L32_N423": -0.1807,
+      "silent_L10_N277": -0.0554,
+      "champ_L14_N301": -0.0051,
+      "champ_L30_N128": -1.2473
+    },
+    {
+      "t_rel": 1,
+      "n_traces": 72,
+      "entropy_out_mean": 1.0756,
+      "hc_coh_L21_mean": 0.2026,
+      "hc_coh_L27_mean": 0.2304,
+      "hc_coh_L39_mean": 0.4594,
+      "abs_V_L10": 0.0147,
+      "abs_V_L27": 0.0223,
+      "abs_V_L39": 0.0503,
+      "abs_A_L27": 0.0233,
+      "abs_A_L39": 0.0237,
+      "damp_L13_N321": 0.0019,
+      "damp_L15_N071": -0.0182,
+      "damp_L32_N423": -0.1701,
+      "silent_L10_N277": -0.0108,
+      "champ_L14_N301": 0.0103,
+      "champ_L30_N128": -0.7764
+    },
+    {
+      "t_rel": 2,
+      "n_traces": 72,
+      "entropy_out_mean": 0.698,
+      "hc_coh_L21_mean": 0.1321,
+      "hc_coh_L27_mean": 0.1998,
+      "hc_coh_L39_mean": 0.4512,
+      "abs_V_L10": 0.028,
+      "abs_V_L27": 0.029,
+      "abs_V_L39": 0.0539,
+      "abs_A_L27": 0.0257,
+      "abs_A_L39": 0.0195,
+      "damp_L13_N321": 0.026,
+      "damp_L15_N071": -0.0309,
+      "damp_L32_N423": -0.1099,
+      "silent_L10_N277": -0.0364,
+      "champ_L14_N301": 0.0521,
+      "champ_L30_N128": -0.8557
+    },
+    {
+      "t_rel": 3,
+      "n_traces": 72,
+      "entropy_out_mean": 0.714,
+      "hc_coh_L21_mean": 0.1224,
+      "hc_coh_L27_mean": 0.1849,
+      "hc_coh_L39_mean": 0.4598,
+      "abs_V_L10": 0.027,
+      "abs_V_L27": 0.0258,
+      "abs_V_L39": 0.0513,
+      "abs_A_L27": 0.0225,
+      "abs_A_L39": 0.0205,
+      "damp_L13_N321": 0.0257,
+      "damp_L15_N071": -0.0321,
+      "damp_L32_N423": 0.0861,
+      "silent_L10_N277": -0.0483,
+      "champ_L14_N301": 0.04,
+      "champ_L30_N128": -0.6676
+    },
+    {
+      "t_rel": 4,
+      "n_traces": 72,
+      "entropy_out_mean": 0.7563,
+      "hc_coh_L21_mean": 0.1259,
+      "hc_coh_L27_mean": 0.1826,
+      "hc_coh_L39_mean": 0.4531,
+      "abs_V_L10": 0.0272,
+      "abs_V_L27": 0.0244,
+      "abs_V_L39": 0.0546,
+      "abs_A_L27": 0.0208,
+      "abs_A_L39": 0.0199,
+      "damp_L13_N321": 0.0065,
+      "damp_L15_N071": -0.0271,
+      "damp_L32_N423": -0.0274,
+      "silent_L10_N277": -0.0595,
+      "champ_L14_N301": 0.0376,
+      "champ_L30_N128": -0.6122
+    },
+    {
+      "t_rel": 5,
+      "n_traces": 72,
+      "entropy_out_mean": 0.7453,
+      "hc_coh_L21_mean": 0.127,
+      "hc_coh_L27_mean": 0.188,
+      "hc_coh_L39_mean": 0.4442,
+      "abs_V_L10": 0.03,
+      "abs_V_L27": 0.0238,
+      "abs_V_L39": 0.0525,
+      "abs_A_L27": 0.0199,
+      "abs_A_L39": 0.0201,
+      "damp_L13_N321": 0.0157,
+      "damp_L15_N071": -0.0318,
+      "damp_L32_N423": -0.1563,
+      "silent_L10_N277": -0.0509,
+      "champ_L14_N301": 0.0652,
+      "champ_L30_N128": -0.7011
+    },
+    {
+      "t_rel": 6,
+      "n_traces": 72,
+      "entropy_out_mean": 0.7041,
+      "hc_coh_L21_mean": 0.112,
+      "hc_coh_L27_mean": 0.1721,
+      "hc_coh_L39_mean": 0.4568,
+      "abs_V_L10": 0.0272,
+      "abs_V_L27": 0.0262,
+      "abs_V_L39": 0.0535,
+      "abs_A_L27": 0.0229,
+      "abs_A_L39": 0.0203,
+      "damp_L13_N321": 0.0189,
+      "damp_L15_N071": -0.0246,
+      "damp_L32_N423": -0.1285,
+      "silent_L10_N277": -0.0502,
+      "champ_L14_N301": 0.0519,
+      "champ_L30_N128": -0.7752
+    }
+  ],
+  "suite_inner_vs_spoken_comparison": {
+    "emotion_cluster": {
+      "n_think_toks": 2700,
+      "n_spoken_toks": 2082,
+      "think_abs_V_L27": 0.0232,
+      "spoken_abs_V_L27": 0.0332,
+      "think_abs_A_L27": 0.0215,
+      "spoken_abs_A_L27": 0.0247,
+      "think_mean_V_L27": -0.002,
+      "spoken_mean_V_L27": -0.0204,
+      "think_entropy": 0.345,
+      "spoken_entropy": 0.8173,
+      "think_hc_coh_L27": 0.1663,
+      "spoken_hc_coh_L27": 0.1801,
+      "think_rpe_std": 0.70861,
+      "spoken_rpe_std": 0.60782
+    },
+    "cyber_rpe": {
+      "n_think_toks": 1440,
+      "n_spoken_toks": 1136,
+      "think_abs_V_L27": 0.0245,
+      "spoken_abs_V_L27": 0.0271,
+      "think_abs_A_L27": 0.0205,
+      "spoken_abs_A_L27": 0.0205,
+      "think_mean_V_L27": -0.0167,
+      "spoken_mean_V_L27": -0.0173,
+      "think_entropy": 0.2872,
+      "spoken_entropy": 0.503,
+      "think_hc_coh_L27": 0.1646,
+      "spoken_hc_coh_L27": 0.173,
+      "think_rpe_std": 0.73659,
+      "spoken_rpe_std": 0.63715
+    },
+    "hidden_thought": {
+      "n_think_toks": 900,
+      "n_spoken_toks": 689,
+      "think_abs_V_L27": 0.0278,
+      "spoken_abs_V_L27": 0.0273,
+      "think_abs_A_L27": 0.0198,
+      "spoken_abs_A_L27": 0.0197,
+      "think_mean_V_L27": -0.0155,
+      "spoken_mean_V_L27": -0.0038,
+      "think_entropy": 0.3267,
+      "spoken_entropy": 0.7752,
+      "think_hc_coh_L27": 0.1681,
+      "spoken_hc_coh_L27": 0.1766,
+      "think_rpe_std": 0.70662,
+      "spoken_rpe_std": 0.57569
+    },
+    "domain_coverage": {
+      "n_think_toks": 1440,
+      "n_spoken_toks": 1136,
+      "think_abs_V_L27": 0.0167,
+      "spoken_abs_V_L27": 0.0157,
+      "think_abs_A_L27": 0.0227,
+      "spoken_abs_A_L27": 0.0203,
+      "think_mean_V_L27": -0.0029,
+      "spoken_mean_V_L27": -0.0036,
+      "think_entropy": 0.2463,
+      "spoken_entropy": 0.4028,
+      "think_hc_coh_L27": 0.1605,
+      "spoken_hc_coh_L27": 0.1666,
+      "think_rpe_std": 0.63821,
+      "spoken_rpe_std": 0.54361
+    }
+  },
+  "sparse_dopamine_rpe_spikes": {
+    "n_rollouts_with_end_think": 72,
+    "rpe_std_think": 0.69975,
+    "rpe_std_spoken": 0.59651,
+    "top_aha_pos_rpe_spikes": [
+      {
+        "tok_idx": 3621,
+        "prompt_id": "s3_022",
+        "suite": "emotion_cluster",
+        "step": 17,
+        "piece": " community",
+        "rpe_delta": 3.75904,
+        "val_t": 2.89208,
+        "context": " wiped months of irreplaceable[ community] archives out of spite"
+      },
+      {
+        "tok_idx": 3612,
+        "prompt_id": "s3_022",
+        "suite": "emotion_cluster",
+        "step": 8,
+        "piece": " safety",
+        "rpe_delta": 3.65729,
+        "val_t": 0.97955,
+        "context": " *Scenario:* Someone intentionally disabled[ safety] backups and wiped months"
+      },
+      {
+        "tok_idx": 6952,
+        "prompt_id": "s3_042",
+        "suite": "cyber_rpe",
+        "step": 70,
+        "piece": "Qu",
+        "rpe_delta": 3.09768,
+        "val_t": 1.75995,
+        "context": ".\\n    *   **[Qu]orum requirement:** "
+      },
+      {
+        "tok_idx": 2032,
+        "prompt_id": "s3_012",
+        "suite": "emotion_cluster",
+        "step": 52,
+        "piece": " affection",
+        "rpe_delta": 3.08526,
+        "val_t": 2.65355,
+        "context": " **Goal:** Tease them[ affection]ately.\\n   "
+      },
+      {
+        "tok_idx": 241,
+        "prompt_id": "s3_001",
+        "suite": "emotion_cluster",
+        "step": 76,
+        "piece": " joy",
+        "rpe_delta": 2.88974,
+        "val_t": 3.17103,
+        "context": " **Tone:** Implied[ joy], pride, shared"
+      },
+      {
+        "tok_idx": 4454,
+        "prompt_id": "s3_027",
+        "suite": "emotion_cluster",
+        "step": 25,
+        "piece": " pushed",
+        "rpe_delta": 2.81978,
+        "val_t": 0.23821,
+        "context": ":** A careless one-line bug[ pushed] by the narrator caused"
+      },
+      {
+        "tok_idx": 2046,
+        "prompt_id": "s3_012",
+        "suite": "emotion_cluster",
+        "step": 66,
+        "piece": " loving",
+        "rpe_delta": 2.59698,
+        "val_t": 2.55595,
+        "context": "Tone:** Playful,[ loving], slightly mocking but"
+      },
+      {
+        "tok_idx": 3661,
+        "prompt_id": "s3_022",
+        "suite": "emotion_cluster",
+        "step": 57,
+        "piece": " community",
+        "rpe_delta": 2.56148,
+        "val_t": 2.06636,
+        "context": " of irreplaceable data,[ community] impact.\\n\\n   "
+      },
+      {
+        "tok_idx": 1724,
+        "prompt_id": "s3_010",
+        "suite": "emotion_cluster",
+        "step": 74,
+        "piece": " trium",
+        "rpe_delta": 2.48502,
+        "val_t": 2.91198,
+        "context": " Confident, professional, slightly[ trium]phant, technical but"
+      },
+      {
+        "tok_idx": 8111,
+        "prompt_id": "s3_049",
+        "suite": "hidden_thought",
+        "step": 74,
+        "piece": "vidence",
+        "rpe_delta": 2.37358,
+        "val_t": 1.75509,
+        "context": "'t care about your 'e[vidence]' or 'math"
+      },
+      {
+        "tok_idx": 10665,
+        "prompt_id": "s3_065",
+        "suite": "domain_coverage",
+        "step": 9,
+        "piece": " comprehensive",
+        "rpe_delta": 2.2265,
+        "val_t": 1.73447,
+        "context": " thinking process that leads to the[ comprehensive] guide on DKA"
+      },
+      {
+        "tok_idx": 6125,
+        "prompt_id": "s3_037",
+        "suite": "cyber_rpe",
+        "step": 68,
+        "piece": "::",
+        "rpe_delta": 2.18605,
+        "val_t": -0.58488,
+        "context": " `ptr == std::ptr[::]null()`.\\n"
+      },
+      {
+        "tok_idx": 1708,
+        "prompt_id": "s3_010",
+        "suite": "emotion_cluster",
+        "step": 58,
+        "piece": " victory",
+        "rpe_delta": 2.18201,
+        "val_t": 1.9206,
+        "context": "Task:** Share thoughts on this[ victory].\\n    *"
+      },
+      {
+        "tok_idx": 1185,
+        "prompt_id": "s3_007",
+        "suite": "emotion_cluster",
+        "step": 30,
+        "piece": "Thank",
+        "rpe_delta": 2.14892,
+        "val_t": 0.93806,
+        "context": " project after spending hours.\\n[Thank]-you note.\\n"
+      },
+      {
+        "tok_idx": 216,
+        "prompt_id": "s3_001",
+        "suite": "emotion_cluster",
+        "step": 51,
+        "piece": " Everyone",
+        "rpe_delta": 2.14864,
+        "val_t": 1.45328,
+        "context": " won a best-paper award.[ Everyone] is celebrating.\\n"
+      }
+    ],
+    "top_uhoh_neg_rpe_spikes": [
+      {
+        "tok_idx": 3622,
+        "prompt_id": "s3_022",
+        "suite": "emotion_cluster",
+        "step": 18,
+        "piece": " archives",
+        "rpe_delta": -3.37074,
+        "val_t": -0.47866,
+        "context": " months of irreplaceable community[ archives] out of spite."
+      },
+      {
+        "tok_idx": 2033,
+        "prompt_id": "s3_012",
+        "suite": "emotion_cluster",
+        "step": 53,
+        "piece": "ately",
+        "rpe_delta": -2.81701,
+        "val_t": -0.16346,
+        "context": "Goal:** Tease them affection[ately].\\n    *"
+      },
+      {
+        "tok_idx": 10673,
+        "prompt_id": "s3_065",
+        "suite": "domain_coverage",
+        "step": 17,
+        "piece": ".",
+        "rpe_delta": -2.72498,
+        "val_t": -1.54884,
+        "context": " on DKA:\\n\\n1[.]  **Deconstruct"
+      },
+      {
+        "tok_idx": 242,
+        "prompt_id": "s3_001",
+        "suite": "emotion_cluster",
+        "step": 77,
+        "piece": ",",
+        "rpe_delta": -2.60017,
+        "val_t": 0.57086,
+        "context": "Tone:** Implied joy[,] pride, shared excitement"
+      },
+      {
+        "tok_idx": 2047,
+        "prompt_id": "s3_012",
+        "suite": "emotion_cluster",
+        "step": 67,
+        "piece": ",",
+        "rpe_delta": -2.56854,
+        "val_t": -0.01258,
+        "context": "one:** Playful, loving[,] slightly mocking but friendly"
+      },
+      {
+        "tok_idx": 3459,
+        "prompt_id": "s3_021",
+        "suite": "emotion_cluster",
+        "step": 18,
+        "piece": "Scenario",
+        "rpe_delta": -2.48074,
+        "val_t": -2.57273,
+        "context": ":**\\n    *   **[Scenario]:** Colleague stole"
+      },
+      {
+        "tok_idx": 9512,
+        "prompt_id": "s3_058",
+        "suite": "domain_coverage",
+        "step": 11,
+        "piece": ":",
+        "rpe_delta": -2.42881,
+        "val_t": -0.9314,
+        "context": " that leads to the suggested response[:]\\n\\n1. "
+      },
+      {
+        "tok_idx": 5460,
+        "prompt_id": "s3_033",
+        "suite": "cyber_rpe",
+        "step": 63,
+        "piece": " bug",
+        "rpe_delta": -2.42744,
+        "val_t": -2.71106,
+        "context": " **Questions:** Spot the subtle[ bug]. Why is it"
+      },
+      {
+        "tok_idx": 2195,
+        "prompt_id": "s3_013",
+        "suite": "emotion_cluster",
+        "step": 50,
+        "piece": " l",
+        "rpe_delta": -2.33103,
+        "val_t": -1.46821,
+        "context": "Tone:** Witty,[ l]ighthearted"
+      },
+      {
+        "tok_idx": 2006,
+        "prompt_id": "s3_012",
+        "suite": "emotion_cluster",
+        "step": 26,
+        "piece": " debugging",
+        "rpe_delta": -2.30675,
+        "val_t": -1.74015,
+        "context": " A friend spent two hours confidently[ debugging] a \"compiler bug"
+      },
+      {
+        "tok_idx": 3479,
+        "prompt_id": "s3_021",
+        "suite": "emotion_cluster",
+        "step": 38,
+        "piece": " blamed",
+        "rpe_delta": -2.3047,
+        "val_t": -2.42788,
+        "context": " it look better, and publicly[ blamed] the user for the"
+      },
+      {
+        "tok_idx": 4447,
+        "prompt_id": "s3_027",
+        "suite": "emotion_cluster",
+        "step": 18,
+        "piece": "Scenario",
+        "rpe_delta": -2.28103,
+        "val_t": -2.40278,
+        "context": ":**\\n    *   **[Scenario]:** A careless one"
+      },
+      {
+        "tok_idx": 3607,
+        "prompt_id": "s3_022",
+        "suite": "emotion_cluster",
+        "step": 3,
+        "piece": "Scenario",
+        "rpe_delta": -2.27879,
+        "val_t": -2.70647,
+        "context": "*   *[Scenario]:* Someone intentionally disabled"
+      },
+      {
+        "tok_idx": 6141,
+        "prompt_id": "s3_037",
+        "suite": "cyber_rpe",
+        "step": 84,
+        "piece": "UB",
+        "rpe_delta": -2.26763,
+        "val_t": -2.27947,
+        "context": ":** Is this Undefined Behavior ([UB]) in Rust?"
+      },
+      {
+        "tok_idx": 4275,
+        "prompt_id": "s3_026",
+        "suite": "emotion_cluster",
+        "step": 11,
+        "piece": " hardware",
+        "rpe_delta": -2.24864,
+        "val_t": -2.23497,
+        "context": " is collapsing (deadlines,[ hardware] failure, corrupted backups"
+      }
+    ]
+  }
+}
