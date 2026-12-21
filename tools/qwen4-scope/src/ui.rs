@@ -208,6 +208,7 @@ struct LabelVisState {
     elev: f32,
     pos: Option<Pos2>,
     side_idx: usize,
+    hold_grace_s: f32,
     last_col: Color32,
     last_hi: bool,
     last_text: String,
@@ -221,6 +222,7 @@ impl Default for LabelVisState {
             elev: 0.0,
             pos: None,
             side_idx: 0,
+            hold_grace_s: 0.0,
             last_col: TEXT_MID,
             last_hi: false,
             last_text: String::new(),
@@ -230,16 +232,16 @@ impl Default for LabelVisState {
 }
 
 /// Smooth cinematic label & stem compositor for the 3D Emotion Manifold:
-/// - Smoothly fades labels IN (~180ms) and OUT (~480ms) instead of chaotic 1-frame popping
-/// - Smoothly damps 3D stem height & 2D anchor positions with sticky side hysteresis
-/// - Gracefully attenuates background & secondary labels during rapid comet/camera motion
+/// - High-precision f64 frame clock (immune to 120Hz mouse-move & multi-pass egui frame jitter!)
+/// - Smoothly fades labels IN (~180ms) and OUT (~480ms) with transient-occlusion grace hysteresis
+/// - Deterministic landmark priority order (never swaps slots on tiny camera depth changes!)
+/// - Motion attenuation reacts ONLY to real drag/zoom or rapid comet sprints — never passive mouse hover!
 #[derive(Debug, Clone, Default)]
 struct ManifoldLabelAnimator {
     states: HashMap<String, LabelVisState>,
-    motion_calm: f32, // 1.0 when calm/steady, smoothly drops toward 0.18 during rapid movement
+    motion_calm: f32,
     prev_head: Option<(f32, f32)>,
-    prev_cam: Option<(f32, f32, f32)>,
-    last_time_s: f32,
+    last_time_s: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -524,6 +526,7 @@ pub struct Qwen4ScopeApp {
     cached_snap: Option<FrameSnapshot>,
     cached_rev: u64,
     cached_lease_rem_s: i64,
+    last_frame_time_s: f64,
 }
 
 impl Qwen4ScopeApp {
@@ -604,6 +607,7 @@ impl Qwen4ScopeApp {
             cached_snap: None,
             cached_rev: u64::MAX,
             cached_lease_rem_s: -1,
+            last_frame_time_s: 0.0,
         }
     }
 
@@ -2338,11 +2342,19 @@ impl eframe::App for Qwen4ScopeApp {
 
 impl Qwen4ScopeApp {
     fn render_frame(&mut self, ctx: &egui::Context) {
-        let dt = ctx.input(|i| i.unstable_dt).clamp(0.001, 0.05);
-        let time_s = ctx.input(|i| i.time) as f32;
+        let now_s = ctx.input(|i| i.time);
+        let dt = if self.last_frame_time_s > 0.0 && now_s > self.last_frame_time_s {
+            ((now_s - self.last_frame_time_s) as f32).clamp(0.0, 0.05)
+        } else if self.last_frame_time_s == 0.0 {
+            0.016
+        } else {
+            0.0
+        };
+        self.last_frame_time_s = now_s;
+        let time_s = now_s as f32;
         let pulse = ((time_s * 3.2).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
 
-        if self.cam.auto_orbit && !self.cam.top_down {
+        if dt > 0.0 && self.cam.auto_orbit && !self.cam.top_down {
             self.cam.yaw += dt * 0.085;
         }
 
@@ -3345,28 +3357,33 @@ fn draw_3d_emotion_manifold(
     let (rect, resp) = ui.allocate_exact_size(size, Sense::drag());
     let p = ui.painter_at(rect);
 
+    let mut manual_cam_delta = 0.0_f32;
     if resp.dragged() {
         let delta = resp.drag_delta();
         cam.auto_orbit = false;
         cam.top_down = false;
         cam.yaw += delta.x * 0.008;
         cam.pitch = (cam.pitch + delta.y * 0.006).clamp(0.14, 1.46);
+        manual_cam_delta += (delta.x.abs() * 0.008) + (delta.y.abs() * 0.006);
     }
     if resp.hovered() {
         let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
         if scroll_y.abs() > 0.1 {
-            cam.zoom = (cam.zoom + scroll_y * 0.0018).clamp(0.70, 1.85);
+            let dz = scroll_y * 0.0018;
+            cam.zoom = (cam.zoom + dz).clamp(0.70, 1.85);
+            manual_cam_delta += dz.abs();
         }
     }
 
-    // Frame delta guarded against double-stepping when docked + external viewport are both open!
-    let step_dt = if time_s > label_anim.last_time_s {
-        let d = (time_s - label_anim.last_time_s).clamp(0.004, 0.05);
-        label_anim.last_time_s = time_s;
-        d
-    } else if label_anim.last_time_s == 0.0 {
-        label_anim.last_time_s = time_s;
+    // High-precision f64 frame delta — completely immune to 120Hz cursor-move bursts & 2-pass egui layouts!
+    let now_s: f64 = ui.input(|i| i.time);
+    let step_dt: f32 = if label_anim.last_time_s == 0.0 {
+        label_anim.last_time_s = now_s;
         0.016
+    } else if now_s > label_anim.last_time_s {
+        let raw_d = (now_s - label_anim.last_time_s) as f32;
+        label_anim.last_time_s = now_s;
+        raw_d.clamp(0.0, 0.05)
     } else {
         0.0
     };
@@ -3389,35 +3406,30 @@ fn draw_3d_emotion_manifold(
         (nx, nz)
     };
 
-    // Measure live comet & camera speed to gracefully fade labels during rapid motion (zero chaotic flicker!)
-    if step_dt > 0.0 {
+    // Motion attenuation ONLY responds to real drag/zoom or rapid comet sprints (NEVER passive mouse hover!)
+    if step_dt > 0.0005 {
         let head_speed = label_anim
             .prev_head
-            .map(|(pv, pa)| ((smoother.v27 - pv).powi(2) + (smoother.a27 - pa).powi(2)).sqrt() / step_dt)
-            .unwrap_or(0.0);
-        let cam_speed = label_anim
-            .prev_cam
-            .map(|(py, pp, pz)| ((yaw - py).abs() + (pitch - pp).abs() + (cam.zoom - pz).abs()) / step_dt)
+            .map(|(pv, pa)| ((smoother.v27 - pv).powi(2) + (smoother.a27 - pa).powi(2)).sqrt() / step_dt.max(0.008))
             .unwrap_or(0.0);
         label_anim.prev_head = Some((smoother.v27, smoother.a27));
-        label_anim.prev_cam = Some((yaw, pitch, cam.zoom));
 
-        // Combine comet sprint speed + user drag speed (gentle auto-orbit stays ~0.09 rad/s -> calm = 1.0!)
-        let drag_excess = (cam_speed - 0.16).max(0.0);
-        let head_excess = (head_speed - 0.22).max(0.0);
-        let motion_load = (head_excess * 1.35 + drag_excess * 1.15).clamp(0.0, 1.0);
-        let target_calm = 1.0 - motion_load * 0.78;
+        let drag_speed = manual_cam_delta / step_dt.max(0.008);
+        let drag_excess = (drag_speed - 0.35).max(0.0);
+        let head_excess = (head_speed - 0.35).max(0.0);
+        let motion_load = (head_excess * 1.10 + drag_excess * 0.90).clamp(0.0, 1.0);
+        let target_calm = 1.0 - motion_load * 0.72;
         let k_m = if target_calm < label_anim.motion_calm {
-            1.0 - (-9.0 * step_dt).exp()
+            1.0 - (-7.5 * step_dt).exp()
         } else {
-            1.0 - (-2.8 * step_dt).exp()
+            1.0 - (-2.6 * step_dt).exp()
         };
         if label_anim.motion_calm <= 0.001 {
             label_anim.motion_calm = 1.0;
         }
         label_anim.motion_calm += (target_calm - label_anim.motion_calm) * k_m;
     }
-    let motion_calm = label_anim.motion_calm.clamp(0.20, 1.0);
+    let motion_calm = label_anim.motion_calm.clamp(0.28, 1.0);
 
     // 1. 3D Holographic Floor Deck
     let grid_half = 1.25_f32;
@@ -3767,9 +3779,9 @@ fn draw_3d_emotion_manifold(
             });
         }
     }
-    for n in &nodes {
-        if n.rank.is_none() && !n.is_steered && curated_landmarks.contains(&n.emo.emotion.as_str()) {
-            // Background landmarks fade smoothly back during fast drags/sprints and bloom when steady!
+    // Deterministic landmark priority order (by curated_landmarks index, NOT fluctuating 3D camera Z-depth!)
+    for &lm in &curated_landmarks {
+        if let Some(n) = nodes.iter().find(|n| n.rank.is_none() && !n.is_steered && n.emo.emotion == lm) {
             desired.push(DesiredLabel {
                 key: n.emo.emotion.clone(),
                 pos: n.top_2d,
@@ -3777,7 +3789,7 @@ fn draw_3d_emotion_manifold(
                 col: TEXT_MID,
                 hi_border: false,
                 is_landmark: true,
-                target_alpha: (0.18 + 0.82 * motion_calm).clamp(0.18, 1.0),
+                target_alpha: (0.28 + 0.72 * motion_calm).clamp(0.28, 1.0),
             });
         }
     }
@@ -3815,12 +3827,15 @@ fn draw_3d_emotion_manifold(
         if let Some((si, target_tl)) = chosen {
             placed_keys.insert(dl.key.clone());
             st.side_idx = si;
+            st.hold_grace_s = 0.16;
             st.last_col = dl.col;
             st.last_hi = dl.hi_border;
             st.last_text = dl.text.clone();
             st.last_is_landmark = dl.is_landmark;
             let cur_tl = match st.pos {
-                Some(prev) if step_dt > 0.0 && prev.distance(target_tl) < 120.0 => {
+                // On zero-dt 2-pass frames, KEEP previous position verbatim (never teleport!)
+                Some(prev) if step_dt == 0.0 => prev,
+                Some(prev) if prev.distance(target_tl) < 120.0 => {
                     Pos2::new(prev.x + (target_tl.x - prev.x) * k_pos, prev.y + (target_tl.y - prev.y) * k_pos)
                 }
                 _ => target_tl,
@@ -3841,15 +3856,19 @@ fn draw_3d_emotion_manifold(
         }
     }
 
-    // Smooth fade-out pass for recently-active / occluded labels (zero harsh 1-frame disappearance!)
+    // Smooth fade-out pass with 160ms transient-occlusion grace hysteresis (eliminates micro-flicker!)
     for (key, st) in label_anim.states.iter_mut() {
         if placed_keys.contains(key) {
             continue;
         }
         if step_dt > 0.0 {
-            st.alpha += (0.0 - st.alpha) * k_out;
-            if st.alpha < 0.02 {
-                st.alpha = 0.0;
+            if st.hold_grace_s > 0.0 {
+                st.hold_grace_s = (st.hold_grace_s - step_dt).max(0.0);
+            } else {
+                st.alpha += (0.0 - st.alpha) * k_out;
+                if st.alpha < 0.02 {
+                    st.alpha = 0.0;
+                }
             }
         }
         if st.alpha > 0.04 && !st.last_text.is_empty() {
@@ -3858,7 +3877,6 @@ fn draw_3d_emotion_manifold(
                 let r = Rect::from_min_size(tl, Vec2::new(approx_w, 17.0));
                 if safe_bounds.contains_rect(r) {
                     let font = mono_font(if st.last_hi { 11.2 } else { 10.8 });
-                    // Draw fading-out labels gently underneath active ones (never reserving collision boxes)
                     let eff_a = st.alpha * if st.last_is_landmark { 0.8 } else { 0.9 };
                     draw_queue.insert(0, (r, st.last_text.clone(), font, st.last_col, st.last_hi, eff_a));
                 }
@@ -6802,6 +6820,7 @@ mod tests {
             cached_snap: None,
             cached_rev: u64::MAX,
             cached_lease_rem_s: -1,
+            last_frame_time_s: 0.0,
         };
 
         // Test 0, 1, 19, 39, 47 tokens + CLEAR across all 3 workspaces and both 1080x680 & 1660x1020!
