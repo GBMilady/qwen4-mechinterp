@@ -99,6 +99,27 @@ pub struct RpeMetrics {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[allow(non_snake_case)]
+pub struct Stage2Metrics {
+    #[serde(default)]
+    pub L16_Z2133: f32,
+    #[serde(default)]
+    pub L20_Z3871: f32,
+    #[serde(default)]
+    pub L21_Z1530: f32,
+    #[serde(default)]
+    pub L21_Z1333: f32,
+    #[serde(default)]
+    pub L36_Z2640: f32,
+    #[serde(default)]
+    pub L07_H13: f32,
+    #[serde(default)]
+    pub L11_H06: f32,
+    #[serde(default)]
+    pub L23_H06: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct TurbulenceMetrics {
     #[serde(default)]
     pub index: f32,
@@ -217,6 +238,8 @@ pub struct TelemetryEvent {
     pub workspace: WorkspaceMetrics,
     #[serde(default)]
     pub rpe: RpeMetrics,
+    #[serde(default)]
+    pub stage2: Stage2Metrics,
     #[serde(default)]
     pub champions: ChampionsData,
     #[serde(default)]
@@ -517,6 +540,21 @@ pub struct StreamedToken {
     pub steered_label: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct CoherentThought {
+    pub id: u64,
+    pub kind: String, // "PRIVATE <THINK>" or "FILTERED SPEECH"
+    pub text: String,
+    pub start_n_gen: i32,
+    pub end_n_gen: i32,
+    pub token_count: usize,
+    pub peak_gap: f32,
+    pub sum_gap: f32,
+    pub dominant_internal: String,
+    pub dominant_surface: String,
+    pub in_progress: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct ScopeState {
     pub demo_mode: bool,
@@ -537,6 +575,9 @@ pub struct ScopeState {
     pub trail: VecDeque<TelemetryEvent>,
     pub wave: VecDeque<TelemetryEvent>,
     pub relief_markers: VecDeque<ReliefEvent>,
+    pub coherent_thoughts: VecDeque<CoherentThought>,
+    pub next_thought_id: u64,
+    pub filter_cooldown_toks: u8,
 
     // Live Kiroku autobiographical memory & multi-turn chat state
     pub kiroku_booted: bool,
@@ -633,7 +674,159 @@ impl ScopeState {
             });
         }
 
+        // Group contiguous private <think> tokens & filtered spoken clauses into coherent readable thoughts!
+        self.update_coherent_thoughts(&ev);
+
         self.latest = Some(ev);
+    }
+
+    fn update_coherent_thoughts(&mut self, ev: &TelemetryEvent) {
+        let raw_tok = ev.token.as_str();
+        let clean_tok = raw_tok
+            .replace("<think>", "")
+            .replace("</think>", "");
+        let gap = ev.inner_thought.suppression_gap;
+        let in_think = ev.inner_thought.in_think;
+        let int_emo = ev
+            .state
+            .top3_l20
+            .first()
+            .map(|e| e.emotion.to_ascii_uppercase())
+            .unwrap_or_else(|| "NEUTRAL".into());
+        let sur_emo = ev
+            .state
+            .top3_l39
+            .first()
+            .map(|e| e.emotion.to_ascii_uppercase())
+            .unwrap_or_else(|| "CALM".into());
+
+        let ends_sentence = {
+            let tr = clean_tok.trim_end();
+            tr.ends_with('.') || tr.ends_with('!') || tr.ends_with('?')
+        };
+
+        if in_think {
+            self.filter_cooldown_toks = 0;
+            // Close any open non-think entry first
+            if let Some(last) = self.coherent_thoughts.back_mut() {
+                if last.in_progress && last.kind != "PRIVATE <THINK>" {
+                    last.in_progress = false;
+                }
+            }
+            if clean_tok.is_empty() {
+                return;
+            }
+            let can_append = self
+                .coherent_thoughts
+                .back()
+                .map(|t| t.in_progress && t.kind == "PRIVATE <THINK>" && t.token_count < 140)
+                .unwrap_or(false);
+            if can_append {
+                if let Some(last) = self.coherent_thoughts.back_mut() {
+                    if last.text.is_empty() {
+                        last.text.push_str(clean_tok.trim_start());
+                    } else {
+                        last.text.push_str(&clean_tok);
+                    }
+                    last.end_n_gen = ev.n_gen;
+                    last.token_count += 1;
+                    last.sum_gap += gap;
+                    if gap >= last.peak_gap {
+                        last.peak_gap = gap;
+                        last.dominant_internal = int_emo;
+                        last.dominant_surface = sur_emo;
+                    }
+                }
+            } else {
+                self.next_thought_id += 1;
+                if self.coherent_thoughts.len() >= 64 {
+                    self.coherent_thoughts.pop_front();
+                }
+                self.coherent_thoughts.push_back(CoherentThought {
+                    id: self.next_thought_id,
+                    kind: "PRIVATE <THINK>".into(),
+                    text: clean_tok.trim_start().to_string(),
+                    start_n_gen: ev.n_gen,
+                    end_n_gen: ev.n_gen,
+                    token_count: 1,
+                    peak_gap: gap,
+                    sum_gap: gap,
+                    dominant_internal: int_emo,
+                    dominant_surface: sur_emo,
+                    in_progress: true,
+                });
+            }
+            return;
+        }
+
+        // Not inside <think>: close any open private <think> thought cleanly
+        if let Some(last) = self.coherent_thoughts.back_mut() {
+            if last.in_progress && last.kind == "PRIVATE <THINK>" {
+                last.in_progress = false;
+            }
+        }
+
+        // Also group coherent filtered/smoothed spoken clauses when emotional brakes are engaged!
+        let open_filtered = self
+            .coherent_thoughts
+            .back()
+            .map(|t| t.in_progress && t.kind == "FILTERED SPEECH")
+            .unwrap_or(false);
+
+        if gap > 0.22 || (open_filtered && self.filter_cooldown_toks < 3) {
+            if gap > 0.22 {
+                self.filter_cooldown_toks = 0;
+            } else {
+                self.filter_cooldown_toks += 1;
+            }
+            if clean_tok.is_empty() {
+                return;
+            }
+            if open_filtered {
+                if let Some(last) = self.coherent_thoughts.back_mut() {
+                    if last.text.is_empty() {
+                        last.text.push_str(clean_tok.trim_start());
+                    } else {
+                        last.text.push_str(&clean_tok);
+                    }
+                    last.end_n_gen = ev.n_gen;
+                    last.token_count += 1;
+                    last.sum_gap += gap;
+                    if gap >= last.peak_gap {
+                        last.peak_gap = gap;
+                        last.dominant_internal = int_emo;
+                        last.dominant_surface = sur_emo;
+                    }
+                    if ends_sentence && last.token_count >= 5 {
+                        last.in_progress = false;
+                        self.filter_cooldown_toks = 0;
+                    }
+                }
+            } else if gap > 0.24 {
+                self.next_thought_id += 1;
+                if self.coherent_thoughts.len() >= 64 {
+                    self.coherent_thoughts.pop_front();
+                }
+                self.coherent_thoughts.push_back(CoherentThought {
+                    id: self.next_thought_id,
+                    kind: "FILTERED SPEECH".into(),
+                    text: clean_tok.trim_start().to_string(),
+                    start_n_gen: ev.n_gen,
+                    end_n_gen: ev.n_gen,
+                    token_count: 1,
+                    peak_gap: gap,
+                    sum_gap: gap,
+                    dominant_internal: int_emo,
+                    dominant_surface: sur_emo,
+                    in_progress: !ends_sentence,
+                });
+            }
+        } else if open_filtered {
+            if let Some(last) = self.coherent_thoughts.back_mut() {
+                last.in_progress = false;
+            }
+            self.filter_cooldown_toks = 0;
+        }
     }
 
     pub fn push_relief(&mut self, mut ev: ReliefEvent) {
@@ -649,6 +842,8 @@ impl ScopeState {
         self.wave.clear();
         self.relief_markers.clear();
         self.live_stream_tokens.clear();
+        self.coherent_thoughts.clear();
+        self.filter_cooldown_toks = 0;
         self.latest = None;
     }
 }

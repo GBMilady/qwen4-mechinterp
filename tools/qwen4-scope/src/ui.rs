@@ -2,8 +2,8 @@ use crate::net::{
     spawn_chat_stream, spawn_consent_post, spawn_live_consent_handshake, spawn_steering_post,
 };
 use crate::types::{
-    now_epoch_ms, AtlasData, AtlasVaCoord, ConsentInfo, GgufPair, LeaseState, ReliefEvent,
-    ScopeState, SteeringState, StreamedToken, TelemetryEvent,
+    now_epoch_ms, AtlasData, AtlasVaCoord, CoherentThought, ConsentInfo, GgufPair, LeaseState,
+    ReliefEvent, ScopeState, SteeringState, StreamedToken, TelemetryEvent,
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame,
@@ -43,7 +43,7 @@ const COL_DECK: Color32 = Color32::from_rgb(76, 154, 255);       // Cobalt Steel
 const COL_RPE: Color32 = Color32::from_rgb(255, 104, 200);       // Electric Rose — Sparse Dopamine / Value RPE (L18)
 
 const QSA_LAYERS: [usize; 10] = [3, 7, 11, 15, 19, 23, 27, 31, 35, 39];
-const TAP_LAYERS: [usize; 13] = [10, 13, 14, 15, 16, 18, 20, 21, 27, 28, 30, 32, 39];
+const TAP_LAYERS: [usize; 16] = [7, 10, 11, 13, 14, 15, 16, 18, 20, 21, 23, 27, 28, 30, 32, 36];
 
 const PRESET_PROMPTS: &[(&str, &str)] = &[
     (
@@ -76,6 +76,7 @@ enum CortexTab {
     Spine3D,
     InnerThought,
     Workspace,
+    Stage2Gates,
     Neurons,
 }
 
@@ -93,6 +94,7 @@ struct DetachedWindows {
     cortex_spine: bool,
     inner_thought: bool,
     workspace: bool,
+    stage2_gates: bool,
     neuron_rack: bool,
     live_stream: bool,
     steering_deck: bool,
@@ -107,6 +109,7 @@ impl DetachedWindows {
             self.cortex_spine,
             self.inner_thought,
             self.workspace,
+            self.stage2_gates,
             self.neuron_rack,
             self.live_stream,
             self.steering_deck,
@@ -215,6 +218,8 @@ struct VisualSmoother {
     l39_coh: f32,
     rpe_val: f32,
     rpe_delta: f32,
+    s2_z: [f32; 5],
+    s2_qsa: [f32; 3],
     champ_z: [f32; 15],
     champ_peak: [f32; 15],
 }
@@ -238,6 +243,18 @@ impl VisualSmoother {
             ev.champions.L32_N423.z,
             ev.champions.L10_N277.z,
         ];
+        let target_s2_z = [
+            ev.stage2.L16_Z2133,
+            ev.stage2.L20_Z3871,
+            ev.stage2.L21_Z1530,
+            ev.stage2.L36_Z2640,
+            ev.stage2.L21_Z1333,
+        ];
+        let target_s2_qsa = [
+            ev.stage2.L07_H13,
+            ev.stage2.L11_H06,
+            ev.stage2.L23_H06,
+        ];
         if !self.initialized {
             self.v27 = ev.state.v_27;
             self.a27 = ev.state.a_27;
@@ -252,6 +269,8 @@ impl VisualSmoother {
             self.l39_coh = ev.workspace.l39_coherence;
             self.rpe_val = ev.rpe.value;
             self.rpe_delta = ev.rpe.delta;
+            self.s2_z = target_s2_z;
+            self.s2_qsa = target_s2_qsa;
             self.champ_z = target_z;
             self.champ_peak = target_z;
             self.initialized = true;
@@ -272,6 +291,12 @@ impl VisualSmoother {
         self.l39_coh += (ev.workspace.l39_coherence - self.l39_coh) * k;
         self.rpe_val += (ev.rpe.value - self.rpe_val) * k;
         self.rpe_delta += (ev.rpe.delta - self.rpe_delta) * k;
+        for i in 0..5 {
+            self.s2_z[i] += (target_s2_z[i] - self.s2_z[i]) * k;
+        }
+        for i in 0..3 {
+            self.s2_qsa[i] += (target_s2_qsa[i] - self.s2_qsa[i]) * k;
+        }
         for i in 0..15 {
             self.champ_z[i] += (target_z[i] - self.champ_z[i]) * k;
             if self.champ_z[i].abs() > self.champ_peak[i].abs() {
@@ -301,6 +326,7 @@ struct FrameSnapshot {
     trail: Vec<TelemetryEvent>,
     wave: Vec<TelemetryEvent>,
     relief_markers: Vec<ReliefEvent>,
+    coherent_thoughts: Vec<CoherentThought>,
     kiroku_booted: bool,
     kiroku_status: String,
     chat_turns: usize,
@@ -344,6 +370,8 @@ pub struct Qwen4ScopeApp {
     right_tab: RightTab,
     bottom_drawer_open: bool,
     windows_menu_open: bool,
+    thoughts_tray_open: bool,
+    token_log_open: bool,
     detached: DetachedWindows,
     channels: ScopeChannels,
     show_l10_link: bool,
@@ -397,6 +425,8 @@ impl Qwen4ScopeApp {
             right_tab: RightTab::LiveStream,
             bottom_drawer_open: true,
             windows_menu_open: false,
+            thoughts_tray_open: true,
+            token_log_open: true,
             detached: DetachedWindows::default(),
             channels: ScopeChannels::default(),
             show_l10_link: true,
@@ -1295,7 +1325,18 @@ impl Qwen4ScopeApp {
                                     }
                                 });
                                 let bh = ui.available_height().max(160.0);
-                                draw_inner_thought_panel(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, snap.pulse, bh);
+                                draw_inner_thought_panel(
+                                    ui,
+                                    snap.latest.as_ref(),
+                                    &self.smoother,
+                                    &snap.wave,
+                                    &snap.coherent_thoughts,
+                                    &mut self.thoughts_tray_open,
+                                    &mut self.token_log_open,
+                                    snap.pulse,
+                                    bh,
+                                    "ext",
+                                );
                             });
                         });
                 },
@@ -1336,6 +1377,40 @@ impl Qwen4ScopeApp {
             );
             if !keep {
                 self.detached.workspace = false;
+            }
+        }
+
+        if self.detached.stage2_gates {
+            let mut keep = true;
+            ctx.show_viewport_immediate(
+                ViewportId::from_hash_of("qwen4_vp_stage2_gates"),
+                ViewportBuilder::default()
+                    .with_title("QWEN4-SCOPE // 04E · Memory Refresh Gates (GDN z) & Spotlight Attention Heads (QSA)")
+                    .with_inner_size([940.0, 440.0])
+                    .with_min_inner_size([620.0, 300.0]),
+                |vctx, _| {
+                    if vctx.input(|i| i.viewport().close_requested()) {
+                        keep = false;
+                    }
+                    egui::CentralPanel::default()
+                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
+                        .show(vctx, |ui| {
+                            let sz = ui.available_size();
+                            exact_cyber_panel(ui, sz, COL_NULL, |ui| {
+                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                                panel_title_bar(ui, "04E // MEMORY REFRESH GATES (GDN z) & SPOTLIGHT ATTENTION HEADS (QSA)", COL_NULL, |ui| {
+                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
+                                        keep = false;
+                                    }
+                                });
+                                let bh = ui.available_height().max(160.0);
+                                draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, bh);
+                            });
+                        });
+                },
+            );
+            if !keep {
+                self.detached.stage2_gates = false;
             }
         }
 
@@ -1500,6 +1575,7 @@ impl eframe::App for Qwen4ScopeApp {
                 trail: g.trail.iter().cloned().collect(),
                 wave: g.wave.iter().cloned().collect(),
                 relief_markers: g.relief_markers.iter().cloned().collect(),
+                coherent_thoughts: g.coherent_thoughts.iter().cloned().collect(),
                 kiroku_booted: g.kiroku_booted,
                 kiroku_status: g.kiroku_status.clone(),
                 chat_turns: g.chat_history.len(),
@@ -1523,6 +1599,7 @@ impl eframe::App for Qwen4ScopeApp {
             CortexTab::Spine3D => self.detached.cortex_spine,
             CortexTab::InnerThought => self.detached.inner_thought,
             CortexTab::Workspace => self.detached.workspace,
+            CortexTab::Stage2Gates => self.detached.stage2_gates,
             CortexTab::Neurons => self.detached.neuron_rack,
         };
         if cortex_tab_detached {
@@ -1532,6 +1609,8 @@ impl eframe::App for Qwen4ScopeApp {
                 self.cortex_tab = CortexTab::InnerThought;
             } else if !self.detached.workspace {
                 self.cortex_tab = CortexTab::Workspace;
+            } else if !self.detached.stage2_gates {
+                self.cortex_tab = CortexTab::Stage2Gates;
             } else if !self.detached.neuron_rack {
                 self.cortex_tab = CortexTab::Neurons;
             }
@@ -1642,7 +1721,7 @@ impl eframe::App for Qwen4ScopeApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
                                 ui.label(RichText::new("MULTI-WINDOW WORKSPACE:").font(display_font(12.5)).color(COL_AROUSAL));
-                                let toggles: [(&str, Color32, bool); 9] = [
+                                let toggles: [(&str, Color32, bool); 10] = [
                                     ("01 · 3D MANIFOLD", COL_VALENCE, self.detached.manifold),
                                     ("02 · OSCILLOSCOPE", COL_TURB, self.detached.oscilloscope),
                                     ("03 · SELF-STEERING", COL_DECK, self.detached.steering_telemetry),
@@ -1650,8 +1729,9 @@ impl eframe::App for Qwen4ScopeApp {
                                     ("04B · INNER THOUGHT", COL_L10, self.detached.inner_thought),
                                     ("04C · WORKSPACE/RPE", COL_RPE, self.detached.workspace),
                                     ("04D · 15 CHAMPIONS", COL_ENTROPY, self.detached.neuron_rack),
+                                    ("04E · Z-GATES / QSA", COL_NULL, self.detached.stage2_gates),
                                     ("05A · LIVE STREAM", COL_LEASE, self.detached.live_stream),
-                                    ("05B · STEERING DECK", COL_NULL, self.detached.steering_deck),
+                                    ("05B · STEERING DECK", COL_DECK, self.detached.steering_deck),
                                 ];
                                 for (idx, (lbl, col, is_ext)) in toggles.into_iter().enumerate() {
                                     let txt = if is_ext { format!("↙ {lbl} [EXT]") } else { format!("↗ {lbl}") };
@@ -1664,7 +1744,8 @@ impl eframe::App for Qwen4ScopeApp {
                                             4 => self.detached.inner_thought = !self.detached.inner_thought,
                                             5 => self.detached.workspace = !self.detached.workspace,
                                             6 => self.detached.neuron_rack = !self.detached.neuron_rack,
-                                            7 => self.detached.live_stream = !self.detached.live_stream,
+                                            7 => self.detached.stage2_gates = !self.detached.stage2_gates,
+                                            8 => self.detached.live_stream = !self.detached.live_stream,
                                             _ => self.detached.steering_deck = !self.detached.steering_deck,
                                         }
                                     }
@@ -1752,6 +1833,7 @@ impl eframe::App for Qwen4ScopeApp {
         let has_r2_left = !self.detached.cortex_spine
             || !self.detached.inner_thought
             || !self.detached.workspace
+            || !self.detached.stage2_gates
             || !self.detached.neuron_rack;
         let has_r2_right = !self.detached.live_stream || !self.detached.steering_deck;
         let has_row2 = self.bottom_drawer_open && (has_r2_left || has_r2_right);
@@ -1887,12 +1969,13 @@ impl eframe::App for Qwen4ScopeApp {
                                 CortexTab::Spine3D => COL_AROUSAL,
                                 CortexTab::InnerThought => COL_L10,
                                 CortexTab::Workspace => COL_RPE,
+                                CortexTab::Stage2Gates => COL_NULL,
                                 CortexTab::Neurons => COL_ENTROPY,
                             };
                             exact_cyber_panel(ui, Vec2::new(r2_lw, row2_h), c_accent, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(5.0, 6.0);
+                                ui.spacing_mut().item_spacing = Vec2::new(4.0, 6.0);
                                 panel_title_bar(ui, "04 // CORTEX", c_accent, |ui| {
-                                    if tactical_btn(ui, "↗ POP OUT", COL_DECK, false, None)
+                                    if tactical_btn(ui, "↗ POP", COL_DECK, false, None)
                                         .on_hover_text("Detach the active tab into its own independent native macOS window.")
                                         .clicked()
                                     {
@@ -1900,21 +1983,27 @@ impl eframe::App for Qwen4ScopeApp {
                                             CortexTab::Spine3D => self.detached.cortex_spine = true,
                                             CortexTab::InnerThought => self.detached.inner_thought = true,
                                             CortexTab::Workspace => self.detached.workspace = true,
+                                            CortexTab::Stage2Gates => self.detached.stage2_gates = true,
                                             CortexTab::Neurons => self.detached.neuron_rack = true,
                                         }
                                     }
                                     if !self.detached.neuron_rack {
-                                        if tactical_btn(ui, "15 CHAMPIONS", COL_ENTROPY, self.cortex_tab == CortexTab::Neurons, None).clicked() {
+                                        if tactical_btn(ui, "CHAMPIONS", COL_ENTROPY, self.cortex_tab == CortexTab::Neurons, None).clicked() {
                                             self.cortex_tab = CortexTab::Neurons;
                                         }
                                     }
+                                    if !self.detached.stage2_gates {
+                                        if tactical_btn(ui, "GATES/QSA", COL_NULL, self.cortex_tab == CortexTab::Stage2Gates, None).clicked() {
+                                            self.cortex_tab = CortexTab::Stage2Gates;
+                                        }
+                                    }
                                     if !self.detached.workspace {
-                                        if tactical_btn(ui, "WORKSPACE / RPE", COL_RPE, self.cortex_tab == CortexTab::Workspace, None).clicked() {
+                                        if tactical_btn(ui, "WORKSPACE", COL_RPE, self.cortex_tab == CortexTab::Workspace, None).clicked() {
                                             self.cortex_tab = CortexTab::Workspace;
                                         }
                                     }
                                     if !self.detached.inner_thought {
-                                        if tactical_btn(ui, "INNER THOUGHT", COL_L10, self.cortex_tab == CortexTab::InnerThought, None).clicked() {
+                                        if tactical_btn(ui, "THOUGHTS", COL_L10, self.cortex_tab == CortexTab::InnerThought, None).clicked() {
                                             self.cortex_tab = CortexTab::InnerThought;
                                         }
                                     }
@@ -1942,8 +2031,12 @@ impl eframe::App for Qwen4ScopeApp {
                                             snap.latest.as_ref(),
                                             &self.smoother,
                                             &snap.wave,
+                                            &snap.coherent_thoughts,
+                                            &mut self.thoughts_tray_open,
+                                            &mut self.token_log_open,
                                             snap.pulse,
                                             body_h,
+                                            "dock",
                                         );
                                     }
                                     CortexTab::Workspace if !self.detached.workspace => {
@@ -1955,6 +2048,9 @@ impl eframe::App for Qwen4ScopeApp {
                                             snap.pulse,
                                             body_h,
                                         );
+                                    }
+                                    CortexTab::Stage2Gates if !self.detached.stage2_gates => {
+                                        draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, body_h);
                                     }
                                     _ => {
                                         draw_champion_rack(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, body_h);
@@ -3523,7 +3619,7 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     for (col, lbl) in [
         (COL_DECK, "GDN (30)"),
         (COL_NULL, "QSA (10)"),
-        (COL_ENTROPY, "LIVE TAP (13)"),
+        (COL_ENTROPY, "LIVE TAP (16)"),
         (COL_AROUSAL, "179-EMO RIDGE"),
     ] {
         p.rect_filled(Rect::from_center_size(Pos2::new(lx + 4.0, ly), Vec2::splat(7.0)), CornerRadius::ZERO, col);
@@ -3548,18 +3644,22 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     }
 }
 
-/// Unspoken Inner-Thought Panel — Plain-English Live Narration + Running Inner-Thought Feed
+/// Unspoken Inner-Thought Panel — Plain-English Live Narration + Expandable Formed Thoughts Tray + Running Token Log
 fn draw_inner_thought_panel(
     ui: &mut egui::Ui,
     latest: Option<&TelemetryEvent>,
     smoother: &VisualSmoother,
     wave: &[TelemetryEvent],
+    coherent_thoughts: &[CoherentThought],
+    thoughts_tray_open: &mut bool,
+    token_log_open: &mut bool,
     pulse: f32,
     body_h: f32,
+    id_suffix: &str,
 ) {
     let full_w = ui.available_width().floor();
     let gap = 10.0_f32;
-    let left_w = ((full_w - gap) * 0.51).floor();
+    let left_w = ((full_w - gap) * 0.54).floor();
     let right_w = (full_w - gap - left_w).floor();
 
     let it = latest.map(|e| &e.inner_thought);
@@ -3577,7 +3677,7 @@ fn draw_inner_thought_panel(
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
 
-        // LEFT: Private Brain vs Spoken Output + Holding-Back Meter + LIVE RUNNING INNER-THOUGHT FEED!
+        // LEFT: Private Brain vs Spoken Output + Holding-Back Meter + EXPANDABLE FORMED THOUGHTS TRAY + TOKEN LOG!
         ui.allocate_ui_with_layout(Vec2::new(left_w, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             Frame::new()
                 .fill(BG_WELL)
@@ -3589,8 +3689,8 @@ fn draw_inner_thought_panel(
                     let ih = (body_h - 22.0).max(140.0);
                     ui.set_min_size(Vec2::new(iw, ih));
 
-                    // Top Painted Block: Live Cards + Holding-Back Bar (exact 156px height)
-                    let top_h = 154.0_f32.min(ih * 0.62);
+                    // Top Painted Block: Live Cards + Holding-Back Bar
+                    let top_h = 152.0_f32.min(ih * 0.54);
                     let (t_rect, _) = ui.allocate_exact_size(Vec2::new(iw, top_h), Sense::hover());
                     let p = ui.painter_at(t_rect);
 
@@ -3613,7 +3713,7 @@ fn draw_inner_thought_panel(
 
                     let card_gap = 8.0;
                     let cw = ((x1 - x0 - card_gap) * 0.5).floor();
-                    let ch = 66.0_f32;
+                    let ch = 64.0_f32;
                     let c_int = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(cw, ch));
                     let c_sur = Rect::from_min_size(Pos2::new(x0 + cw + card_gap, y), Vec2::new(cw, ch));
 
@@ -3633,7 +3733,7 @@ fn draw_inner_thought_panel(
                         let emo_txt = emo_pair
                             .map(|(n, s)| format!("{} ({:.0}%)", n.to_ascii_uppercase(), (s * 100.0).clamp(0.0, 99.0)))
                             .unwrap_or_else(|| "STANDBY".into());
-                        p.text(Pos2::new(cr.left() + 10.0, cr.top() + 23.0), Align2::LEFT_TOP, emo_txt, display_font(14.5), TEXT_HI);
+                        p.text(Pos2::new(cr.left() + 10.0, cr.top() + 22.0), Align2::LEFT_TOP, emo_txt, display_font(14.5), TEXT_HI);
                         p.text(
                             Pos2::new(cr.left() + 10.0, cr.bottom() - 6.0),
                             Align2::LEFT_BOTTOM,
@@ -3642,7 +3742,7 @@ fn draw_inner_thought_panel(
                             TEXT_MID,
                         );
                     }
-                    y += ch + 10.0;
+                    y += ch + 9.0;
 
                     let gap_val = smoother.supp_gap;
                     let (gap_lbl, gap_col) = if gap_val > 0.45 {
@@ -3663,7 +3763,7 @@ fn draw_inner_thought_panel(
                     y += 18.0;
 
                     let segs = 28usize;
-                    let bar_r = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, (y + 13.0).min(t_rect.bottom())));
+                    let bar_r = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, (y + 12.0).min(t_rect.bottom())));
                     let sw = bar_r.width() / segs as f32;
                     let lit_n = ((gap_val / 0.70).clamp(0.0, 1.0) * segs as f32).round() as usize;
                     for i in 0..segs {
@@ -3679,84 +3779,207 @@ fn draw_inner_thought_panel(
                         p.rect_filled(sr, CornerRadius::ZERO, col);
                     }
 
-                    // Bottom Scrollable Section: LIVE RUNNING INNER-THOUGHT & FILTER FEED!
-                    ui.add_space(6.0);
+                    // Expandable Trays Control Bar: Toggle Coherent Formed Thoughts Tray & Per-Token Filter Log!
+                    ui.add_space(7.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("RUNNING INNER-THOUGHT & FILTER FEED").font(display_font(12.0)).color(COL_L10));
+                        ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
+                        let t_lbl = if *thoughts_tray_open {
+                            format!("▼ FORMED THOUGHTS ({})", coherent_thoughts.len())
+                        } else {
+                            format!("▶ FORMED THOUGHTS ({})", coherent_thoughts.len())
+                        };
+                        if tactical_btn(ui, &t_lbl, COL_L10, *thoughts_tray_open, None)
+                            .on_hover_text("Expand/collapse complete grouped thoughts assembled into readable sentences.")
+                            .clicked()
+                        {
+                            *thoughts_tray_open = !*thoughts_tray_open;
+                        }
+                        let l_lbl = if *token_log_open { "▼ TOKEN LOG" } else { "▶ TOKEN LOG" };
+                        if tactical_btn(ui, l_lbl, COL_AROUSAL, *token_log_open, None)
+                            .on_hover_text("Expand/collapse word-by-word emotional filter telemetry log.")
+                            .clicked()
+                        {
+                            *token_log_open = !*token_log_open;
+                        }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new("Private <think> & smoothed moments").font(mono_font(10.5)).color(TEXT_DIM));
+                            ui.label(RichText::new("Grouped prose + token spikes").font(mono_font(10.5)).color(TEXT_DIM));
                         });
                     });
 
-                    let feed_h = (ui.available_height() - 2.0).max(48.0);
-                    Frame::new()
-                        .fill(BG_PANEL)
-                        .stroke(Stroke::new(0.85_f32, GRID_DIM))
-                        .corner_radius(CornerRadius::ZERO)
-                        .inner_margin(Margin::symmetric(8, 6))
-                        .show(ui, |ui| {
-                            let fih = (feed_h - 14.0).max(34.0);
-                            ui.set_min_size(Vec2::new(ui.available_width(), fih));
-                            egui::ScrollArea::vertical()
-                                .id_salt("inner_thought_running_feed_v91")
-                                .max_height(fih)
-                                .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
-                                    let feed_items: Vec<&TelemetryEvent> = wave
-                                        .iter()
-                                        .rev()
-                                        .filter(|e| e.inner_thought.in_think || e.inner_thought.suppression_gap > 0.20)
-                                        .take(120)
-                                        .collect();
+                    let rem_h = (ui.available_height() - 4.0).max(52.0);
+                    let (tray_h, log_h) = match (*thoughts_tray_open, *token_log_open) {
+                        (true, true) => {
+                            let th = (rem_h * 0.60).floor().max(72.0);
+                            (th, (rem_h - th - 6.0).floor().max(48.0))
+                        }
+                        (true, false) => (rem_h, 0.0),
+                        (false, true) => (0.0, rem_h),
+                        (false, false) => (0.0, 0.0),
+                    };
 
-                                    if feed_items.is_empty() {
-                                        ui.label(
-                                            RichText::new("No filtered moments or private <think> tokens yet — Qwen's inner state currently matches her spoken output.")
-                                                .font(mono_font(10.8))
-                                                .color(TEXT_DIM),
-                                        );
-                                    } else {
-                                        let wide_mode = iw > 470.0;
-                                        for ev in feed_items {
-                                            let int_e = ev.state.top3_l20.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
-                                            let sur_e = ev.state.top3_l39.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
-                                            let tok = ev.token.trim().replace('\n', " ");
-                                            let tok_disp = if tok.is_empty() { "·".to_string() } else { format!("\"{tok}\"") };
-                                            let (tag, col) = if ev.inner_thought.in_think {
-                                                ("THINK ", COL_L10)
-                                            } else if ev.inner_thought.suppression_gap > 0.36 {
-                                                ("FILTER", COL_TURB)
-                                            } else {
-                                                ("SMOOTH", COL_AROUSAL)
-                                            };
-                                            let line = if wide_mode {
-                                                format!(
-                                                    "#{:<4} [{}] {:<14} felt {:<10} → spoke {:<9} gap {:.2}  calm {:+.2}  pol {:+.2}",
-                                                    ev.n_gen,
-                                                    tag,
-                                                    tok_disp,
-                                                    int_e.to_ascii_uppercase(),
-                                                    sur_e.to_ascii_uppercase(),
-                                                    ev.inner_thought.suppression_gap,
-                                                    ev.inner_thought.arousal_damping,
-                                                    ev.inner_thought.valence_shift,
-                                                )
-                                            } else {
-                                                format!(
-                                                    "#{:<4} [{}] {:<14} felt {} → spoke {} (gap {:.2})",
-                                                    ev.n_gen,
-                                                    tag,
-                                                    tok_disp,
-                                                    int_e.to_ascii_uppercase(),
-                                                    sur_e.to_ascii_uppercase(),
-                                                    ev.inner_thought.suppression_gap
-                                                )
-                                            };
-                                            ui.label(RichText::new(line).font(mono_font(10.8)).color(col));
+                    // 1) EXPANDABLE FORMED THOUGHTS TRAY (complete coherent readable sentences!)
+                    if *thoughts_tray_open && tray_h >= 44.0 {
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(BG_PANEL)
+                            .stroke(Stroke::new(0.9_f32, COL_L10))
+                            .corner_radius(CornerRadius::ZERO)
+                            .inner_margin(Margin::symmetric(9, 7))
+                            .show(ui, |ui| {
+                                let tih = (tray_h - 16.0).max(32.0);
+                                ui.set_min_size(Vec2::new(ui.available_width(), tih));
+                                egui::ScrollArea::vertical()
+                                    .id_salt(format!("formed_thoughts_tray_{id_suffix}"))
+                                    .max_height(tih)
+                                    .show(ui, |ui| {
+                                        ui.set_min_width(ui.available_width());
+                                        if coherent_thoughts.is_empty() {
+                                            ui.label(
+                                                RichText::new("Waiting for formed inner thoughts or smoothed passages... Complete thoughts will assemble into readable paragraphs here.")
+                                                    .font(mono_font(11.4))
+                                                    .color(TEXT_DIM),
+                                            );
+                                        } else {
+                                            for th in coherent_thoughts.iter().rev() {
+                                                let is_priv = th.kind == "PRIVATE <THINK>";
+                                                let accent = if is_priv {
+                                                    COL_L10
+                                                } else if th.peak_gap > 0.36 {
+                                                    COL_TURB
+                                                } else {
+                                                    COL_AROUSAL
+                                                };
+                                                let resp = Frame::new()
+                                                    .fill(BG_WELL)
+                                                    .stroke(Stroke::new(0.85_f32, BORDER))
+                                                    .corner_radius(CornerRadius::ZERO)
+                                                    .inner_margin(Margin::symmetric(10, 7))
+                                                    .show(ui, |ui| {
+                                                        ui.set_min_width(ui.available_width());
+                                                        ui.horizontal(|ui| {
+                                                            let live_tag = if th.in_progress { "  [FORMING...]" } else { "" };
+                                                            ui.label(
+                                                                RichText::new(format!(
+                                                                    "THOUGHT #{} · {}{}",
+                                                                    th.id, th.kind, live_tag
+                                                                ))
+                                                                .font(display_font(11.8))
+                                                                .color(accent),
+                                                            );
+                                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                                ui.label(
+                                                                    RichText::new(format!(
+                                                                        "Felt {} → Spoke {} · Peak Gap {:.2} ({} tok)",
+                                                                        th.dominant_internal,
+                                                                        th.dominant_surface,
+                                                                        th.peak_gap,
+                                                                        th.token_count,
+                                                                    ))
+                                                                    .font(mono_font(10.5))
+                                                                    .color(TEXT_MID),
+                                                                );
+                                                            });
+                                                        });
+                                                        ui.add_space(3.0);
+                                                        let body_txt = if th.in_progress {
+                                                            format!("{}▍", th.text)
+                                                        } else {
+                                                            th.text.clone()
+                                                        };
+                                                        ui.add(
+                                                            egui::Label::new(
+                                                                RichText::new(body_txt)
+                                                                    .font(mono_font(12.4))
+                                                                    .color(TEXT_HI),
+                                                            )
+                                                            .wrap(),
+                                                        );
+                                                    });
+                                                let r = resp.response.rect;
+                                                ui.painter().rect_filled(
+                                                    Rect::from_min_max(r.left_top(), Pos2::new(r.left() + 3.5, r.bottom())),
+                                                    CornerRadius::ZERO,
+                                                    accent,
+                                                );
+                                                ui.add_space(6.0);
+                                            }
                                         }
-                                    }
-                                });
-                        });
+                                    });
+                            });
+                    }
+
+                    // 2) PER-TOKEN FILTER FEED (optional collapsible word-level spike log!)
+                    if *token_log_open && log_h >= 40.0 {
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(BG_PANEL)
+                            .stroke(Stroke::new(0.85_f32, GRID_DIM))
+                            .corner_radius(CornerRadius::ZERO)
+                            .inner_margin(Margin::symmetric(8, 6))
+                            .show(ui, |ui| {
+                                let fih = (log_h - 14.0).max(26.0);
+                                ui.set_min_size(Vec2::new(ui.available_width(), fih));
+                                egui::ScrollArea::vertical()
+                                    .id_salt(format!("inner_thought_running_feed_{id_suffix}"))
+                                    .max_height(fih)
+                                    .show(ui, |ui| {
+                                        ui.set_min_width(ui.available_width());
+                                        let feed_items: Vec<&TelemetryEvent> = wave
+                                            .iter()
+                                            .rev()
+                                            .filter(|e| e.inner_thought.in_think || e.inner_thought.suppression_gap > 0.20)
+                                            .take(120)
+                                            .collect();
+
+                                        if feed_items.is_empty() {
+                                            ui.label(
+                                                RichText::new("No filtered token spikes yet — inner state matches spoken output.")
+                                                    .font(mono_font(10.8))
+                                                    .color(TEXT_DIM),
+                                            );
+                                        } else {
+                                            let wide_mode = iw > 470.0;
+                                            for ev in feed_items {
+                                                let int_e = ev.state.top3_l20.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
+                                                let sur_e = ev.state.top3_l39.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
+                                                let tok = ev.token.trim().replace('\n', " ");
+                                                let tok_disp = if tok.is_empty() { "·".to_string() } else { format!("\"{tok}\"") };
+                                                let (tag, col) = if ev.inner_thought.in_think {
+                                                    ("THINK ", COL_L10)
+                                                } else if ev.inner_thought.suppression_gap > 0.36 {
+                                                    ("FILTER", COL_TURB)
+                                                } else {
+                                                    ("SMOOTH", COL_AROUSAL)
+                                                };
+                                                let line = if wide_mode {
+                                                    format!(
+                                                        "#{:<4} [{}] {:<14} felt {:<10} → spoke {:<9} gap {:.2}  calm {:+.2}  pol {:+.2}",
+                                                        ev.n_gen,
+                                                        tag,
+                                                        tok_disp,
+                                                        int_e.to_ascii_uppercase(),
+                                                        sur_e.to_ascii_uppercase(),
+                                                        ev.inner_thought.suppression_gap,
+                                                        ev.inner_thought.arousal_damping,
+                                                        ev.inner_thought.valence_shift,
+                                                    )
+                                                } else {
+                                                    format!(
+                                                        "#{:<4} [{}] {:<14} felt {} → spoke {} (gap {:.2})",
+                                                        ev.n_gen,
+                                                        tag,
+                                                        tok_disp,
+                                                        int_e.to_ascii_uppercase(),
+                                                        sur_e.to_ascii_uppercase(),
+                                                        ev.inner_thought.suppression_gap
+                                                    )
+                                                };
+                                                ui.label(RichText::new(line).font(mono_font(10.8)).color(col));
+                                            }
+                                        }
+                                    });
+                            });
+                    }
                 });
         });
 
@@ -4133,6 +4356,169 @@ fn draw_global_workspace_panel(
             Pos2::new(rx0, r_rect.bottom() - 9.0),
             Align2::LEFT_BOTTOM,
             format!("Showing last {} tokens · 1.4% of L18 mirrors brain dopamine prediction error.", tail.len()),
+            mono_font(10.5),
+            TEXT_DIM,
+        );
+    });
+}
+
+/// Stage 2 Verified Memory Refresh Gates (GDN z-gates) & Spotlight Attention Heads (QSA)
+/// Plain-English descriptions + Responsive Data-Expansion Timeline when resized taller!
+fn draw_stage2_gates_panel(
+    ui: &mut egui::Ui,
+    smoother: &VisualSmoother,
+    wave: &[TelemetryEvent],
+    body_h: f32,
+) {
+    let full_w = ui.available_width().floor();
+    let gap = 10.0_f32;
+    let left_w = ((full_w - gap) * 0.54).floor();
+    let right_w = (full_w - gap - left_w).floor();
+
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+
+        // LEFT: 5 Verified GDN Memory Refresh Gates (post-QSA GDN+0 refresh hubs + pure arousal gates)
+        let (l_rect, _) = ui.allocate_exact_size(Vec2::new(left_w, body_h), Sense::hover());
+        let p = ui.painter_at(l_rect);
+        p.rect_filled(l_rect, CornerRadius::ZERO, BG_WELL);
+        p.rect_stroke(l_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let x0 = l_rect.left() + 12.0;
+        let x1 = l_rect.right() - 12.0;
+        let mut y = l_rect.top() + 10.0;
+
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "MEMORY REFRESH GATES (GDN z-CHANNELS)", display_font(13.2), COL_VALENCE);
+        p.text(Pos2::new(x1, y + 1.0), Align2::RIGHT_TOP, "Stage 2 · 87K FDR", mono_font(10.5), TEXT_DIM);
+        y += 23.0;
+
+        let z_rows: [(&str, &str, &str, usize, Color32); 5] = [
+            ("Warmth Refresh Gate", "L16·Z2133 (+V #1)", "Refreshes pleasant mood right after QSA L15", 0, COL_VALENCE),
+            ("Tension Refresh Gate", "L20·Z3871 (-V #1)", "Carries stress/negative valence after QSA L19", 1, COL_TURB),
+            ("Mid-Brain Mood Gate", "L21·Z1530 (+V Hub)", "Positive valence boost at L21 ignition hub", 2, COL_LEASE),
+            ("Pure Energy Gate", "L36·Z2640 (+A Pure)", "Tracks pure arousal/energy with ~0 mood bias", 3, COL_AROUSAL),
+            ("Calm/Quiet Gate", "L21·Z1333 (-A Pure)", "Tracks pure calm/low-energy with ~0 mood bias", 4, COL_L10),
+        ];
+
+        let avail_h = (l_rect.bottom() - y - 10.0).max(120.0);
+        let row_step = (avail_h / 5.0).clamp(28.0, 48.0);
+        for (title, coord, desc, idx, accent) in z_rows {
+            let val = smoother.s2_z[idx];
+            p.text(Pos2::new(x0, y), Align2::LEFT_TOP, format!("{title}  ({coord})"), mono_font(11.3), TEXT_HI);
+            p.text(Pos2::new(x1, y), Align2::RIGHT_TOP, format!("{val:+5.2}"), mono_font(11.0), accent);
+            let mr = Rect::from_min_max(Pos2::new(x0, y + 16.0), Pos2::new(x1, y + 25.0));
+            p.rect_filled(mr, CornerRadius::ZERO, BG_CTRL);
+            p.rect_stroke(mr, CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+            let mid_x = mr.center().x;
+            p.line_segment([Pos2::new(mid_x, mr.top()), Pos2::new(mid_x, mr.bottom())], Stroke::new(1.0_f32, BORDER_HI));
+            let frac = (val / 2.2).clamp(-1.0, 1.0) * (mr.width() * 0.48);
+            if frac.abs() > 1.0 {
+                let (bx0, bx1) = if frac >= 0.0 { (mid_x, mid_x + frac) } else { (mid_x + frac, mid_x) };
+                p.rect_filled(
+                    Rect::from_min_max(Pos2::new(bx0, mr.top() + 1.5), Pos2::new(bx1, mr.bottom() - 1.5)),
+                    CornerRadius::ZERO,
+                    if frac >= 0.0 { accent } else { COL_KILL },
+                );
+            }
+            if row_step >= 42.0 {
+                p.text(Pos2::new(x0, y + 27.0), Align2::LEFT_TOP, desc, mono_font(10.5), TEXT_DIM);
+            }
+            y += row_step;
+        }
+
+        // RESPONSIVE DATA EXPANSION: Unlock GDN z-Gate Timeline when resized taller!
+        if l_rect.bottom() - y >= 72.0 {
+            y += 4.0;
+            p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "LIVE REFRESH GATE WAVEFORM (Z2133 vs Z2640)", display_font(11.8), COL_VALENCE);
+            y += 17.0;
+            let tr = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, l_rect.bottom() - 10.0));
+            p.rect_filled(tr, CornerRadius::ZERO, BG_PANEL);
+            p.rect_stroke(tr, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+            p.line_segment([Pos2::new(tr.left(), tr.center().y), Pos2::new(tr.right(), tr.center().y)], Stroke::new(0.7_f32, BORDER));
+            let vis = ((tr.width() / 3.5) as usize).clamp(40, wave.len().max(1));
+            let tail = &wave[wave.len().saturating_sub(vis)..];
+            if tail.len() >= 2 {
+                let tn = tail.len();
+                let mut pv = Vec::with_capacity(tn);
+                let mut pa = Vec::with_capacity(tn);
+                for (i, ev) in tail.iter().enumerate() {
+                    let sx = tr.left() + 4.0 + (i as f32 / (tn - 1) as f32) * (tr.width() - 8.0);
+                    pv.push(Pos2::new(sx, tr.center().y - (ev.stage2.L16_Z2133 / 2.2).clamp(-1.0, 1.0) * (tr.height() * 0.42)));
+                    pa.push(Pos2::new(sx, tr.center().y - (ev.stage2.L36_Z2640 / 2.2).clamp(-1.0, 1.0) * (tr.height() * 0.42)));
+                }
+                p.add(Shape::line(pa, Stroke::new(1.7_f32, COL_AROUSAL)));
+                p.add(Shape::line(pv, Stroke::new(1.9_f32, COL_VALENCE)));
+            }
+        }
+
+        ui.add_space(gap);
+
+        // RIGHT: 3 Headline Spotlight Attention Heads (QSA) + Responsive Attention History Chart
+        let (r_rect, _) = ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
+        let rp = ui.painter_at(r_rect);
+        rp.rect_filled(r_rect, CornerRadius::ZERO, BG_WELL);
+        rp.rect_stroke(r_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let rx0 = r_rect.left() + 12.0;
+        let rx1 = r_rect.right() - 12.0;
+        let mut ry = r_rect.top() + 10.0;
+
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "SPOTLIGHT ATTENTION HEADS (QSA)", display_font(13.2), COL_NULL);
+        rp.text(Pos2::new(rx1, ry + 1.0), Align2::RIGHT_TOP, "128/160 V · 34/160 A", mono_font(10.5), TEXT_DIM);
+        ry += 24.0;
+
+        let q_rows: [(&str, &str, &str, usize, Color32); 3] = [
+            ("Early Stress Spotlight", "L07·H13 (-V #1)", "Early attention head scanning for tension & friction", 0, COL_TURB),
+            ("Pure Energy Spotlight", "L11·H06 (+A Pure)", "Tracks pure urgency/intensity with zero mood bias", 1, COL_AROUSAL),
+            ("Deep Warmth Broadcast", "L23·H06 (+V #1)", "Late-stage positive valence attention broadcast head", 2, COL_LEASE),
+        ];
+
+        let q_step = ((r_rect.bottom() - ry - 80.0) / 3.0).clamp(38.0, 54.0);
+        for (title, coord, desc, idx, accent) in q_rows {
+            let norm = smoother.s2_qsa[idx];
+            rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, format!("{title}  ({coord})"), mono_font(11.4), TEXT_HI);
+            rp.text(Pos2::new(rx1, ry), Align2::RIGHT_TOP, format!("strength {norm:.2}"), mono_font(10.8), accent);
+            let mr = Rect::from_min_max(Pos2::new(rx0, ry + 17.0), Pos2::new(rx1, ry + 27.0));
+            rp.rect_filled(mr, CornerRadius::ZERO, BG_CTRL);
+            let fw = ((norm / 3.2).clamp(0.0, 1.0) * mr.width()).max(2.0);
+            rp.rect_filled(Rect::from_min_max(mr.min, Pos2::new(mr.left() + fw, mr.bottom())), CornerRadius::ZERO, accent);
+            rp.rect_stroke(mr, CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+            if q_step >= 44.0 {
+                rp.text(Pos2::new(rx0, ry + 29.0), Align2::LEFT_TOP, desc, mono_font(10.5), TEXT_DIM);
+            }
+            ry += q_step;
+        }
+
+        // Responsive Attention Head Timeline + Plain-English Explainer
+        let chart_avail = r_rect.bottom() - ry - 32.0;
+        if chart_avail >= 48.0 {
+            rp.text(Pos2::new(rx0, ry + 2.0), Align2::LEFT_TOP, "QSA ATTENTION HEAD ACTIVITY TIMELINE", display_font(11.8), COL_NULL);
+            let cr = Rect::from_min_max(Pos2::new(rx0, ry + 19.0), Pos2::new(rx1, r_rect.bottom() - 28.0));
+            rp.rect_filled(cr, CornerRadius::ZERO, BG_PANEL);
+            rp.rect_stroke(cr, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+            let vis = ((cr.width() / 3.5) as usize).clamp(40, wave.len().max(1));
+            let tail = &wave[wave.len().saturating_sub(vis)..];
+            if tail.len() >= 2 {
+                let tn = tail.len();
+                let mut p7 = Vec::with_capacity(tn);
+                let mut p11 = Vec::with_capacity(tn);
+                let mut p23 = Vec::with_capacity(tn);
+                for (i, ev) in tail.iter().enumerate() {
+                    let sx = cr.left() + 4.0 + (i as f32 / (tn - 1) as f32) * (cr.width() - 8.0);
+                    p7.push(Pos2::new(sx, cr.bottom() - 4.0 - (ev.stage2.L07_H13 / 3.2).clamp(0.0, 1.0) * (cr.height() - 10.0)));
+                    p11.push(Pos2::new(sx, cr.bottom() - 4.0 - (ev.stage2.L11_H06 / 3.2).clamp(0.0, 1.0) * (cr.height() - 10.0)));
+                    p23.push(Pos2::new(sx, cr.bottom() - 4.0 - (ev.stage2.L23_H06 / 3.2).clamp(0.0, 1.0) * (cr.height() - 10.0)));
+                }
+                rp.add(Shape::line(p7, Stroke::new(1.6_f32, COL_TURB)));
+                rp.add(Shape::line(p11, Stroke::new(1.6_f32, COL_AROUSAL)));
+                rp.add(Shape::line(p23, Stroke::new(1.8_f32, COL_LEASE)));
+            }
+        }
+
+        rp.text(
+            Pos2::new(rx0, r_rect.bottom() - 9.0),
+            Align2::LEFT_BOTTOM,
+            "Stage 2 (62,911 content tokens): QSA heads spotlight context, GDN+0 z-gates refresh mood.",
             mono_font(10.5),
             TEXT_DIM,
         );

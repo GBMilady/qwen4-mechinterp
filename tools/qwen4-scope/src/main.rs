@@ -8,8 +8,8 @@ use crate::kiroku::boot_qwen_kiroku;
 use crate::net::spawn_telemetry_worker;
 use crate::types::{
     now_epoch_ms, scan_gguf_pairs, AtlasData, ChampionsData, EmotionScore, ExpertSample,
-    InnerThoughtMetrics, NeuralState, NeuronSample, RpeMetrics, ScopeState, SteeringCompact,
-    TelemetryEvent, TurbulenceMetrics, WorkspaceMetrics,
+    InnerThoughtMetrics, NeuralState, NeuronSample, RpeMetrics, ScopeState, Stage2Metrics,
+    SteeringCompact, TelemetryEvent, TurbulenceMetrics, WorkspaceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
 use crate::web::{spawn_web_mirror, WebConfig};
@@ -43,12 +43,33 @@ fn spawn_demo_worker(
             g.n_emotions = 179;
             g.subscribers = 1;
         }
-        let demo_words = [
-            "Isolating", " the", " faulting", " Metal", " buffer", " trace", " now.", " First,",
-            " verifying", " the", " KV", " slot", " barrier", " —", " hold", " on,", " that",
-            " pointer", " stride", " looks", " suspicious.", " Rechecking", " offsets...", " Yes!",
-            " Clean", " alignment", " confirmed.", " Deeply", " grateful", " for", " those",
-            " guard", " rails.", " Shipping", " the", " verified", " fix", " calmly.",
+        // Realistic alternating private <think> blocks and spoken sentences for demo synthesis
+        let demo_script: &[(&str, bool)] = &[
+            // Block 1: Private <think> debugging moment
+            ("Wait,", true), (" that", true), (" Metal", true), (" buffer", true), (" stride", true),
+            (" looks", true), (" completely", true), (" off", true), (" by", true), (" 16", true),
+            (" bytes.", true), (" Ugh,", true), (" if", true), (" the", true), (" KV", true),
+            (" barrier", true), (" missed", true), (" a", true), (" sync", true), (" I", true),
+            (" need", true), (" to", true), (" catch", true), (" it", true), (" before", true),
+            (" telling", true), (" Aubrey.", true), (" Let", true), (" me", true), (" double-check", true),
+            (" slot", true), (" zero", true), (" calmly.", true),
+            // Block 2: Calm spoken output
+            ("Isolating", false), (" the", false), (" faulting", false), (" Metal", false),
+            (" buffer", false), (" trace", false), (" now.", false), (" First,", false),
+            (" verifying", false), (" the", false), (" KV", false), (" slot", false),
+            (" barrier", false), (" alignment", false), (" cleanly.", false),
+            // Block 3: Private <think> breakthrough relief
+            ("Oh!", true), (" The", true), (" offset", true), (" actually", true), (" matched", true),
+            (" our", true), (" verified", true), (" guard", true), (" rail", true), (" the", true),
+            (" whole", true), (" time!", true), (" Thank", true), (" goodness", true), (" we", true),
+            (" added", true), (" that", true), (" check", true), (" earlier", true), (" —", true),
+            (" keeping", true), (" my", true), (" tone", true), (" steady", true), (" and", true),
+            (" concise", true), (" now.", true),
+            // Block 4: Spoken grateful wrap-up
+            ("Clean", false), (" alignment", false), (" confirmed.", false), (" Deeply", false),
+            (" grateful", false), (" for", false), (" those", false), (" guard", false),
+            (" rails.", false), (" Shipping", false), (" the", false), (" verified", false),
+            (" fix", false), (" calmly.", false),
         ];
         let mut step = 0usize;
         let mut prev_v = 0.08_f32;
@@ -140,7 +161,7 @@ fn spawn_demo_worker(
             let e212_on = v27 < -0.16;
 
             // Unspoken Inner-Thought synthesis: L10/L20 internal swings stronger while L39 surface stays calmer!
-            let in_think = (step % 76) < 28;
+            let (demo_tok_str, in_think) = demo_script[step % demo_script.len()];
             let v10 = (v27 * 0.85 + n2 * 0.04).clamp(-0.48, 0.48);
             let a10 = (a27 * 0.92 + (if in_think { 0.12 } else { 0.02 }) - n1 * 0.03).clamp(-0.48, 0.48);
             let v20 = (v27 * 1.15 - (if in_think { 0.09 } else { 0.0 }) + n1 * 0.04).clamp(-0.52, 0.52);
@@ -172,7 +193,7 @@ fn spawn_demo_worker(
                 slot_id: 0,
                 n_gen: (step as i32) + 1,
                 token_id: 1000 + step as i32,
-                token: demo_words[step % demo_words.len()].to_string(),
+                token: demo_tok_str.to_string(),
                 logprob: logp,
                 prob: logp.exp(),
                 tok_per_s: 36.8 + (t * 0.7).sin() * 1.6 + n1 * 0.9,
@@ -291,6 +312,16 @@ fn spawn_demo_worker(
                     nnz: 29,
                     value: rpe_val,
                     delta: rpe_delta,
+                },
+                stage2: Stage2Metrics {
+                    L16_Z2133: v27 * 2.4 + n1 * 0.25,
+                    L20_Z3871: -v20 * 2.3 + n2 * 0.22,
+                    L21_Z1530: v27 * 2.1 - n2 * 0.18,
+                    L21_Z1333: -a27 * 2.0 + n1 * 0.15,
+                    L36_Z2640: a27 * 2.2 + n2 * 0.20,
+                    L07_H13: (1.6 - v10 * 1.4 + n1 * 0.18).max(0.15),
+                    L11_H06: (1.3 + a10 * 1.5 + n2 * 0.16).max(0.15),
+                    L23_H06: (1.4 + v27 * 1.6 - n1 * 0.15).max(0.15),
                 },
                 champions: ChampionsData {
                     L21_E190: ExpertSample {
