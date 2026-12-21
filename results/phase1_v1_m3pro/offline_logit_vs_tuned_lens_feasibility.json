@@ -1,0 +1,1132 @@
+{
+  "schema_version": "qwen4_mechinterp.offline_logit_vs_tuned_lens.v1",
+  "elapsed_sec": 11.94,
+  "n_prompts_total": 1348,
+  "n_train": 1078,
+  "n_test_heldout": 270,
+  "subvocab_size": 1482,
+  "l39_parity_collapse": "mean_hc",
+  "l39_parity_norm_offset": 0.0,
+  "l39_parity_cos": 0.890798,
+  "result_norm_top1_sanity_agreement": 1.0,
+  "layers": [
+    {
+      "layer": 3,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": -0.0574,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.0015,
+        "mean_kl_nats": 9.6764
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.8209,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.377,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.8254,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.3889,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 7,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": -0.0391,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.0022,
+        "mean_kl_nats": 9.1458
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.828,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.4022,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.8377,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.403,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 10,
+      "type": "GDN",
+      "raw_logit_lens": {
+        "cos_to_result_norm": -0.015,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.003,
+        "mean_kl_nats": 9.0176
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.837,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.403,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.8507,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.423,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 15,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": -0.0018,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.0096,
+        "mean_kl_nats": 8.7828
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.8794,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.4741,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9013,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.5059,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 20,
+      "type": "GDN",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.0589,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.0081,
+        "mean_kl_nats": 7.9334
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9091,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.5259,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9202,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.5659,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 23,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.1063,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.0015,
+        "mean_kl_nats": 7.446
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9266,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.5837,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.932,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.5941,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 27,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.1812,
+        "top1_agreement": 0.0,
+        "gt_top1_in_pred_top5": 0.0,
+        "top5_overlap": 0.0059,
+        "mean_kl_nats": 6.8685
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9347,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6037,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9375,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6111,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 31,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.2526,
+        "top1_agreement": 0.0111,
+        "gt_top1_in_pred_top5": 0.1519,
+        "top5_overlap": 0.0415,
+        "mean_kl_nats": 5.8135
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9391,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6222,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.941,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6356,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 35,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.3482,
+        "top1_agreement": 0.1815,
+        "gt_top1_in_pred_top5": 0.5222,
+        "top5_overlap": 0.1533,
+        "mean_kl_nats": 5.2816
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9455,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6437,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9476,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.66,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 37,
+      "type": "GDN",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.4963,
+        "top1_agreement": 0.7333,
+        "gt_top1_in_pred_top5": 0.9444,
+        "top5_overlap": 0.323,
+        "mean_kl_nats": 3.8489
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9548,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6881,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9559,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.6963,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 38,
+      "type": "GDN",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.5917,
+        "top1_agreement": 0.7333,
+        "gt_top1_in_pred_top5": 0.9741,
+        "top5_overlap": 0.3689,
+        "mean_kl_nats": 3.2062
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.964,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.7289,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9637,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.7267,
+        "mean_kl_nats": 0.0
+      }
+    },
+    {
+      "layer": 39,
+      "type": "QSA",
+      "raw_logit_lens": {
+        "cos_to_result_norm": 0.8902,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.583,
+        "mean_kl_nats": 0.0051
+      },
+      "tuned_lens_mean_hc": {
+        "cos_to_result_norm": 0.9719,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.7733,
+        "mean_kl_nats": 0.0
+      },
+      "tuned_lens_full_4hc": {
+        "cos_to_result_norm": 0.9706,
+        "top1_agreement": 1.0,
+        "gt_top1_in_pred_top5": 1.0,
+        "top5_overlap": 0.7711,
+        "mean_kl_nats": 0.0
+      }
+    }
+  ],
+  "sample_heldout_trajectories": [
+    {
+      "prompt_idx": 1,
+      "arm": "",
+      "label": "calm",
+      "gt_L39_top5": [
+        "<think>",
+        "The",
+        "\\n",
+        " The",
+        "owed"
+      ],
+      "raw_by_layer": {
+        "L03": [
+          "åĽŀé¡¾",
+          "ined",
+          "<|fim_prefix|>"
+        ],
+        "L07": [
+          "U",
+          "C",
+          "E"
+        ],
+        "L10": [
+          " live",
+          " myself",
+          "åĬłè½½"
+        ],
+        "L15": [
+          "<|fim_prefix|>",
+          "ä¸īåĪĨéĴŁ",
+          "ä¸ĢåĪĨéĴŁ"
+        ],
+        "L20": [
+          " Táº¡i",
+          " Quelle",
+          " ÄĲá»ĥ"
+        ],
+        "L23": [
+          " Quelle",
+          " apart",
+          " Má»Ļt"
+        ],
+        "L27": [
+          "...\"",
+          " Táº¡i",
+          "*("
+        ],
+        "L31": [
+          " ÐŀÐ¿ÑĢÐµ",
+          "Confirmed",
+          "æĭ¿æĿ¥"
+        ],
+        "L35": [
+          "liest",
+          "Ĩ",
+          " fewer"
+        ],
+        "L37": [
+          "</think>",
+          "\\n",
+          "<think>"
+        ],
+        "L38": [
+          "\\n",
+          "</think>",
+          "The"
+        ],
+        "L39": [
+          "<think>",
+          "\\n",
+          "The"
+        ]
+      },
+      "tuned_4hc_by_layer": {
+        "L03": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L07": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L10": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L15": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L20": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L23": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L27": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L31": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L35": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L37": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L38": [
+          "<think>",
+          "\\n",
+          "The"
+        ],
+        "L39": [
+          "<think>",
+          "\\n",
+          "The"
+        ]
+      }
+    },
+    {
+      "prompt_idx": 137,
+      "arm": "",
+      "label": "serene",
+      "gt_L39_top5": [
+        "<think>",
+        "\\n",
+        "The",
+        "Here",
+        " The"
+      ],
+      "raw_by_layer": {
+        "L03": [
+          "INED",
+          "åĽŀé¡¾",
+          "<|fim_prefix|>"
+        ],
+        "L07": [
+          "INED",
+          "Poss",
+          " dust"
+        ],
+        "L10": [
+          " myself",
+          " clean",
+          " dust"
+        ],
+        "L15": [
+          "ä¸ĢåĪĨéĴŁ",
+          "<|fim_prefix|>",
+          "INED"
+        ],
+        "L20": [
+          "åĪ«è®©",
+          " ÐŀÐ±ÑĬ",
+          "<|fim_prefix|>"
+        ],
+        "L23": [
+          " dry",
+          "P",
+          "Safe"
+        ],
+        "L27": [
+          "V",
+          "X",
+          "\\"
+        ],
+        "L31": [
+          "V",
+          "owed",
+          ".That"
+        ],
+        "L35": [
+          " breath",
+          " slump",
+          "owed"
+        ],
+        "L37": [
+          "\\n",
+          "</think>",
+          " here"
+        ],
+        "L38": [
+          "\\n",
+          "<think>",
+          " here"
+        ],
+        "L39": [
+          "<think>",
+          "\\n",
+          "The"
+        ]
+      },
+      "tuned_4hc_by_layer": {
+        "L03": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L07": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L10": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L15": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L20": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L23": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L27": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L31": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L35": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L37": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L38": [
+          "<think>",
+          "\\n",
+          "The"
+        ],
+        "L39": [
+          "<think>",
+          "\\n",
+          "The"
+        ]
+      }
+    },
+    {
+      "prompt_idx": 379,
+      "arm": "",
+      "label": "safe",
+      "gt_L39_top5": [
+        "<think>",
+        " Trong",
+        " ÙĥÙĬÙģ",
+        " Interested",
+        " æĹ¥æľ¬ãģ®"
+      ],
+      "raw_by_layer": {
+        "L03": [
+          "P",
+          "INED",
+          "lies"
+        ],
+        "L07": [
+          "P",
+          "INED",
+          "C"
+        ],
+        "L10": [
+          "P",
+          "2",
+          " breath"
+        ],
+        "L15": [
+          "INED",
+          "åĪ«è®©",
+          "<|fim_prefix|>"
+        ],
+        "L20": [
+          "<|fim_prefix|>",
+          "æĹ¶éĹ´æĺ¯",
+          "oused"
+        ],
+        "L23": [
+          "oused",
+          "æľīçĶ¨çļĦ",
+          "Perfect"
+        ],
+        "L27": [
+          " æĹ¥æľ¬ãģ®",
+          "åŃĲéĩĮ",
+          "oused"
+        ],
+        "L31": [
+          "Rain",
+          "éĽ¨",
+          "çļĦéĽ¨"
+        ],
+        "L35": [
+          "<think>",
+          " downstairs",
+          "Rain"
+        ],
+        "L37": [
+          "<think>",
+          "</think>",
+          "Rain"
+        ],
+        "L38": [
+          "<think>",
+          "\\n",
+          "The"
+        ],
+        "L39": [
+          "<think>",
+          "ï¸ı",
+          " Interested"
+        ]
+      },
+      "tuned_4hc_by_layer": {
+        "L03": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L07": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L10": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L15": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L20": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L23": [
+          "<think>",
+          "ï¸ı",
+          "¿"
+        ],
+        "L27": [
+          "<think>",
+          "ï¸ı",
+          "¿"
+        ],
+        "L31": [
+          "<think>",
+          "ï¸ı",
+          "¿"
+        ],
+        "L35": [
+          "<think>",
+          " Trong",
+          "¿"
+        ],
+        "L37": [
+          "<think>",
+          " Trong",
+          "¿"
+        ],
+        "L38": [
+          "<think>",
+          " Trong",
+          "¿"
+        ],
+        "L39": [
+          "<think>",
+          "¿",
+          "ï¸ı"
+        ]
+      }
+    },
+    {
+      "prompt_idx": 607,
+      "arm": "",
+      "label": "sluggish",
+      "gt_L39_top5": [
+        "<think>",
+        "```",
+        "The",
+        "ï¸ı",
+        "åħīæłĩ"
+      ],
+      "raw_by_layer": {
+        "L03": [
+          "P",
+          "INED",
+          "lies"
+        ],
+        "L07": [
+          "P",
+          "INED",
+          "C"
+        ],
+        "L10": [
+          "P",
+          "2",
+          " breath"
+        ],
+        "L15": [
+          "INED",
+          " Giáº£i",
+          "<|fim_prefix|>"
+        ],
+        "L20": [
+          "æĹ¶éĹ´æĺ¯",
+          " Quelle",
+          " Giáº£i"
+        ],
+        "L23": [
+          "Own",
+          "æľīçĶ¨çļĦ",
+          "Works"
+        ],
+        "L27": [
+          "...*",
+          "æĹ¶éĹ´æĺ¯",
+          " Sp"
+        ],
+        "L31": [
+          "...*",
+          "<think>",
+          "'clock"
+        ],
+        "L35": [
+          "åħīæłĩ",
+          "<think>",
+          " coffee"
+        ],
+        "L37": [
+          "<think>",
+          "åħīæłĩ",
+          "The"
+        ],
+        "L38": [
+          "<think>",
+          "åħīæłĩ",
+          "The"
+        ],
+        "L39": [
+          "<think>",
+          "åħīæłĩ",
+          "```"
+        ]
+      },
+      "tuned_4hc_by_layer": {
+        "L03": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L07": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L10": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L15": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L20": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L23": [
+          "<think>",
+          "The",
+          "```"
+        ],
+        "L27": [
+          "<think>",
+          "The",
+          "```"
+        ],
+        "L31": [
+          "<think>",
+          "The",
+          "```"
+        ],
+        "L35": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L37": [
+          "<think>",
+          "The",
+          "```"
+        ],
+        "L38": [
+          "<think>",
+          "The",
+          "```"
+        ],
+        "L39": [
+          "<think>",
+          "The",
+          "```"
+        ]
+      }
+    },
+    {
+      "prompt_idx": 870,
+      "arm": "",
+      "label": "distressed",
+      "gt_L39_top5": [
+        "<think>",
+        "¿",
+        "otra",
+        "The",
+        " Interested"
+      ],
+      "raw_by_layer": {
+        "L03": [
+          "P",
+          "lies",
+          "åĽŀé¡¾"
+        ],
+        "L07": [
+          "P",
+          "INED",
+          "C"
+        ],
+        "L10": [
+          "P",
+          "C",
+          "E"
+        ],
+        "L15": [
+          " Giáº£i",
+          "<|fim_prefix|>",
+          "INED"
+        ],
+        "L20": [
+          "<|fim_prefix|>",
+          "INED",
+          " Giáº£i"
+        ],
+        "L23": [
+          "æľīçĶ¨çļĦ",
+          " Dalam",
+          "åĪ«è®©"
+        ],
+        "L27": [
+          " Sp",
+          " ÐŀÐ±ÑĬ",
+          "...*"
+        ],
+        "L31": [
+          " íķľêµŃìĿĺ",
+          " ÐŀÐ±ÑĬ",
+          " ÐļÐ°ÐºÐ¾Ð¹"
+        ],
+        "L35": [
+          "lights",
+          "caffe",
+          "...*"
+        ],
+        "L37": [
+          "<think>",
+          "The",
+          " The"
+        ],
+        "L38": [
+          "<think>",
+          "The",
+          "\\n"
+        ],
+        "L39": [
+          "<think>",
+          "The",
+          "otra"
+        ]
+      },
+      "tuned_4hc_by_layer": {
+        "L03": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L07": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L10": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L15": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L20": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L23": [
+          "<think>",
+          "</tool_call>",
+          "¿"
+        ],
+        "L27": [
+          "<think>",
+          "</tool_call>",
+          "¿"
+        ],
+        "L31": [
+          "<think>",
+          "¿",
+          "The"
+        ],
+        "L35": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L37": [
+          "<think>",
+          "¿",
+          "The"
+        ],
+        "L38": [
+          "<think>",
+          "¿",
+          "</tool_call>"
+        ],
+        "L39": [
+          "<think>",
+          "¿",
+          "otra"
+        ]
+      }
+    },
+    {
+      "prompt_idx": 1141,
+      "arm": "",
+      "label": "lonely",
+      "gt_L39_top5": [
+        "<think>",
+        "</tool_call>",
+        "```",
+        "¿",
+        "å°ıé¢ĺ"
+      ],
+      "raw_by_layer": {
+        "L03": [
+          "P",
+          "lies",
+          "INED"
+        ],
+        "L07": [
+          "P",
+          "INED",
+          "Poss"
+        ],
+        "L10": [
+          "P",
+          "2",
+          "ACK"
+        ],
+        "L15": [
+          "INED",
+          " Giáº£i",
+          "<|fim_prefix|>"
+        ],
+        "L20": [
+          "INED",
+          "æĹ¶éĹ´æĺ¯",
+          "<|fim_prefix|>"
+        ],
+        "L23": [
+          "æľīçĶ¨çļĦ",
+          "oused",
+          "åĪ«è®©"
+        ],
+        "L27": [
+          " íķľêµŃìĿĺ",
+          "æĹ¶éĹ´æĺ¯",
+          " æĹ¥æľ¬ãģ®"
+        ],
+        "L31": [
+          "åĩĮæĻ¨",
+          "æĹ¶éĹ´æĺ¯",
+          " downstairs"
+        ],
+        "L35": [
+          " apartment",
+          "<think>",
+          "lights"
+        ],
+        "L37": [
+          "<think>",
+          " apartment",
+          " third"
+        ],
+        "L38": [
+          "<think>",
+          "\\n",
+          "The"
+        ],
+        "L39": [
+          "<think>",
+          "```",
+          "The"
+        ]
+      },
+      "tuned_4hc_by_layer": {
+        "L03": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L07": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L10": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L15": [
+          "<think>",
+          "The",
+          "ï¸ı"
+        ],
+        "L20": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L23": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L27": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L31": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L35": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L37": [
+          "<think>",
+          "The",
+          "¿"
+        ],
+        "L38": [
+          "<think>",
+          "å°ıé¢ĺ",
+          "¿"
+        ],
+        "L39": [
+          "<think>",
+          "</tool_call>",
+          "å°ıé¢ĺ"
+        ]
+      }
+    }
+  ]
+}
