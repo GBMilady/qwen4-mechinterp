@@ -465,6 +465,9 @@ pub struct ScopeState {
     pub chat_history: Vec<ChatMessage>,
     pub debrief_in_progress: bool,
 
+    // Live automatic SSE token stream (populated automatically from ANY experiment or chat!)
+    pub live_stream_tokens: VecDeque<StreamedToken>,
+
     // Chat stream state
     pub chat_streaming: bool,
     pub chat_tokens: Vec<StreamedToken>,
@@ -530,6 +533,23 @@ impl ScopeState {
             }
         }
 
+        // Always append every live SSE token to the automatic live token stream!
+        if !ev.token.is_empty() {
+            if self.live_stream_tokens.len() >= 480 {
+                self.live_stream_tokens.pop_front();
+            }
+            self.live_stream_tokens.push_back(StreamedToken {
+                text: ev.token.clone(),
+                logprob: Some(ev.logprob),
+                prob: Some(ev.prob),
+                v_27: Some(ev.state.v_27),
+                a_27: Some(ev.state.a_27),
+                turb: Some(ev.turbulence.index),
+                top_emotion: ev.state.top5_l27.first().map(|e| e.emotion.clone()),
+                steered_label: if ev.steering.active { ev.steering.label.clone() } else { String::new() },
+            });
+        }
+
         self.latest = Some(ev);
     }
 
@@ -545,6 +565,7 @@ impl ScopeState {
         self.trail.clear();
         self.wave.clear();
         self.relief_markers.clear();
+        self.live_stream_tokens.clear();
         self.latest = None;
     }
 }

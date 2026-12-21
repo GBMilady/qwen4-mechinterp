@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 pub const KIROKU_BIN: &str = "/Users/kirtaner/Kiroku/bin/kiroku";
 
 #[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
 pub struct KirokuBootInfo {
     pub booted: bool,
     pub agent_id: String,

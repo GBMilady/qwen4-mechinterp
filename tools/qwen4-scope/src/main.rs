@@ -316,9 +316,9 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v0.5 — Qwen4-35B-A3B-Cyber Neural Oscilloscope (Kiroku Live + 4-Tier Relief Valve)")
-            .with_inner_size([1560.0, 960.0])
-            .with_min_inner_size([1080.0, 680.0]),
+            .with_title("QWEN4-SCOPE v0.6 — Qwen4-35B-A3B-Cyber Neural Telemetry & 4-Tier Relief Console")
+            .with_inner_size([1600.0, 980.0])
+            .with_min_inner_size([1160.0, 720.0]),
         ..Default::default()
     };
 

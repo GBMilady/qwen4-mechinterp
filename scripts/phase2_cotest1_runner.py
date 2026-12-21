@@ -262,7 +262,16 @@ def main() -> int:
     ap.add_argument("--base-dose", type=float, default=0.05)
     ap.add_argument("--max-tokens", type=int, default=180)
     ap.add_argument("--out-json", required=True)
+    ap.add_argument("--no-ui", action="store_true", help="Do not auto-spawn native Qwen4-Scope UI")
     args = ap.parse_args()
+
+    if not args.no_ui:
+        try:
+            from ensure_qwen4_scope import ensure_qwen4_scope
+            upstream = args.base_url.replace("http://", "").replace("https://", "").rstrip("/")
+            ensure_qwen4_scope(upstream=upstream)
+        except Exception as e:
+            print(f"[qwen4-scope] auto-spawn skipped: {e}", flush=True)
 
     t_start = time.perf_counter()
     print("[1/3] Running Patch 0074 API & safety-guard verification suite...", flush=True)
