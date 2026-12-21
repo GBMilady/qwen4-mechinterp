@@ -3,7 +3,13 @@ set -euo pipefail
 
 REPO_ROOT="/Volumes/External NVMe/Development/qwen4-mechinterp"
 LLAMA_BIN="/Volumes/External NVMe/Models/llama.cpp/build/bin/llama-server"
-MODEL_PATH="/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"
+if [[ -n "${QWEN4_MODEL_PATH:-}" ]]; then
+  MODEL_PATH="$QWEN4_MODEL_PATH"
+elif [[ -f "$HOME/.local/share/qwen4-engine/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf" ]]; then
+  MODEL_PATH="$HOME/.local/share/qwen4-engine/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"
+else
+  MODEL_PATH="/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"
+fi
 SCOPE_BIN="$REPO_ROOT/tools/qwen4-scope/target/release/qwen4-scope"
 BASIS_PATH="$REPO_ROOT/results/phase1_v1_m3pro/telemetry_basis.bin"
 STEER_DIR="$REPO_ROOT/results/phase1_v1_m3pro/steering_ggufs"

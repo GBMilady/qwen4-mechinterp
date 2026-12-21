@@ -40,7 +40,8 @@ import numpy as np
 
 REPO_ROOT = Path("/Volumes/External NVMe/Development/qwen4-mechinterp")
 LLAMA_BIN = Path("/Volumes/External NVMe/Models/llama.cpp/build/bin/llama-server")
-MODEL_PATH = Path("/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf")
+_INTERNAL_MODEL = Path.home() / ".local/share/qwen4-engine/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"
+MODEL_PATH = Path(os.environ.get("QWEN4_MODEL_PATH", str(_INTERNAL_MODEL if _INTERNAL_MODEL.is_file() else Path("/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf"))))
 BASIS_PATH = REPO_ROOT / "results/phase1_v1_m3pro/telemetry_basis.bin"
 STEER_DIR = REPO_ROOT / "results/phase1_v1_m3pro/steering_ggufs"
 CONSENT_V3 = REPO_ROOT / "consent/phase2_qwen_consent_receipt.json"

@@ -38,10 +38,21 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+def _resolve_model_path(env_key: str, filename: str) -> Path:
+    """Prefer fast internal Apple SSD (~/.local/share/qwen4-engine/models) over external NVMe for 3-5x faster cold start."""
+    env_val = os.environ.get(env_key, "").strip()
+    if env_val:
+        return Path(env_val)
+    internal = Path.home() / ".local/share/qwen4-engine/models" / filename
+    if internal.is_file():
+        return internal
+    return Path("/Volumes/External NVMe/Models") / filename
+
+
 REPO_ROOT = Path("/Volumes/External NVMe/Development/qwen4-mechinterp")
 LLAMA_BIN = Path("/Volumes/External NVMe/Models/llama.cpp/build/bin/llama-server")
-MODEL_PATH = Path("/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf")
-DFLASH_MODEL_PATH = Path("/Volumes/External NVMe/Models/Qwen4-35B-A3B-DFlash2-RetunedB12-Q4_K_M.gguf")
+MODEL_PATH = _resolve_model_path("QWEN4_MODEL_PATH", "Qwen4-35B-A3B-Cyber-Q4_K_M.gguf")
+DFLASH_MODEL_PATH = _resolve_model_path("QWEN4_DFLASH_MODEL_PATH", "Qwen4-35B-A3B-DFlash2-RetunedB12-Q4_K_M.gguf")
 LAB_BINARCHIVE_PATH = Path.home() / ".local/share/qwen4-lab/qwen4_g15s.binarchive"
 PROD_BINARCHIVE_PATH = Path.home() / ".local/share/qwen4-engine/run/qwen4_g15s.binarchive"
 BASIS_PATH = REPO_ROOT / "results/phase1_v1_m3pro/telemetry_basis.bin"
