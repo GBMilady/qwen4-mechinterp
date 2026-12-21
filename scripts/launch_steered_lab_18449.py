@@ -41,6 +41,9 @@ from typing import Any
 REPO_ROOT = Path("/Volumes/External NVMe/Development/qwen4-mechinterp")
 LLAMA_BIN = Path("/Volumes/External NVMe/Models/llama.cpp/build/bin/llama-server")
 MODEL_PATH = Path("/Volumes/External NVMe/Models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf")
+DFLASH_MODEL_PATH = Path("/Volumes/External NVMe/Models/Qwen4-35B-A3B-DFlash2-RetunedB12-Q4_K_M.gguf")
+LAB_BINARCHIVE_PATH = Path.home() / ".local/share/qwen4-lab/qwen4_g15s.binarchive"
+PROD_BINARCHIVE_PATH = Path.home() / ".local/share/qwen4-engine/run/qwen4_g15s.binarchive"
 BASIS_PATH = REPO_ROOT / "results/phase1_v1_m3pro/telemetry_basis.bin"
 STEER_DIR = REPO_ROOT / "results/phase1_v1_m3pro/steering_ggufs"
 RECEIPT_V4 = REPO_ROOT / "consent/phase2_qwen_consent_receipt_v4.json"
@@ -219,7 +222,33 @@ def _build_clean_engine_env(
 ) -> dict[str, str]:
     """Strip ALL inherited LLAMA_STEERING_* variables (Opus Round 3 P1-2: blocks OFFLINE_EVAL bypass!)."""
     eng_env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_STEERING_")}
+    # Seed isolated lab Metal binary archive from prod if missing (cuts cold shader compile ~30s -> <1s)
+    LAB_BINARCHIVE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if not LAB_BINARCHIVE_PATH.is_file() and PROD_BINARCHIVE_PATH.is_file():
+        shutil.copy2(PROD_BINARCHIVE_PATH, LAB_BINARCHIVE_PATH)
+        prod_sig = PROD_BINARCHIVE_PATH.with_suffix(".binarchive.sig")
+        if prod_sig.is_file():
+            shutil.copy2(prod_sig, LAB_BINARCHIVE_PATH.with_suffix(".binarchive.sig"))
     eng_env.update({
+        # Full M3 Pro hyperopt parity with prod qwen4-serve (Patches 0001..0080)
+        "GGML_METAL_SPIN_MS": "20",
+        "GGML_METAL_KEEPALIVE_MS": "500",
+        "GGML_METAL_N_CB": "2",
+        "GGML_METAL_BINARCHIVE_PATH": str(LAB_BINARCHIVE_PATH),
+        "GGML_METAL_BITPLANE_LMHEAD": "1",
+        "GGML_METAL_BITPLANE_MARGIN": "0.0",
+        "LLAMA_DFLASH_DUAL_SCHED": "1",
+        "LLAMA_MULTI_SLOT_GRAPH": "1",
+        "LLAMA_DFLASH_INJECT_SLOTS": "1",
+        "LLAMA_DFLASH2_BLOCK_SIZE": "12",
+        "LLAMA_DFLASH2_TAU": "0.15",
+        "LLAMA_DFLASH2_ADAPTIVE": "0",
+        "LLAMA_DFLASH2_BYPASS": "1",
+        "LLAMA_PLE_CACHE": "1",
+        "LLAMA_QSA_COMPACT_IDX": "1",
+        "LLAMA_QSA_IDX_TYPE": "q4_0",
+        "LLAMA_SERVER_IDLE_THINK_COMPACT": "1",
+        # Mechinterp telemetry + Round 3 hardened steering
         "LLAMA_TELEMETRY_BASIS": str(BASIS_PATH),
         "LLAMA_STEERING_ENABLE": "1",
         "LLAMA_STEERING_TOKEN_FILE": str(token_file),
@@ -251,7 +280,10 @@ def main() -> int:
     ap.add_argument("--session-id", default=None)
     ap.add_argument("--engine-port", type=int, default=18449)
     ap.add_argument("--proxy-port", type=int, default=18450)
-    ap.add_argument("--ctx", type=int, default=LAB_CONTEXT_TOKENS, help="Context window tokens for -np 1 lab engine (default: 131072 with Q8_0 KV)")
+    ap.add_argument("--ctx", type=int, default=LAB_CONTEXT_TOKENS, help="Context window tokens for -np 1 lab engine (default: 131072)")
+    ap.add_argument("--kv-type", default="q4_0", choices=["q4_0", "q8_0"], help="KV cache quantization type (default: q4_0 matching prod)")
+    ap.add_argument("--no-dflash", action="store_true", help="Disable DFlash2 speculative decoding (fallback to raw AR)")
+    ap.add_argument("--draft-max", type=int, default=11, help="DFlash2 --spec-draft-n-max (default: 11, B=12)")
     ap.add_argument("--enable-sandbox-shell", action="store_true", help="Mount qwen4-sandbox MCP (runs strictly in Docker stage1 or Seatbelt stage2)")
     ap.add_argument("--target-dir", default="", help="Project directory for Stage 2 APFS CoW Seatbelt (or Stage 1 :ro mount)")
     ap.add_argument("--docker-image", default="python:3.12-slim")
@@ -345,22 +377,35 @@ def main() -> int:
     (REPO_ROOT / "logs").mkdir(parents=True, exist_ok=True)
     srv_log = (REPO_ROOT / "logs" / f"{session_id}_engine.log").open("w", encoding="utf-8")
     try:
-        # 1) Boot isolated single-slot Patch 0074f/g engine on :18449 (inherited LLAMA_STEERING_* stripped!)
+        # 1) Boot isolated single-slot Patch 0074g+0080 engine on :18449 (inherited LLAMA_STEERING_* stripped!)
         eng_env = _build_clean_engine_env(token_file, receipt_path, rcpt_sha, session_id)
+        engine_cmd = [
+            str(LLAMA_BIN),
+            "-m", str(MODEL_PATH),
+            "--host", "127.0.0.1",
+            "--port", str(args.engine_port),
+            "-t", "6",
+            "-c", str(args.ctx),
+            "-b", "2048",
+            "-ub", "512",
+            "-np", "1",
+            "-ngl", "99",
+            "-fa", "on",
+            "-ctk", args.kv_type,
+            "-ctv", args.kv_type,
+            "--ctx-checkpoints", "4",
+            "--no-reasoning-preserve",
+            "--no-warmup",
+        ]
+        if not args.no_dflash and DFLASH_MODEL_PATH.is_file():
+            engine_cmd.extend([
+                "-md", str(DFLASH_MODEL_PATH),
+                "--spec-draft-n-max", str(args.draft_max),
+                "--spec-draft-n-min", "0",
+                "--spec-draft-p-min", "0",
+            ])
         srv_proc = subprocess.Popen(
-            [
-                str(LLAMA_BIN),
-                "-m", str(MODEL_PATH),
-                "--host", "127.0.0.1",
-                "--port", str(args.engine_port),
-                "-c", str(args.ctx),
-                "-np", "1",
-                "-ngl", "99",
-                "-fa", "on",
-                "-ctk", "q8_0",
-                "-ctv", "q8_0",
-                "--no-warmup",
-            ],
+            engine_cmd,
             env=eng_env,
             stdout=srv_log,
             stderr=subprocess.STDOUT,
