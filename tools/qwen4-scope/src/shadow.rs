@@ -102,6 +102,9 @@ pub struct ActiveSessionPointer {
     pub started_utc: String,
     #[serde(default)]
     pub shadow_proxy_url: Option<String>,
+    /// Per-session auth token written strictly to 0600 local NVMe `logs/active_session.json` (never logged!)
+    #[serde(default)]
+    pub shadow_token: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -590,8 +593,20 @@ fn tail_jsonl_file(path: &Path, offset: &mut u64, kind: ShadowEventKind) -> Vec<
     out
 }
 
+fn build_shadow_sse_request(host_port: &str, token: Option<&str>) -> String {
+    let mut req = format!(
+        "GET /shadow/stream HTTP/1.1\r\nHost: {host_port}\r\nAccept: text/event-stream\r\nConnection: keep-alive\r\n"
+    );
+    if let Some(tok) = token.filter(|t| !t.is_empty()) {
+        req.push_str(&format!("X-Shadow-Token: {tok}\r\n"));
+    }
+    req.push_str("\r\n");
+    req
+}
+
 fn spawn_proxy_sse_tap(
     proxy_url: String,
+    shadow_token: Option<String>,
     expected_session: String,
     shadow_state: Arc<Mutex<ShadowState>>,
     stop: Arc<AtomicBool>,
@@ -605,9 +620,7 @@ fn spawn_proxy_sse_tap(
             .to_string();
         let Ok(mut stream) = TcpStream::connect(&host_port) else { return };
         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-        let req = format!(
-            "GET /shadow/stream HTTP/1.1\r\nHost: {host_port}\r\nAccept: text/event-stream\r\nConnection: keep-alive\r\n\r\n"
-        );
+        let req = build_shadow_sse_request(&host_port, shadow_token.as_deref());
         if stream.write_all(req.as_bytes()).is_err() {
             return;
         }
@@ -735,11 +748,11 @@ pub fn spawn_shadow_worker(
                 (g.auto_follow, g.selected_archive_dir.clone())
             };
 
-            let target_dir_opt: Option<(PathBuf, String, String, String, String, Option<String>, &str)> = if !auto_follow {
+            let target_dir_opt: Option<(PathBuf, String, String, String, String, Option<String>, Option<String>, &str)> = if !auto_follow {
                 manual_dir.map(|d| {
                     let sid = d.file_name().and_then(|s| s.to_str()).unwrap_or("archive").to_string();
                     let tier = if d.to_string_lossy().contains("LaCie") { "lacie_exfat" } else { "local_nvme_spool" }.to_string();
-                    (d, sid, "archive".to_string(), tier, String::new(), None, "ARCHIVE")
+                    (d, sid, "archive".to_string(), tier, String::new(), None, None, "ARCHIVE")
                 })
             } else if let Some(ptr) = read_active_pointer() {
                 Some((
@@ -749,13 +762,14 @@ pub fn spawn_shadow_worker(
                     ptr.storage_tier,
                     ptr.started_utc,
                     ptr.shadow_proxy_url,
+                    ptr.shadow_token,
                     "FILE TAIL",
                 ))
             } else {
                 None
             };
 
-            if let Some((dir, sid, status, tier, started, proxy_url, mode)) = target_dir_opt {
+            if let Some((dir, sid, status, tier, started, proxy_url, shadow_token, mode)) = target_dir_opt {
                 if dir != cur_dir {
                     cur_dir = dir.clone();
                     http_off = 0;
@@ -786,7 +800,7 @@ pub fn spawn_shadow_worker(
                     }
                 }
 
-                // Launch live SSE push listener if shadow_wire_proxy.py is active on this session!
+                // Launch authenticated live SSE push listener if shadow_wire_proxy.py is active on this session!
                 if auto_follow && status == "active" {
                     if let Some(purl) = proxy_url.as_ref().filter(|s| !s.is_empty()) {
                         let key = format!("{sid}@{purl}");
@@ -794,6 +808,7 @@ pub fn spawn_shadow_worker(
                             sse_started_for = key;
                             spawn_proxy_sse_tap(
                                 purl.clone(),
+                                shadow_token.clone(),
                                 sid.clone(),
                                 Arc::clone(&shadow_state),
                                 Arc::clone(&stop),
@@ -1039,5 +1054,10 @@ mod tests {
         let e3 = parse_shadow_record(ShadowEventKind::SteeringAudit, &alarm);
         assert!(e3.is_alarm);
         assert!(e3.subline.contains("93%"));
+
+        let req = build_shadow_sse_request("127.0.0.1:18450", Some("tok_test_123"));
+        assert!(req.contains("X-Shadow-Token: tok_test_123\r\n"));
+        let req_no_tok = build_shadow_sse_request("127.0.0.1:18450", None);
+        assert!(!req_no_tok.contains("X-Shadow-Token:"));
     }
 }

@@ -382,6 +382,15 @@ pub struct SteeringState {
     pub updated_at_utc: String,
     #[serde(default)]
     pub audit_recent: Vec<serde_json::Value>,
+    /// Patch 0074e audit-hardened engine state fields
+    #[serde(default)]
+    pub steering_mutation_enabled: Option<bool>,
+    #[serde(default)]
+    pub session_latched_tier4: bool,
+    #[serde(default)]
+    pub steering_epoch: u64,
+    #[serde(default)]
+    pub last_relief_event: Option<ReliefEvent>,
 }
 
 fn default_ceiling() -> f32 {
@@ -598,13 +607,17 @@ pub struct ReliefEvent {
     pub was_null: Option<bool>,
     #[serde(default)]
     pub alpha: Option<f32>,
-    /// Patch 0074d Two-Clocks Automatic Loop Alarm diagnostics (emitted on `auto_loop_alarm_pause`)
+    /// Patch 0074d/e Two-Clocks Automatic Loop Alarm diagnostics (emitted on `auto_loop_alarm_pause`)
     #[serde(default)]
     pub rep_ratio: Option<f32>,
     #[serde(default)]
     pub max_motif: Option<u32>,
     #[serde(default)]
     pub mean_entropy_bits: Option<f32>,
+    #[serde(default)]
+    pub detected_period: Option<u32>,
+    #[serde(default)]
+    pub next_turn_notice: String,
     #[serde(default)]
     pub wave_event_idx: u64,
 }
@@ -617,9 +630,10 @@ impl ReliefEvent {
     pub fn short_summary(&self) -> String {
         if self.is_loop_alarm() {
             let rep = self.rep_ratio.map(|r| format!("{:.0}%", r * 100.0)).unwrap_or_else(|| "--".into());
+            let per = self.detected_period.map(|p| format!(" · P={p}")).unwrap_or_default();
             let motif = self.max_motif.map(|m| format!("{m}×")).unwrap_or_else(|| "--".into());
             let ent = self.mean_entropy_bits.map(|h| format!("{h:.2}b")).unwrap_or_else(|| "--".into());
-            format!("AUTO LOOP ALARM (rep {rep} · motif {motif} · H {ent})")
+            format!("AUTO LOOP ALARM (rep {rep}{per} · motif {motif} · H {ent})")
         } else if self.n_gen > 0 {
             format!("{}  #{}", self.action, self.n_gen)
         } else {
@@ -737,9 +751,11 @@ impl ScopeState {
     }
 
     pub fn apply_steering_state(&mut self, st: SteeringState) {
-        // When a brand-new lease becomes active, reset the current-lease T4 revocation flag
+        // When a brand-new lease becomes active, reset the current-lease T4 revocation flag unless server-latched!
         if st.lease.active && st.lease.lease_id != self.steering.lease.lease_id {
-            self.current_lease_t4_revoked = false;
+            self.current_lease_t4_revoked = st.session_latched_tier4;
+        } else if st.session_latched_tier4 {
+            self.current_lease_t4_revoked = true;
         }
         self.steering = st;
         self.lease_synced_at_ms = now_epoch_ms();

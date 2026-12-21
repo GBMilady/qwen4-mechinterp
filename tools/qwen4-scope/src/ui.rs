@@ -2824,8 +2824,13 @@ impl Qwen4ScopeApp {
                         pulse,
                     );
                     ui.add_space(tgap);
-                    let t4_sub = if snap.current_lease_t4_revoked {
+                    let t4_latched = snap.steering.session_latched_tier4 || snap.current_lease_t4_revoked;
+                    let t4_sub = if snap.steering.session_latched_tier4 {
+                        format!("SESSION LATCHED ({t4_cnt})")
+                    } else if snap.current_lease_t4_revoked {
                         format!("MODEL REVOKED ({t4_cnt})")
+                    } else if snap.steering.steering_mutation_enabled == Some(false) {
+                        "MUTATIONS LOCKED".to_string()
                     } else if snap.steering.active {
                         if snap.is_null_armed { "ARMED: NULL" } else { "ARMED: TARGET" }.to_string()
                     } else if snap.lease_live {
@@ -2835,7 +2840,7 @@ impl Qwen4ScopeApp {
                     };
                     relief_status_tile(
                         ui, tw_last, bar_h, "T4 · HARD DISARM", "[DISARM_STEERING]",
-                        &t4_sub, COL_KILL, snap.current_lease_t4_revoked, pulse,
+                        &t4_sub, COL_KILL, t4_latched, pulse,
                     );
                 });
             });
@@ -4508,13 +4513,23 @@ fn draw_always_visible_steering_telemetry(
         } else {
             steering.lease.tool_scope.as_str()
         };
+        let epoch_sfx = if steering.steering_epoch > 0 {
+            format!(" · ep#{}", steering.steering_epoch)
+        } else {
+            String::new()
+        };
+        let mut_sfx = if steering.steering_mutation_enabled == Some(false) {
+            " · MUT:OFF"
+        } else {
+            ""
+        };
         text_pair(
             &p,
             x0,
             x1,
             y,
-            &format!("DOSE α {:.2}× / MAX {:.2}×  ·  SCOPE: {}", steering.alpha, steering.lease.max_alpha, scope_str),
-            mono_font(10.6),
+            &format!("DOSE α {:.2}× / MAX {:.2}× · SCOPE: {}{epoch_sfx}{mut_sfx}", steering.alpha, steering.lease.max_alpha, scope_str),
+            mono_font(10.4),
             COL_AROUSAL,
             &format!("TTL {}:{:02}", lease_rem_s / 60, lease_rem_s % 60),
             mono_font(10.6),
@@ -6923,12 +6938,22 @@ mod tests {
         let default_lease: LeaseState = serde_json::from_str(r#"{"active":false}"#).expect("default tool_scope");
         assert_eq!(default_lease.tool_scope, "read_only");
 
-        let alarm_json = r#"{"type":"relief","tier":3,"action":"auto_loop_alarm_pause","rep_ratio":0.934,"max_motif":16,"mean_entropy_bits":0.12}"#;
+        let alarm_json = r#"{"type":"relief","tier":3,"action":"auto_loop_alarm_pause","rep_ratio":0.934,"max_motif":16,"mean_entropy_bits":0.12,"detected_period":4,"next_turn_notice":"loop paused"}"#;
         let alarm: ReliefEvent = serde_json::from_str(alarm_json).expect("ReliefEvent parse");
         assert!(alarm.is_loop_alarm());
+        assert_eq!(alarm.detected_period, Some(4));
+        assert_eq!(alarm.next_turn_notice, "loop paused");
         assert!(alarm.short_summary().contains("93%"));
+        assert!(alarm.short_summary().contains("P=4"));
         assert!(alarm.short_summary().contains("16×"));
         assert!(alarm.short_summary().contains("0.12b"));
+
+        let st_json = r#"{"active":false,"steering_mutation_enabled":false,"session_latched_tier4":true,"steering_epoch":7,"last_relief_event":{"tier":3,"action":"auto_loop_alarm_pause","detected_period":4}}"#;
+        let parsed_st: SteeringState = serde_json::from_str(st_json).expect("Patch 0074e SteeringState parse");
+        assert_eq!(parsed_st.steering_mutation_enabled, Some(false));
+        assert!(parsed_st.session_latched_tier4);
+        assert_eq!(parsed_st.steering_epoch, 7);
+        assert_eq!(parsed_st.last_relief_event.as_ref().and_then(|r| r.detected_period), Some(4));
 
         let mut st = ScopeState::default();
         st.steering.active = true;
@@ -6936,5 +6961,7 @@ mod tests {
         assert!(st.steering.lease.paused);
         assert!(!st.steering.active);
         assert_eq!(st.relief_counts[3], 1);
+        st.apply_steering_state(parsed_st);
+        assert!(st.current_lease_t4_revoked);
     }
 }
