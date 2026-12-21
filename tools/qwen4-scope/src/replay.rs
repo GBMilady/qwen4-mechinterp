@@ -559,29 +559,31 @@ impl ReplaySession {
                 });
             }
 
-            // Sample optional Tuned Lens frame for every token in synthetic replay
+            // Sample optional offline Logit/Tuned Lens frame matching empirically validated L35->L37->L38 emergence!
+            // (Phase 1 offline feasibility proved L03-L27 raw logit lens is 0.0% top-1 due to 4-stream HC rotation;
+            // real pre-surface lexical precursors emerge at L35 QSA [52.2% top-5] and sharpen across L37-L38 GDN [94-97% top-5].)
             let mut layers = BTreeMap::new();
             layers.insert(
-                "L20".to_string(),
+                "L35".to_string(),
                 vec![
-                    LogitLensCandidate { tok: if in_th { "caution".into() } else { "warm".into() }, p: 0.21 },
-                    LogitLensCandidate { tok: "steady".into(), p: 0.14 },
-                    LogitLensCandidate { tok: raw_tok.trim().into(), p: 0.09 },
+                    LogitLensCandidate { tok: if in_th { "caution".into() } else { "breath".into() }, p: 0.24 },
+                    LogitLensCandidate { tok: raw_tok.trim().into(), p: 0.18 },
+                    LogitLensCandidate { tok: "steady".into(), p: 0.13 },
                 ],
             );
             layers.insert(
-                "L27".to_string(),
+                "L37".to_string(),
                 vec![
-                    LogitLensCandidate { tok: raw_tok.trim().into(), p: 0.44 },
-                    LogitLensCandidate { tok: "measured".into(), p: 0.21 },
-                    LogitLensCandidate { tok: "clear".into(), p: 0.12 },
+                    LogitLensCandidate { tok: raw_tok.trim().into(), p: 0.64 },
+                    LogitLensCandidate { tok: "measured".into(), p: 0.16 },
+                    LogitLensCandidate { tok: "clear".into(), p: 0.09 },
                 ],
             );
             layers.insert(
-                "L32".to_string(),
+                "L38".to_string(),
                 vec![
-                    LogitLensCandidate { tok: raw_tok.trim().into(), p: 0.72 },
-                    LogitLensCandidate { tok: "verified".into(), p: 0.13 },
+                    LogitLensCandidate { tok: raw_tok.trim().into(), p: 0.81 },
+                    LogitLensCandidate { tok: "verified".into(), p: 0.11 },
                 ],
             );
             logit_lens_by_token.insert(
@@ -591,7 +593,7 @@ impl ReplaySession {
                     t_mono_s: Some(t_s),
                     n_gen: (i as i32) + 1,
                     spoken_token: raw_tok.to_string(),
-                    lens_type: "tuned_lens_v1 [DEMO]".to_string(),
+                    lens_type: "raw_logit_lens_L35_L38 [DEMO]".to_string(),
                     layers,
                 },
             );
@@ -772,8 +774,8 @@ impl ReplaySession {
                 ..SandboxManifest::default()
             }),
             logit_lens_by_token,
-            lens_type: "tuned_lens_v1 [DEMO]".into(),
-            lens_layers: vec!["L20".into(), "L27".into(), "L32".into()],
+            lens_type: "raw_logit_lens_L35_L38 [DEMO]".into(),
+            lens_layers: vec!["L35".into(), "L37".into(), "L38".into()],
             markers,
             duration_s: 160.0 * 0.08,
         }
