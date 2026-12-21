@@ -161,6 +161,7 @@ pub fn archive_turn_to_kiroku(session_path: &PathBuf, messages: &[ChatMessage]) 
 
 /// Records Qwen4-Cyber's own self-authored first-person debrief episode directly into
 /// her Kiroku Tier 2 chronicle (`author_agent="qwen"`) via Kiroku's stdio MCP server.
+#[allow(dead_code)]
 pub fn record_qwen_episode_mcp(title: &str, narrative: &str) -> Result<String, String> {
     let bin = PathBuf::from(KIROKU_BIN);
     if !bin.exists() {

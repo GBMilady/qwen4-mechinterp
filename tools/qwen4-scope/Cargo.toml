@@ -1,6 +1,6 @@
 [package]
 name = "qwen4-scope"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 description = "Native Rust egui/eframe live neural oscilloscope & server-verified consensual Patch 0074b steering deck for Qwen4-35B-A3B-Cyber"
 

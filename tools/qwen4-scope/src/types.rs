@@ -463,6 +463,7 @@ pub struct ScopeState {
     pub kiroku_boot_text: String,
     pub session_log_path: PathBuf,
     pub chat_history: Vec<ChatMessage>,
+    #[allow(dead_code)]
     pub debrief_in_progress: bool,
 
     // Live automatic SSE token stream (populated automatically from ANY experiment or chat!)

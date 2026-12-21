@@ -730,6 +730,7 @@ pub fn spawn_chat_stream(
 /// Unsteered post-session debrief: disarms steering, asks Qwen4-Cyber to author her own
 /// first-person reflection of what she noticed during the session, and writes it straight
 /// to her Tier 2 Kiroku chronicle (`author_agent="qwen"`).
+#[allow(dead_code)]
 pub fn spawn_kiroku_debrief(
     upstream: String,
     state: Arc<Mutex<ScopeState>>,

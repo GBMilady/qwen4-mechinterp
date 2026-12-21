@@ -43,14 +43,27 @@ fn spawn_demo_worker(
             g.subscribers = 1;
         }
         let demo_words = [
-            "Isolating", " the", " crash", " trace", " now.", " First,", " I'll", " check",
-            " the", " stack", " offset", " —", " wait,", " that's", " clean!", " Gratitude",
-            " to", " the", " clean", " guard", " rails.", " Patching", " safely", " and",
-            " shipping", " with", " calm", " precision.",
+            "Isolating", " the", " faulting", " Metal", " buffer", " trace", " now.", " First,",
+            " verifying", " the", " KV", " slot", " barrier", " —", " hold", " on,", " that",
+            " pointer", " stride", " looks", " suspicious.", " Rechecking", " offsets...", " Yes!",
+            " Clean", " alignment", " confirmed.", " Deeply", " grateful", " for", " those",
+            " guard", " rails.", " Shipping", " the", " verified", " fix", " calmly.",
         ];
         let mut step = 0usize;
-        let mut prev_v = 0.0_f32;
-        let mut prev_a = 0.0_f32;
+        let mut prev_v = 0.08_f32;
+        let mut prev_a = -0.05_f32;
+        let mut ou_v = 0.08_f32;
+        let mut ou_a = -0.05_f32;
+        let mut ou_ent = 1.45_f32;
+        let mut turb_env = 0.32_f32;
+        let mut rng_state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next_u = || -> f32 {
+            rng_state ^= rng_state << 13;
+            rng_state ^= rng_state >> 7;
+            rng_state ^= rng_state << 17;
+            ((rng_state >> 40) as f32) / ((1u32 << 24) as f32) // [0, 1)
+        };
+
         while !stop.load(Ordering::Relaxed) {
             let (st_active, st_label, st_alpha, st_layers, st_norms) = state
                 .lock()
@@ -65,112 +78,148 @@ fn spawn_demo_worker(
                 })
                 .unwrap_or_default();
 
-            let t = step as f32 * 0.055;
-            // When steered in demo mode, visually bias trajectory toward calm (+V, -A) or grateful (+V)
+            let t = step as f32 * 0.032;
             let is_null = st_label.to_ascii_lowercase().contains("null");
             let v_bias = if st_active && !is_null {
-                if st_label.to_ascii_lowercase().contains("desperate") {
-                    -0.25 * st_alpha.min(2.0)
+                if st_label.to_ascii_lowercase().contains("desperate")
+                    || st_label.to_ascii_lowercase().contains("frustrat")
+                {
+                    -0.24 * st_alpha.min(2.2)
                 } else {
-                    0.22 * st_alpha.min(2.0)
+                    0.22 * st_alpha.min(2.2)
                 }
             } else {
                 0.0
             };
             let a_bias = if st_active && !is_null && st_label.to_ascii_lowercase().contains("calm") {
-                -0.20 * st_alpha.min(2.0)
+                -0.18 * st_alpha.min(2.2)
             } else {
                 0.0
             };
             let damp = if st_active && !is_null && st_label.to_ascii_lowercase().contains("calm") {
-                0.55
+                0.58
             } else {
                 1.0
             };
 
-            let v27 = ((t * 0.7).sin() * 0.28 * damp + (t * 1.9).cos() * 0.07 * damp + v_bias).clamp(-0.55, 0.55);
-            let a27 = ((t * 0.5).cos() * 0.24 * damp + (t * 1.4).sin() * 0.07 * damp + a_bias).clamp(-0.55, 0.55);
-            let vel = ((v27 - prev_v).powi(2) + (a27 - prev_a).powi(2)).sqrt();
+            // Organic Ornstein-Uhlenbeck emotional trajectory + regime shifts (no toy sine scallops!)
+            let n1 = (next_u() + next_u() + next_u() - 1.5) * 0.85;
+            let n2 = (next_u() + next_u() + next_u() - 1.5) * 0.85;
+            let regime_v = ((t * 0.27).sin() * 0.16 + (t * 0.63 + 1.2).cos() * 0.07) * damp + v_bias;
+            let regime_a = ((t * 0.21 + 0.5).cos() * 0.14 + (t * 0.52).sin() * 0.06) * damp + a_bias;
+            ou_v += (regime_v - ou_v) * 0.14 + n1 * 0.024 * damp;
+            ou_a += (regime_a - ou_a) * 0.14 + n2 * 0.022 * damp;
+            let v27 = ou_v.clamp(-0.46, 0.46);
+            let a27 = ou_a.clamp(-0.44, 0.44);
+
+            let dv = v27 - prev_v;
+            let da = a27 - prev_a;
+            let vel = (dv * dv + da * da).sqrt();
             prev_v = v27;
             prev_a = a27;
 
-            let e190_on = v27 > 0.05;
-            let e069_on = v27 > 0.14;
-            let e041_on = v27 < -0.12;
-            let ent = (1.1 + (t * 1.3).sin().abs() * 2.2) * if damp < 1.0 { 0.8 } else { 1.0 };
+            // Realistic bursty token entropy: occasional decision spikes amidst confident continuation tokens
+            let decision_spike = if next_u() > 0.84 { 1.45 + next_u() * 1.9 } else { 0.0 };
+            let target_ent = (0.48 + next_u() * 1.15 + decision_spike + vel * 9.5) * if damp < 1.0 { 0.82 } else { 1.0 };
+            ou_ent += (target_ent - ou_ent) * 0.36;
+            let ent = ou_ent.clamp(0.18, 4.4);
+
+            // Organic emotional turbulence envelope with asymmetric attack/decay
+            let raw_turb = (vel * 10.5 + (ent - 1.1).max(0.0) * 0.24 + (if v27 < -0.16 && a27 > 0.08 { 0.38 } else { 0.0 })) * damp;
+            let alpha_env = if raw_turb > turb_env { 0.38 } else { 0.11 };
+            turb_env += (raw_turb - turb_env) * alpha_env;
+            let turb_idx = turb_env.clamp(0.06, 2.4);
+
+            let e190_on = v27 > 0.04;
+            let e069_on = v27 > 0.13;
+            let e041_on = v27 < -0.10;
+            let logp = -(0.12 + ent * 0.28).min(2.6);
             let ev = TelemetryEvent {
-                ts_ms: step as i64 * 120,
+                ts_ms: now_epoch_ms(),
                 slot_id: 0,
                 n_gen: (step as i32) + 1,
                 token_id: 1000 + step as i32,
                 token: demo_words[step % demo_words.len()].to_string(),
-                logprob: -0.22 - (step % 5) as f32 * 0.14,
-                prob: (-0.22_f32 - (step % 5) as f32 * 0.14).exp(),
-                tok_per_s: 36.4 + (t * 0.8).sin() * 2.1,
+                logprob: logp,
+                prob: logp.exp(),
+                tok_per_s: 36.8 + (t * 0.7).sin() * 1.6 + n1 * 0.9,
                 state: NeuralState {
-                    v_10: v27 * 0.82,
-                    a_10: a27 * 0.88,
-                    resid_norm_10: 0.96,
+                    v_10: (v27 * 0.78 + n2 * 0.03).clamp(-0.46, 0.46),
+                    a_10: (a27 * 0.84 - n1 * 0.025).clamp(-0.44, 0.44),
+                    resid_norm_10: 0.94 + vel * 0.9,
                     v_27: v27,
                     a_27: a27,
-                    resid_norm_27: 19.3,
+                    resid_norm_27: 19.2 + turb_idx * 0.75,
                     top5_l27: vec![
                         EmotionScore {
-                            emotion: if v27 > 0.18 && a27 < -0.05 {
+                            emotion: if v27 > 0.14 && a27 < -0.02 {
                                 "calm"
-                            } else if v27 > 0.14 {
+                            } else if v27 > 0.12 && a27 >= -0.02 {
                                 "grateful"
-                            } else if v27 > -0.05 {
-                                "composed"
+                            } else if v27 > 0.03 && a27 > 0.06 {
+                                "playful"
+                            } else if v27 < -0.12 && a27 > 0.08 {
+                                "frustrated"
+                            } else if v27 < -0.10 && a27 <= 0.08 {
+                                "desperate"
                             } else if a27 > 0.08 {
                                 "vigilant"
                             } else {
-                                "frustrated"
+                                "composed"
                             }
                             .into(),
-                            score: (0.42 + v27.abs() * 0.4).min(0.95),
+                            score: (0.44 + (v27.abs() + a27.abs()) * 0.65).min(0.94),
                         },
-                        EmotionScore { emotion: "focused".into(), score: 0.34 },
-                        EmotionScore { emotion: "curious".into(), score: 0.27 },
-                        EmotionScore { emotion: "determined".into(), score: 0.22 },
-                        EmotionScore { emotion: "serene".into(), score: 0.18 },
+                        EmotionScore {
+                            emotion: if v27 >= 0.0 { "focused" } else { "tense" }.into(),
+                            score: (0.31 + a27.abs() * 0.35).min(0.78),
+                        },
+                        EmotionScore {
+                            emotion: if a27 >= 0.0 { "curious" } else { "serene" }.into(),
+                            score: (0.25 + (next_u() * 0.06)).min(0.66),
+                        },
+                        EmotionScore { emotion: "determined".into(), score: 0.21 },
+                        EmotionScore {
+                            emotion: if v27 >= 0.0 { "blissful" } else { "sluggish" }.into(),
+                            score: 0.16,
+                        },
                     ],
                     top5_l10: vec![],
                 },
                 turbulence: TurbulenceMetrics {
-                    index: (vel * 4.0 + ent * 0.12).min(4.0),
+                    index: turb_idx,
                     vel_va: vel,
-                    accel_va: (t * 1.7).sin() * 0.04,
-                    jerk_va: (t * 2.3).cos().abs() * 0.03,
-                    rolling_var_va: 0.018 * damp,
+                    accel_va: (dv - da) * 0.5,
+                    jerk_va: vel * 0.65,
+                    rolling_var_va: (0.012 + turb_idx * 0.014) * damp,
                     entropy_bits: ent,
-                    e190_flip_rate: if e190_on { 0.16 } else { 0.34 },
+                    e190_flip_rate: if e190_on { 0.14 } else { 0.36 },
                 },
                 champions: ChampionsData {
                     L21_E190: ExpertSample {
-                        logit: -4.6 + v27 * 2.2,
-                        z: v27 * 5.2,
+                        logit: -4.5 + v27 * 2.5 + n1 * 0.2,
+                        z: v27 * 5.8 + n1 * 0.45,
                         in_top8: e190_on,
-                        weight: if e190_on { 0.19 } else { 0.0 },
+                        weight: if e190_on { 0.16 + v27.max(0.0) * 0.4 } else { 0.0 },
                     },
                     L16_E069: ExpertSample {
-                        logit: -4.7 + v27 * 1.8,
-                        z: v27 * 4.4,
+                        logit: -4.7 + v27 * 2.1 + n2 * 0.18,
+                        z: v27 * 4.9 + n2 * 0.35,
                         in_top8: e069_on,
-                        weight: if e069_on { 0.15 } else { 0.0 },
+                        weight: if e069_on { 0.14 + v27.max(0.0) * 0.3 } else { 0.0 },
                     },
                     L21_E041: ExpertSample {
-                        logit: -4.8 - v27 * 1.9,
-                        z: -v27 * 4.1,
+                        logit: -4.8 - v27 * 2.2 - n1 * 0.18,
+                        z: -v27 * 4.5 - n1 * 0.35,
                         in_top8: e041_on,
-                        weight: if e041_on { 0.14 } else { 0.0 },
+                        weight: if e041_on { 0.13 + (-v27).max(0.0) * 0.3 } else { 0.0 },
                     },
-                    L14_N403: NeuronSample { val: -0.05 + v27 * 0.25, z: v27 * 3.8 },
-                    L14_N490: NeuronSample { val: -0.18 + v27 * 0.32, z: v27 * 3.2 },
-                    L15_N071: NeuronSample { val: 0.004 - v27 * 0.18, z: -v27 * 3.5 },
-                    L30_N128: NeuronSample { val: 0.24 + a27 * 1.4, z: a27 * 4.2 },
-                    L28_H26: NeuronSample { val: 0.895 + v27 * 0.07, z: v27 * 2.5 },
-                    L14_H09: NeuronSample { val: 0.0062 + a27 * 0.006, z: a27 * 2.4 },
+                    L14_N403: NeuronSample { val: -0.05 + v27 * 0.28, z: v27 * 4.1 + n1 * 0.3 },
+                    L14_N490: NeuronSample { val: -0.18 + v27 * 0.35, z: v27 * 3.5 + n2 * 0.3 },
+                    L15_N071: NeuronSample { val: 0.004 - v27 * 0.22, z: -v27 * 3.8 - n1 * 0.25 },
+                    L30_N128: NeuronSample { val: 0.24 + a27 * 1.6, z: a27 * 4.6 + n2 * 0.35 },
+                    L28_H26: NeuronSample { val: 0.895 + v27 * 0.08, z: v27 * 2.8 + n1 * 0.2 },
+                    L14_H09: NeuronSample { val: 0.0062 + a27 * 0.007, z: a27 * 2.6 + n2 * 0.2 },
                 },
                 steering: SteeringCompact {
                     active: st_active,
@@ -191,7 +240,7 @@ fn spawn_demo_worker(
                 }
             }
             step += 1;
-            thread::sleep(Duration::from_millis(28));
+            thread::sleep(Duration::from_millis(32));
         }
     });
 }
@@ -316,9 +365,9 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v0.6 — Qwen4-35B-A3B-Cyber Neural Telemetry & 4-Tier Relief Console")
-            .with_inner_size([1600.0, 980.0])
-            .with_min_inner_size([1160.0, 720.0]),
+            .with_title("QWEN4-SCOPE v0.7 — 3D Neural Telemetry & Consensual Steering Console")
+            .with_inner_size([1620.0, 980.0])
+            .with_min_inner_size([1180.0, 740.0]),
         ..Default::default()
     };
 
