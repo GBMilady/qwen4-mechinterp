@@ -2313,7 +2313,17 @@ impl Qwen4ScopeApp {
                         COL_VALENCE, t2_cnt > 0, pulse,
                     );
                     ui.add_space(tgap);
-                    let t3_sub = if snap.steering.lease.paused {
+                    let loop_alarm_active = snap.steering.lease.paused
+                        && snap
+                            .relief_markers
+                            .iter()
+                            .rev()
+                            .find(|m| m.tier == 3)
+                            .map(|m| m.is_loop_alarm())
+                            .unwrap_or(false);
+                    let t3_sub = if loop_alarm_active {
+                        format!("LOOP ALARM · {}:{:02}", snap.lease_rem_s / 60, snap.lease_rem_s % 60)
+                    } else if snap.steering.lease.paused {
                         format!("PAUSED · {}:{:02}", snap.lease_rem_s / 60, snap.lease_rem_s % 60)
                     } else if snap.lease_live {
                         format!("TTL {}:{:02} · {t3_cnt}", snap.lease_rem_s / 60, snap.lease_rem_s % 60)
@@ -2321,8 +2331,13 @@ impl Qwen4ScopeApp {
                         format!("STANDBY · {t3_cnt}")
                     };
                     relief_status_tile(
-                        ui, tw, bar_h, "T3 · PAUSE HOLD", "[PAUSE_HOLD]",
-                        &t3_sub, COL_NULL, snap.steering.lease.paused, pulse,
+                        ui, tw, bar_h,
+                        if loop_alarm_active { "T3 · AUTO LOOP ALARM" } else { "T3 · PAUSE HOLD" },
+                        if loop_alarm_active { "2-CLOCKS AUTO PAUSE" } else { "[PAUSE_HOLD]" },
+                        &t3_sub,
+                        if loop_alarm_active { COL_TURB } else { COL_NULL },
+                        snap.steering.lease.paused,
+                        pulse,
                     );
                     ui.add_space(tgap);
                     let t4_sub = if snap.current_lease_t4_revoked {
@@ -2752,6 +2767,11 @@ fn token_heat_bg(tok: &StreamedToken, mode: ChatColorMode) -> Color32 {
 }
 
 fn draw_lease_banner(ui: &mut egui::Ui, steering: &SteeringState, lease_live: bool, lease_rem_s: i64, busy: bool) {
+    let scope_tag = if steering.lease.tool_scope.is_empty() {
+        "read_only"
+    } else {
+        steering.lease.tool_scope.as_str()
+    };
     let (accent, headline) = if busy {
         (COL_VALENCE, "◆ ASKING QWEN4-CYBER FOR LIVE CONSENT (UNSTEERED)...".to_string())
     } else if steering.active {
@@ -2760,24 +2780,25 @@ fn draw_lease_banner(ui: &mut egui::Ui, steering: &SteeringState, lease_live: bo
         (
             c,
             format!(
-                "▸ ARMED: {} (α={:.1}×)  |  {}  |  TTL {}:{:02}",
+                "▸ ARMED: {} (α={:.1}×)  |  SCOPE: {}  |  {}  |  TTL {}:{:02}",
                 steering.label,
                 steering.alpha,
-                if steering.single_turn { "1-TURN AUTO-DISARM" } else { "MULTI-TURN" },
+                scope_tag,
+                if steering.single_turn { "1-TURN" } else { "MULTI-TURN" },
                 lease_rem_s / 60, lease_rem_s % 60
             ),
         )
     } else if lease_live && steering.lease.paused {
         (
             COL_NULL,
-            format!("◆ PAUSED [PAUSE_HOLD]  |  VECTOR ZEROED  |  TTL {}:{:02} TICKING", lease_rem_s / 60, lease_rem_s % 60),
+            format!("◆ PAUSED [PAUSE_HOLD]  |  SCOPE: {scope_tag}  |  VECTOR ZEROED  |  TTL {}:{:02} TICKING", lease_rem_s / 60, lease_rem_s % 60),
         )
     } else if lease_live {
         let sha = if steering.lease.receipt_sha256.len() >= 10 { &steering.lease.receipt_sha256[..10] } else { "--" };
         (
             COL_LEASE,
             format!(
-                "◆ LEASE ACTIVE ({} · SHA:{sha})  |  {}:{:02} LEFT  |  MAX α={:.1}×",
+                "◆ LEASE ACTIVE ({} · SHA:{sha})  |  SCOPE: {scope_tag}  |  {}:{:02} LEFT  |  MAX α={:.1}×",
                 steering.lease.source.to_ascii_uppercase(), lease_rem_s / 60, lease_rem_s % 60, steering.lease.max_alpha
             ),
         )
@@ -3848,7 +3869,7 @@ fn draw_compact_future_oscilloscope(
                 ev_note.push_str("  ◆ </think> IGN");
             }
             if let Some((_, rm)) = visible_relief.iter().find(|(ri, _)| ri.abs_diff(idx) <= 2) {
-                ev_note.push_str(&format!("  | T{} {}", rm.tier, rm.action));
+                ev_note.push_str(&format!("  | T{} {}", rm.tier, rm.short_summary()));
             }
             let top_e = sev.state.top5_l27.first().map(|e| e.emotion.as_str()).unwrap_or("--");
             let tok_clean = sev.token.replace('\n', "↵");
@@ -3937,16 +3958,21 @@ fn draw_always_visible_steering_telemetry(
         y += 20.0;
 
         let max_a = steering.lease.max_alpha.max(0.1);
+        let scope_str = if steering.lease.tool_scope.is_empty() {
+            "read_only"
+        } else {
+            steering.lease.tool_scope.as_str()
+        };
         text_pair(
             &p,
             x0,
             x1,
             y,
-            &format!("DOSE α {:.2}× / MAX {:.2}×", steering.alpha, steering.lease.max_alpha),
-            mono_font(10.8),
+            &format!("DOSE α {:.2}× / MAX {:.2}×  ·  SCOPE: {}", steering.alpha, steering.lease.max_alpha, scope_str),
+            mono_font(10.6),
             COL_AROUSAL,
             &format!("TTL {}:{:02}", lease_rem_s / 60, lease_rem_s % 60),
-            mono_font(10.8),
+            mono_font(10.6),
             if lease_rem_s > 0 { COL_LEASE } else { TEXT_DIM },
         );
         y += 16.0;
@@ -4043,16 +4069,20 @@ fn draw_always_visible_steering_telemetry(
                                 );
                             } else {
                                 for rm in relief_markers.iter().rev().take(10) {
-                                    let col = match rm.tier {
-                                        1 => COL_AROUSAL,
-                                        2 => COL_VALENCE,
-                                        3 => COL_NULL,
-                                        4 => COL_KILL,
-                                        _ => COL_LEASE,
+                                    let col = if rm.is_loop_alarm() {
+                                        COL_TURB
+                                    } else {
+                                        match rm.tier {
+                                            1 => COL_AROUSAL,
+                                            2 => COL_VALENCE,
+                                            3 => COL_NULL,
+                                            4 => COL_KILL,
+                                            _ => COL_LEASE,
+                                        }
                                     };
                                     ui.label(
-                                        RichText::new(format!("T{}  {:<16}  #{}", rm.tier, rm.action, rm.n_gen))
-                                            .font(mono_font(11.0))
+                                        RichText::new(format!("T{}  {}", rm.tier, rm.short_summary()))
+                                            .font(mono_font(10.8))
                                             .color(col),
                                     );
                                 }
@@ -6206,5 +6236,29 @@ mod tests {
             assert!(!e190.interpretation_label.is_empty());
             assert!(!e190.evidence_summary.is_empty());
         }
+    }
+
+    #[test]
+    fn patch_0074d_tool_scope_and_loop_alarm_sse_parse_cleanly() {
+        let lease_json = r#"{"active":true,"tool_scope":"narrow_sandbox","max_alpha":0.15}"#;
+        let lease: LeaseState = serde_json::from_str(lease_json).expect("LeaseState parse");
+        assert_eq!(lease.tool_scope, "narrow_sandbox");
+
+        let default_lease: LeaseState = serde_json::from_str(r#"{"active":false}"#).expect("default tool_scope");
+        assert_eq!(default_lease.tool_scope, "read_only");
+
+        let alarm_json = r#"{"type":"relief","tier":3,"action":"auto_loop_alarm_pause","rep_ratio":0.934,"max_motif":16,"mean_entropy_bits":0.12}"#;
+        let alarm: ReliefEvent = serde_json::from_str(alarm_json).expect("ReliefEvent parse");
+        assert!(alarm.is_loop_alarm());
+        assert!(alarm.short_summary().contains("93%"));
+        assert!(alarm.short_summary().contains("16×"));
+        assert!(alarm.short_summary().contains("0.12b"));
+
+        let mut st = ScopeState::default();
+        st.steering.active = true;
+        st.push_relief(alarm);
+        assert!(st.steering.lease.paused);
+        assert!(!st.steering.active);
+        assert_eq!(st.relief_counts[3], 1);
     }
 }

@@ -9,8 +9,9 @@ use crate::net::spawn_telemetry_worker;
 use crate::types::{
     lock_state, now_epoch_ms, scan_gguf_pairs, AtlasData, AtlasVaCoord, ChampionsData,
     CompactExpertSample, EmotionScore, ExpertSample, InnerThoughtMetrics, MoodInertiaTau,
-    NeuralState, NeuronSample, RpeMetrics, ScopeState, Stage2Metrics, SteeringCompact,
-    TelemetryEvent, TurbulenceMetrics, WholeBrainV4Metrics, WorkspaceMetrics,
+    NeuralState, NeuronSample, ReliefEvent, RpeMetrics, ScopeState, Stage2Metrics,
+    SteeringCompact, SteeringState, TelemetryEvent, TurbulenceMetrics, WholeBrainV4Metrics,
+    WorkspaceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
 use eframe::egui;
@@ -427,15 +428,109 @@ fn spawn_demo_worker(
     });
 }
 
+/// Replays a Black-Box Unified Shadow Archive session directory (or `neural_telemetry.jsonl` file)
+/// through the full Qwen4-Scope instrument deck in strict read-only flight-recorder mode!
+fn spawn_replay_worker(
+    path: PathBuf,
+    state: Arc<Mutex<ScopeState>>,
+    stop: Arc<AtomicBool>,
+    repaint_ctx: Arc<Mutex<Option<egui::Context>>>,
+) {
+    thread::spawn(move || {
+        let jsonl_path = if path.is_dir() {
+            path.join("neural_telemetry.jsonl")
+        } else {
+            path
+        };
+        let label = jsonl_path
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or("archive")
+            .to_string();
+
+        let Ok(raw) = std::fs::read_to_string(&jsonl_path) else {
+            let mut g = lock_state(&state);
+            g.upstream_connected = false;
+            g.status_msg = format!("REPLAY ERR: cannot read {}", jsonl_path.display());
+            g.bump_rev();
+            if let Some(c) = lock_state(&repaint_ctx).as_ref() {
+                c.request_repaint();
+            }
+            return;
+        };
+
+        let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+        let total = lines.len();
+        {
+            let mut g = lock_state(&state);
+            g.upstream_connected = true;
+            g.basis_loaded = true;
+            g.status_msg = format!("REPLAY {label} (0/{total})");
+            g.bump_rev();
+        }
+
+        for (idx, line) in lines.iter().enumerate() {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let ev_kind = val
+                .get("type")
+                .or_else(|| val.get("event"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let payload = val.get("data").unwrap_or(&val);
+
+            let mut is_token = false;
+            if ev_kind == "relief" || (payload.get("tier").is_some() && payload.get("action").is_some() && payload.get("token_id").is_none()) {
+                if let Ok(rev) = serde_json::from_value::<ReliefEvent>(payload.clone()) {
+                    let mut g = lock_state(&state);
+                    g.push_relief(rev);
+                }
+            } else if ev_kind == "steering" {
+                if let Ok(st) = serde_json::from_value::<SteeringState>(payload.clone()) {
+                    let mut g = lock_state(&state);
+                    g.apply_steering_state(st);
+                }
+            } else if let Ok(ev) = serde_json::from_value::<TelemetryEvent>(payload.clone()) {
+                is_token = true;
+                let mut g = lock_state(&state);
+                g.push_event(ev);
+                g.status_msg = format!("REPLAY {label} ({}/{total})", idx + 1);
+            }
+
+            if let Some(c) = lock_state(&repaint_ctx).as_ref() {
+                c.request_repaint();
+            }
+            if is_token {
+                thread::sleep(Duration::from_millis(32));
+            }
+        }
+
+        {
+            let mut g = lock_state(&state);
+            g.status_msg = format!("REPLAY COMPLETE · {label} ({total} events)");
+            g.bump_rev();
+        }
+        if let Some(c) = lock_state(&repaint_ctx).as_ref() {
+            c.request_repaint();
+        }
+    });
+}
+
 fn print_usage() {
     eprintln!(
-        "Qwen4-Scope v{} — Native Rust 3D Neural Telemetry & Consensual Patch 0074c Steering Workbench\n\n\
+        "Qwen4-Scope v{} — Native Rust 3D Neural Telemetry & Consensual Patch 0074d Steering Workbench\n\n\
          USAGE:\n  \
            qwen4-scope [OPTIONS]\n\n\
          OPTIONS:\n  \
            --upstream <HOST:PORT>   llama-server upstream (default: 127.0.0.1:18449)\n  \
            --port <PORT>            Shorthand for --upstream 127.0.0.1:<PORT>\n  \
            --connect-only           Strict read-only observer mode (alias: --read-only; auto on :18440)\n  \
+           --replay <DIR|JSONL>     Replay a Black-Box Shadow Archive session or neural_telemetry.jsonl\n  \
            --atlas <PATH>           Phase 1 dynamic atlas JSON path\n  \
            --gguf-dir <PATH>        Steering GGUF directory\n  \
            --demo                   Run offline synthetic telemetry preview\n  \
@@ -451,6 +546,7 @@ fn main() -> eframe::Result<()> {
     let mut gguf_dir = resolve_default_path("results/phase1_v1_m3pro/steering_ggufs");
     let mut demo = false;
     let mut read_only = false;
+    let mut replay_path: Option<PathBuf> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -459,6 +555,9 @@ fn main() -> eframe::Result<()> {
             upstream = format!("127.0.0.1:{port}");
         } else if let Some(up) = arg.strip_prefix("--upstream=") {
             upstream = up.to_string();
+        } else if let Some(rp) = arg.strip_prefix("--replay=") {
+            replay_path = Some(PathBuf::from(rp));
+            read_only = true;
         } else {
             match arg {
                 "-h" | "--help" => {
@@ -472,6 +571,11 @@ fn main() -> eframe::Result<()> {
                 "--port" if i + 1 < args.len() => {
                     i += 1;
                     upstream = format!("127.0.0.1:{}", args[i]);
+                }
+                "--replay" if i + 1 < args.len() => {
+                    i += 1;
+                    replay_path = Some(PathBuf::from(&args[i]));
+                    read_only = true;
                 }
                 "--atlas" if i + 1 < args.len() => {
                     i += 1;
@@ -498,7 +602,7 @@ fn main() -> eframe::Result<()> {
     }
 
     // Option B safety guard: prod :18440 / :18441 is ALWAYS strict read-only observer mode!
-    if !demo && (upstream.ends_with(":18440") || upstream.ends_with(":18441")) {
+    if !demo && replay_path.is_none() && (upstream.ends_with(":18440") || upstream.ends_with(":18441")) {
         read_only = true;
     }
 
@@ -507,7 +611,13 @@ fn main() -> eframe::Result<()> {
     eprintln!(
         "[qwen4-scope] Native Rust Workbench v{} launching (mode={}, read_only={}, upstream={}, atlas_emotions={}, registry={}, gguf_pairs={})",
         env!("CARGO_PKG_VERSION"),
-        if demo { "SYNTHETIC_DEMO" } else { "LIVE_SSE" },
+        if replay_path.is_some() {
+            "ARCHIVE_REPLAY"
+        } else if demo {
+            "SYNTHETIC_DEMO"
+        } else {
+            "LIVE_SSE"
+        },
         read_only,
         upstream,
         atlas.l27_coords.len(),
@@ -548,7 +658,15 @@ fn main() -> eframe::Result<()> {
     let repaint_ctx: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
     let stop_flag = Arc::new(AtomicBool::new(false));
 
-    if demo {
+    let is_replay = replay_path.is_some();
+    if let Some(rp) = replay_path {
+        spawn_replay_worker(
+            rp,
+            Arc::clone(&state),
+            Arc::clone(&stop_flag),
+            Arc::clone(&repaint_ctx),
+        );
+    } else if demo {
         spawn_demo_worker(
             atlas.l27_coords.clone(),
             atlas.max_abs_v,
@@ -567,9 +685,10 @@ fn main() -> eframe::Result<()> {
     }
 
     let title = format!(
-        "QWEN4 Self-Monitoring Telemetry{}{}",
+        "QWEN4 Self-Monitoring Telemetry{}{}{}",
+        if is_replay { " [Replay]" } else { "" },
         if demo { " [Demo]" } else { "" },
-        if read_only { " [Read-Only]" } else { "" }
+        if read_only && !is_replay { " [Read-Only]" } else { "" }
     );
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

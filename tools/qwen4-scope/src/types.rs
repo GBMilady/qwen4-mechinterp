@@ -331,6 +331,8 @@ pub struct LeaseState {
     pub remaining_seconds: i64,
     #[serde(default)]
     pub total_seconds: i64,
+    #[serde(default = "default_tool_scope")]
+    pub tool_scope: String,
     #[serde(default)]
     pub default_receipt_file: String,
 }
@@ -346,6 +348,9 @@ fn default_true() -> bool {
 }
 fn default_disarm_tok() -> String {
     "[DISARM_STEERING]".to_string()
+}
+fn default_tool_scope() -> String {
+    "read_only".to_string()
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -593,8 +598,34 @@ pub struct ReliefEvent {
     pub was_null: Option<bool>,
     #[serde(default)]
     pub alpha: Option<f32>,
+    /// Patch 0074d Two-Clocks Automatic Loop Alarm diagnostics (emitted on `auto_loop_alarm_pause`)
+    #[serde(default)]
+    pub rep_ratio: Option<f32>,
+    #[serde(default)]
+    pub max_motif: Option<u32>,
+    #[serde(default)]
+    pub mean_entropy_bits: Option<f32>,
     #[serde(default)]
     pub wave_event_idx: u64,
+}
+
+impl ReliefEvent {
+    pub fn is_loop_alarm(&self) -> bool {
+        self.action == "auto_loop_alarm_pause"
+    }
+
+    pub fn short_summary(&self) -> String {
+        if self.is_loop_alarm() {
+            let rep = self.rep_ratio.map(|r| format!("{:.0}%", r * 100.0)).unwrap_or_else(|| "--".into());
+            let motif = self.max_motif.map(|m| format!("{m}×")).unwrap_or_else(|| "--".into());
+            let ent = self.mean_entropy_bits.map(|h| format!("{h:.2}b")).unwrap_or_else(|| "--".into());
+            format!("AUTO LOOP ALARM (rep {rep} · motif {motif} · H {ent})")
+        } else if self.n_gen > 0 {
+            format!("{}  #{}", self.action, self.n_gen)
+        } else {
+            self.action.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -946,6 +977,11 @@ impl ScopeState {
         ev.wave_event_idx = self.total_events;
         let idx = ev.tier.clamp(0, 4) as usize;
         self.relief_counts[idx] = self.relief_counts[idx].saturating_add(1);
+        if ev.tier == 3 && ev.is_loop_alarm() {
+            // Patch 0074d Two-Clocks Automatic Loop Alarm immediately pauses steering!
+            self.steering.lease.paused = true;
+            self.steering.active = false;
+        }
         if ev.tier == 4 {
             self.current_lease_t4_revoked = true;
         }

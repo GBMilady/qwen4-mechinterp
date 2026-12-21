@@ -793,6 +793,13 @@ pub fn spawn_chat_stream(
                     }
                 }
             }
+            Ok((409, _)) => {
+                let mut g = lock_state(&state);
+                g.chat_error = Some(
+                    "HTTP 409 CONFLICT_ERROR: Active steering lease tool_scope blocks tool definitions (Patch 0074d fail-closed guard)".into(),
+                );
+                g.bump_rev();
+            }
             Ok((code, _)) => {
                 let mut g = lock_state(&state);
                 g.chat_error = Some(format!("Chat upstream HTTP {code}"));
