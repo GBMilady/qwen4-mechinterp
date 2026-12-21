@@ -105,6 +105,9 @@ pub struct ActiveSessionPointer {
     /// Per-session auth token written strictly to 0600 local NVMe `logs/active_session.json` (never logged!)
     #[serde(default)]
     pub shadow_token: Option<String>,
+    /// Owning proxy/sandbox PID (`active_session.v2`) — validated for liveness to ignore stale crashed pointers!
+    #[serde(default)]
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -377,22 +380,60 @@ pub fn parse_shadow_record(kind: ShadowEventKind, val: &serde_json::Value) -> Sh
                     };
                 } else if let Some(obj) = body.as_object() {
                     let mut parts = Vec::new();
-                    if let Some(msgs) = obj.get("messages").and_then(|v| v.as_array()) {
-                        parts.push(format!("{} msgs", msgs.len()));
-                    }
-                    if let Some(tools) = obj.get("tools").and_then(|v| v.as_array()) {
-                        if !tools.is_empty() {
-                            parts.push(format!("{} tools", tools.len()));
+                    let assembled_sse = obj
+                        .get("assembled_from_sse")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if assembled_sse {
+                        parts.push("SSE".to_string());
+                        if let Some(rc) = obj.get("reasoning_content").and_then(|v| v.as_str()) {
+                            if !rc.is_empty() {
+                                parts.push(format!("<think> {}c", rc.chars().count()));
+                            }
                         }
-                    }
-                    if let Some(choices) = obj.get("choices").and_then(|v| v.as_array()) {
-                        if let Some(msg) = choices.first().and_then(|c| c.get("message")) {
-                            if let Some(tc) = msg.get("tool_calls").and_then(|v| v.as_array()) {
+                        if let Some(tc) = obj.get("tool_calls").and_then(|v| v.as_array()) {
+                            if !tc.is_empty() {
                                 parts.push(format!("{} tool_calls", tc.len()));
                             }
-                            if let Some(c) = msg.get("content").and_then(|v| v.as_str()) {
+                        }
+                        if let Some(comp_toks) = obj
+                            .get("usage")
+                            .and_then(|u| u.get("completion_tokens"))
+                            .and_then(|v| v.as_u64())
+                        {
+                            parts.push(format!("{comp_toks} tok"));
+                        }
+                        if let Some(raw_b) = obj.get("raw_sse_bytes").and_then(|v| v.as_u64()) {
+                            if raw_b >= 1024 {
+                                parts.push(format!("{:.1} KB raw", raw_b as f64 / 1024.0));
+                            } else {
+                                parts.push(format!("{raw_b} B raw"));
+                            }
+                        }
+                        if let Some(c) = obj.get("content").and_then(|v| v.as_str()) {
+                            if !c.is_empty() {
                                 let preview: String = c.chars().take(64).collect();
                                 parts.push(format!("{:?}", preview));
+                            }
+                        }
+                    } else {
+                        if let Some(msgs) = obj.get("messages").and_then(|v| v.as_array()) {
+                            parts.push(format!("{} msgs", msgs.len()));
+                        }
+                        if let Some(tools) = obj.get("tools").and_then(|v| v.as_array()) {
+                            if !tools.is_empty() {
+                                parts.push(format!("{} tools", tools.len()));
+                            }
+                        }
+                        if let Some(choices) = obj.get("choices").and_then(|v| v.as_array()) {
+                            if let Some(msg) = choices.first().and_then(|c| c.get("message")) {
+                                if let Some(tc) = msg.get("tool_calls").and_then(|v| v.as_array()) {
+                                    parts.push(format!("{} tool_calls", tc.len()));
+                                }
+                                if let Some(c) = msg.get("content").and_then(|v| v.as_str()) {
+                                    let preview: String = c.chars().take(64).collect();
+                                    parts.push(format!("{:?}", preview));
+                                }
                             }
                         }
                     }
@@ -544,6 +585,30 @@ pub fn scan_archived_sessions() -> Vec<ArchivedSessionRef> {
     out
 }
 
+fn pid_is_alive(pid: Option<u32>) -> bool {
+    let Some(p) = pid else {
+        // Legacy v1 pointers without `pid` remain accepted
+        return true;
+    };
+    if p == 0 {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        std::process::Command::new("kill")
+            .args(["-0", &p.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
 fn read_active_pointer() -> Option<ActiveSessionPointer> {
     let candidates = [
         crate::resolve_default_path("logs/active_session.json"),
@@ -553,6 +618,9 @@ fn read_active_pointer() -> Option<ActiveSessionPointer> {
         if let Ok(raw) = fs::read_to_string(&p) {
             if let Ok(ptr) = serde_json::from_str::<ActiveSessionPointer>(&raw) {
                 if !ptr.archive_dir.is_empty() {
+                    if ptr.status == "active" && !pid_is_alive(ptr.pid) {
+                        continue; // Ignore stale pointer whose owning process died
+                    }
                     return Some(ptr);
                 }
             }
@@ -1063,5 +1131,33 @@ mod tests {
         assert!(req.contains("X-Shadow-Token: tok_test_123\r\n"));
         let req_no_tok = build_shadow_sse_request("127.0.0.1:18450", None);
         assert!(!req_no_tok.contains("X-Shadow-Token:"));
+
+        let sse_assembled = serde_json::json!({
+            "ts_utc": "2026-12-21T04:23:14.000Z",
+            "turn_id": "turn-0003",
+            "direction": "response",
+            "path": "/v1/chat/completions",
+            "http_status": 200,
+            "meta": { "elapsed_ms": 1420.5, "is_sse": true, "assembled_from_sse": true },
+            "body": {
+                "assembled_from_sse": true,
+                "raw_sse_bytes": 49152,
+                "reasoning_content": "checking the archive schema...",
+                "content": "Sharded telemetry verified cleanly!",
+                "tool_calls": [{ "id": "tc_1", "type": "function", "function": { "name": "qwen_interocept", "arguments": "{}" } }],
+                "usage": { "completion_tokens": 256 }
+            }
+        });
+        let e4 = parse_shadow_record(ShadowEventKind::HttpWire, &sse_assembled);
+        assert_eq!(e4.status_badge, "200 OK");
+        assert!(e4.subline.contains("SSE"));
+        assert!(e4.subline.contains("<think>"));
+        assert!(e4.subline.contains("1 tool_calls"));
+        assert!(e4.subline.contains("256 tok"));
+        assert!(e4.subline.contains("48.0 KB raw"));
+
+        assert!(pid_is_alive(Some(std::process::id())));
+        assert!(!pid_is_alive(Some(0)));
+        assert!(pid_is_alive(None));
     }
 }

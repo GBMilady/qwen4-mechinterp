@@ -2091,6 +2091,18 @@ impl Qwen4ScopeApp {
                 }
                 ui.add_space(4.0);
             }
+            if sess.shard_count > 1 {
+                hud_tag(ui, COL_INERTIA, &format!("SHARDS: {}", sess.shard_count), false, snap.pulse);
+            }
+            if let Some(dig) = &sess.digest {
+                hud_tag(
+                    ui,
+                    COL_LEASE,
+                    &format!("DIGEST: {}t · {} steered · {} mcp", dig.total_turns, dig.steered_turns, dig.mcp_call_count),
+                    false,
+                    snap.pulse,
+                );
+            }
             if sess.has_logit_lens() {
                 hud_tag(ui, COL_NULL, &format!("LENS: {}", sess.lens_type), false, snap.pulse);
             }

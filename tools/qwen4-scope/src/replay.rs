@@ -8,9 +8,53 @@ use crate::types::{
 };
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TelemetryShardMeta {
+    #[serde(default)]
+    pub index: u32,
+    #[serde(default)]
+    pub file: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub n_events: u64,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub n_tokens: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TelemetryIndexDoc {
+    #[serde(default)]
+    pub shards: Vec<TelemetryShardMeta>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[allow(dead_code)]
+pub struct SessionDigestSummary {
+    #[serde(default)]
+    pub total_turns: u64,
+    #[serde(default)]
+    pub steered_turns: u64,
+    #[serde(default)]
+    pub total_token_events: u64,
+    #[serde(default)]
+    pub total_shards: u64,
+    #[serde(default)]
+    pub relief_event_count: u64,
+    #[serde(default)]
+    pub mcp_call_count: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct SessionDigestDoc {
+    #[serde(default)]
+    summary: SessionDigestSummary,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct LogitLensCandidate {
@@ -103,6 +147,68 @@ pub struct ReplaySession {
     pub lens_layers: Vec<String>,
     pub markers: Vec<ReplayMarker>,
     pub duration_s: f64,
+    pub shard_count: usize,
+    pub digest: Option<SessionDigestSummary>,
+}
+
+/// Resolves neural telemetry shard files in priority order:
+/// 1. `telemetry_index.json` (`shards` ordered by `index`, ignoring dotfiles/path traversal)
+/// 2. Sorted `neural_telemetry_*.jsonl` glob in `dir` (skipping macOS `._*` AppleDouble dotfiles)
+/// 3. Legacy single-file `neural_telemetry.jsonl`
+fn resolve_telemetry_shards(dir: &Path) -> Vec<PathBuf> {
+    let idx_path = dir.join("telemetry_index.json");
+    if let Ok(raw) = fs::read_to_string(&idx_path) {
+        if let Ok(mut doc) = serde_json::from_str::<TelemetryIndexDoc>(&raw) {
+            doc.shards.sort_by_key(|s| s.index);
+            let mut from_idx = Vec::new();
+            for s in doc.shards {
+                let fname = Path::new(&s.file)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("");
+                if fname.is_empty() || fname.starts_with('.') {
+                    continue;
+                }
+                let p = dir.join(fname);
+                if p.is_file() && !from_idx.contains(&p) {
+                    from_idx.push(p);
+                }
+            }
+            if !from_idx.is_empty() {
+                return from_idx;
+            }
+        }
+    }
+
+    if let Ok(entries) = fs::read_dir(dir) {
+        let mut globbed: Vec<(String, PathBuf)> = Vec::new();
+        for ent in entries.flatten() {
+            let p = ent.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name.starts_with('.') {
+                continue;
+            }
+            if name.starts_with("neural_telemetry_") && name.ends_with(".jsonl") {
+                globbed.push((name.to_string(), p));
+            }
+        }
+        if !globbed.is_empty() {
+            globbed.sort_by(|a, b| a.0.cmp(&b.0));
+            return globbed.into_iter().map(|(_, p)| p).collect();
+        }
+    }
+
+    let legacy = dir.join("neural_telemetry.jsonl");
+    if legacy.is_file() {
+        vec![legacy]
+    } else {
+        Vec::new()
+    }
 }
 
 impl ReplaySession {
@@ -114,15 +220,18 @@ impl ReplaySession {
         self.markers.iter().filter(|m| m.kind.matches_jump(f)).count()
     }
 
-    /// Loads a full synchronized Black-Box Shadow Archive session directory (or standalone `neural_telemetry.jsonl`)
-    /// into an indexed in-memory flight recorder with instant O(1)/O(log N) scrubbing across all lanes.
+    /// Loads a full synchronized Black-Box Shadow Archive session directory (sharded `telemetry_index.json` /
+    /// `neural_telemetry_NNNN.jsonl` OR legacy `neural_telemetry.jsonl`, plus `session_digest.json`)
+    /// into an indexed in-memory flight recorder with instant scrubbing across all lanes.
     pub fn load_from_path(path: &Path) -> Result<Self, String> {
-        let (dir, neural_path) = if path.is_dir() {
-            (path.to_path_buf(), path.join("neural_telemetry.jsonl"))
+        let (dir, neural_paths) = if path.is_dir() {
+            (path.to_path_buf(), resolve_telemetry_shards(path))
         } else {
             let parent = path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
-            (parent, path.to_path_buf())
+            let files = if path.is_file() { vec![path.to_path_buf()] } else { Vec::new() };
+            (parent, files)
         };
+        let shard_count = neural_paths.len();
 
         let session_id = dir
             .file_name()
@@ -140,10 +249,12 @@ impl ReplaySession {
         let mut base_ts_ms: Option<i64> = None;
         let mut last_t_s: f64 = 0.0;
 
-        if neural_path.exists() {
-            let raw = fs::read_to_string(&neural_path)
+        for neural_path in &neural_paths {
+            let f = File::open(neural_path)
                 .map_err(|e| format!("Cannot read {}: {e}", neural_path.display()))?;
-            for line in raw.lines() {
+            let reader = BufReader::new(f);
+            for line_res in reader.lines() {
+                let Ok(line) = line_res else { continue };
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
                     continue;
@@ -268,6 +379,12 @@ impl ReplaySession {
                 }
             }
         }
+
+        // Load compact session_digest.json summary if present
+        let digest = fs::read_to_string(dir.join("session_digest.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str::<SessionDigestDoc>(&raw).ok())
+            .map(|d| d.summary);
 
         // Load sandbox_manifest.json if present
         let manifest_path = dir.join("sandbox_manifest.json");
@@ -460,6 +577,8 @@ impl ReplaySession {
             lens_layers: lens_layers_set,
             markers,
             duration_s,
+            shard_count,
+            digest,
         })
     }
 
@@ -778,6 +897,15 @@ impl ReplaySession {
             lens_layers: vec!["L35".into(), "L37".into(), "L38".into()],
             markers,
             duration_s: 160.0 * 0.08,
+            shard_count: 1,
+            digest: Some(SessionDigestSummary {
+                total_turns: 2,
+                steered_turns: 1,
+                total_token_events: 160,
+                total_shards: 1,
+                relief_event_count: 2,
+                mcp_call_count: 1,
+            }),
         }
     }
 }
@@ -1213,6 +1341,72 @@ mod tests {
         let _ = fs::remove_file(dir.join("logit_lens_replay.jsonl"));
         let sess_no_lens = ReplaySession::load_from_path(&dir).expect("load without lens");
         assert!(!sess_no_lens.has_logit_lens());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loads_sharded_telemetry_index_and_session_digest_cleanly() {
+        let dir = std::env::temp_dir().join(format!("qwen4_scope_sharded_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+
+        // Write 2 shards + macOS AppleDouble dotfile that MUST be skipped!
+        fs::write(
+            dir.join("neural_telemetry_0001.jsonl"),
+            r#"{"type":"token","n_gen":1,"token":"hello","t_mono_s":1.0,"ts_utc":"2026-12-21T05:00:00Z","state":{"v_27":0.03,"a_27":0.01}}"#,
+        )
+        .expect("shard 1");
+        fs::write(
+            dir.join("neural_telemetry_0002.jsonl"),
+            r#"{"type":"token","n_gen":2,"token":" world","t_mono_s":1.2,"ts_utc":"2026-12-21T05:00:00.2Z","state":{"v_27":0.05,"a_27":0.02}}"#,
+        )
+        .expect("shard 2");
+        fs::write(dir.join("._neural_telemetry_0001.jsonl"), "garbage appledouble").expect("dotfile");
+
+        let index_json = r#"{
+            "schema_version": "qwen4_mechinterp.telemetry_index.v1",
+            "shard_max_tokens": 2000,
+            "total_events": 2,
+            "total_token_events": 2,
+            "shards": [
+                {"index": 2, "file": "neural_telemetry_0002.jsonl", "n_events": 1, "n_tokens": 1},
+                {"index": 1, "file": "neural_telemetry_0001.jsonl", "n_events": 1, "n_tokens": 1}
+            ]
+        }"#;
+        fs::write(dir.join("telemetry_index.json"), index_json).expect("index");
+
+        let digest_json = r#"{
+            "schema_version": "qwen4_mechinterp.session_digest.v1",
+            "summary": {
+                "total_turns": 4,
+                "steered_turns": 2,
+                "total_token_events": 2,
+                "total_shards": 2,
+                "relief_event_count": 1,
+                "mcp_call_count": 3
+            }
+        }"#;
+        fs::write(dir.join("session_digest.json"), digest_json).expect("digest");
+
+        // 1. Index-ordered loading (even when shards array is unsorted in JSON!)
+        let sess = ReplaySession::load_from_path(&dir).expect("load indexed shards");
+        assert_eq!(sess.shard_count, 2);
+        assert_eq!(sess.tokens.len(), 2);
+        assert_eq!(sess.tokens[0].event.token, "hello");
+        assert_eq!(sess.tokens[1].event.token, " world");
+        let dig = sess.digest.as_ref().expect("digest loaded");
+        assert_eq!(dig.total_turns, 4);
+        assert_eq!(dig.steered_turns, 2);
+        assert_eq!(dig.mcp_call_count, 3);
+
+        // 2. Glob fallback when telemetry_index.json is absent (still skips ._ dotfile!)
+        let _ = fs::remove_file(dir.join("telemetry_index.json"));
+        let sess_glob = ReplaySession::load_from_path(&dir).expect("load globbed shards");
+        assert_eq!(sess_glob.shard_count, 2);
+        assert_eq!(sess_glob.tokens.len(), 2);
+        assert_eq!(sess_glob.tokens[0].event.token, "hello");
+        assert_eq!(sess_glob.tokens[1].event.token, " world");
 
         let _ = fs::remove_dir_all(&dir);
     }
