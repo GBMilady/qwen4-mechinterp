@@ -436,6 +436,7 @@ fn print_usage() {
            --upstream <HOST:PORT>   llama-server upstream (default: 127.0.0.1:18449)\n  \
            --atlas <PATH>           Phase 1 dynamic atlas JSON path\n  \
            --gguf-dir <PATH>        Steering GGUF directory\n  \
+           --read-only              Strict read-only observer mode (auto-enabled on :18440)\n  \
            --demo                   Run offline synthetic telemetry preview\n  \
            -h, --help               Show this help message",
         env!("CARGO_PKG_VERSION")
@@ -448,6 +449,7 @@ fn main() -> eframe::Result<()> {
     let mut atlas_path = resolve_default_path("results/phase1_v1_m3pro/phase1_dynamic_atlas.json");
     let mut gguf_dir = resolve_default_path("results/phase1_v1_m3pro/steering_ggufs");
     let mut demo = false;
+    let mut read_only = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -468,6 +470,9 @@ fn main() -> eframe::Result<()> {
                 i += 1;
                 gguf_dir = PathBuf::from(&args[i]);
             }
+            "--read-only" => {
+                read_only = true;
+            }
             "--demo" => {
                 demo = true;
             }
@@ -480,14 +485,21 @@ fn main() -> eframe::Result<()> {
         i += 1;
     }
 
+    // Option B safety guard: prod :18440 / :18441 is ALWAYS strict read-only observer mode!
+    if !demo && (upstream.ends_with(":18440") || upstream.ends_with(":18441")) {
+        read_only = true;
+    }
+
     let atlas = AtlasData::load_from_path(&atlas_path);
     let gguf_pairs = scan_gguf_pairs(&gguf_dir);
     eprintln!(
-        "[qwen4-scope] Native Rust Workbench v{} launching (mode={}, upstream={}, atlas_emotions={}, gguf_pairs={})",
+        "[qwen4-scope] Native Rust Workbench v{} launching (mode={}, read_only={}, upstream={}, atlas_emotions={}, registry={}, gguf_pairs={})",
         env!("CARGO_PKG_VERSION"),
         if demo { "SYNTHETIC_DEMO" } else { "LIVE_SSE" },
+        read_only,
         upstream,
         atlas.l27_coords.len(),
+        atlas.instruments.len(),
         gguf_pairs.len()
     );
 
@@ -543,9 +555,10 @@ fn main() -> eframe::Result<()> {
     }
 
     let title = format!(
-        "QWEN4-SCOPE v{} — Whole-Brain v4 Composable 3D Neural Telemetry Workbench{}",
+        "QWEN4-SCOPE v{} — Whole-Brain v4 Composable 3D Neural Telemetry Workbench{}{}",
         env!("CARGO_PKG_VERSION"),
-        if demo { " [SYNTHETIC DEMO]" } else { "" }
+        if demo { " [SYNTHETIC DEMO]" } else { "" },
+        if read_only { " [READ-ONLY OBSERVER]" } else { "" }
     );
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -562,6 +575,7 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(Qwen4ScopeApp::new(
                 cc,
                 upstream,
+                read_only,
                 atlas,
                 gguf_pairs,
                 state,

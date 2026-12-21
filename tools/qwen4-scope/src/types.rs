@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const MAX_TRAIL_POINTS: usize = 64;
-pub const MAX_WAVE_POINTS: usize = 160;
+pub const MAX_WAVE_POINTS: usize = 1024;
 pub const MAX_CHAT_TOKENS: usize = 2048;
 pub const MAX_CHAT_HISTORY: usize = 64;
 
@@ -433,6 +433,22 @@ pub struct AtlasVaCoord {
     pub proj_a_val: f32,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct InstrumentMeta {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub sse_path: String,
+    #[serde(default)]
+    pub measurement_label: String,
+    #[serde(default)]
+    pub interpretation_label: String,
+    #[serde(default)]
+    pub epistemic_status: String,
+    #[serde(default)]
+    pub evidence_summary: String,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct AtlasData {
     pub layer_179_stats: Vec<AtlasLayer179>,
@@ -441,6 +457,8 @@ pub struct AtlasData {
     pub max_abs_a: f32,
     pub l27_rv: f32,
     pub l27_ra: f32,
+    /// Dual-naming instrument registry loaded directly from sibling `telemetry_champions_v4.json`!
+    pub instruments: BTreeMap<String, InstrumentMeta>,
 }
 
 impl AtlasData {
@@ -472,6 +490,25 @@ impl AtlasData {
             .get(27)
             .map(|r| (r.va_val_r_v, r.va_val_r_a))
             .unwrap_or((0.0, 0.0));
+
+        let mut instruments = BTreeMap::new();
+        if let Some(dir) = path.parent() {
+            let v4_path = dir.join("telemetry_champions_v4.json");
+            if let Ok(v4_raw) = std::fs::read_to_string(&v4_path) {
+                if let Ok(v4_val) = serde_json::from_str::<serde_json::Value>(&v4_raw) {
+                    if let Some(arr) = v4_val.get("instrument_registry").and_then(|v| v.as_array()) {
+                        for item in arr {
+                            if let Ok(meta) = serde_json::from_value::<InstrumentMeta>(item.clone()) {
+                                if !meta.id.is_empty() {
+                                    instruments.insert(meta.id.clone(), meta);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Self {
             layer_179_stats,
             l27_coords,
@@ -479,6 +516,7 @@ impl AtlasData {
             max_abs_a,
             l27_rv,
             l27_ra,
+            instruments,
         }
     }
 }
