@@ -49,7 +49,7 @@ MCP_KIROKU_GUARD = REPO_ROOT / "mcp/kiroku_steered_guard.py"
 MCP_SANDBOX = REPO_ROOT / "mcp/qwen4_sandbox_mcp.py"
 SHADOW_PROXY = REPO_ROOT / "scripts/shadow/shadow_wire_proxy.py"
 QWEN_PERSONALITY = Path.home() / ".config/opencode/personality/qwen.md"
-LAB_CONTEXT_TOKENS = 16384
+LAB_CONTEXT_TOKENS = 131072
 
 
 def _assert_no_running_llama_server() -> None:
@@ -99,6 +99,7 @@ def build_lab_opencode_config(
     enable_sandbox_shell: bool = False,
     target_dir: str = "",
     docker_image: str = "python:3.12-slim",
+    ctx_tokens: int = LAB_CONTEXT_TOKENS,
 ) -> dict[str, Any]:
     """Generate isolated OpenCode v2.4.5 lab config with ZERO host tools & locked qwen4-lab model."""
     locked_permissions = [
@@ -175,8 +176,8 @@ def build_lab_opencode_config(
                 },
                 "models": {
                     "qwen4-cyber-lab": {
-                        "name": "Qwen4-35B-A3B-Cyber (Isolated Lab -np 1)",
-                        "limit": {"context": LAB_CONTEXT_TOKENS, "output": 4096},
+                        "name": f"Qwen4-35B-A3B-Cyber (Isolated Lab -np 1, {ctx_tokens // 1024}K)",
+                        "limit": {"context": ctx_tokens, "output": 16384},
                     }
                 },
             }
@@ -250,6 +251,7 @@ def main() -> int:
     ap.add_argument("--session-id", default=None)
     ap.add_argument("--engine-port", type=int, default=18449)
     ap.add_argument("--proxy-port", type=int, default=18450)
+    ap.add_argument("--ctx", type=int, default=LAB_CONTEXT_TOKENS, help="Context window tokens for -np 1 lab engine (default: 131072 with Q8_0 KV)")
     ap.add_argument("--enable-sandbox-shell", action="store_true", help="Mount qwen4-sandbox MCP (runs strictly in Docker stage1 or Seatbelt stage2)")
     ap.add_argument("--target-dir", default="", help="Project directory for Stage 2 APFS CoW Seatbelt (or Stage 1 :ro mount)")
     ap.add_argument("--docker-image", default="python:3.12-slim")
@@ -317,6 +319,7 @@ def main() -> int:
         enable_sandbox_shell=args.enable_sandbox_shell,
         target_dir=args.target_dir,
         docker_image=args.docker_image,
+        ctx_tokens=args.ctx,
     )
     _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
@@ -350,10 +353,12 @@ def main() -> int:
                 "-m", str(MODEL_PATH),
                 "--host", "127.0.0.1",
                 "--port", str(args.engine_port),
-                "-c", str(LAB_CONTEXT_TOKENS),
+                "-c", str(args.ctx),
                 "-np", "1",
                 "-ngl", "99",
                 "-fa", "on",
+                "-ctk", "q8_0",
+                "-ctv", "q8_0",
                 "--no-warmup",
             ],
             env=eng_env,
@@ -399,7 +404,7 @@ def main() -> int:
             f"cd {empty_cwd} && env -u OPENCODE_CONFIG -u OPENCODE_CONFIG_CONTENT -u OPENCODE_CONFIG_DIR "
             f"XDG_CONFIG_HOME={xdg_root / 'config'} XDG_DATA_HOME={xdg_root / 'data'} "
             f"XDG_STATE_HOME={xdg_root / 'state'} XDG_CACHE_HOME={xdg_root / 'cache'} "
-            "opencode --standalone --agent qwen"
+            "opencode --standalone"
         )
         print(json.dumps({
             "status": "lab_ready",
@@ -427,7 +432,7 @@ def main() -> int:
             )
         elif args.launch_opencode:
             subprocess.run(
-                ["opencode", "--standalone", "--agent", "qwen"],
+                ["opencode", "--standalone"],
                 cwd=str(empty_cwd),
                 env=oc_env,
                 check=False,

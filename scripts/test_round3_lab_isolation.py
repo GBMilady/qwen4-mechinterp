@@ -36,6 +36,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "mcp"))
 
 from launch_steered_lab_18449 import (  # noqa: E402
+    LAB_CONTEXT_TOKENS,
     RECEIPT_V4,
     STEER_DIR,
     _build_clean_engine_env,
@@ -122,7 +123,7 @@ def test_1_opencode_lab_isolation() -> dict[str, Any]:
             leaked = set(primary["tools"]) & FORBIDDEN_HOST_TOOLS
             assert not leaked, f"FORBIDDEN HOST TOOLS LEAKED: {leaked}"
             assert set(primary["tools"]).issubset({"execute"}), f"Unexpected tools: {primary['tools']}"
-            assert cfg["providers"]["qwen4-lab"]["models"]["qwen4-cyber-lab"]["limit"]["context"] == 16384
+            assert cfg["providers"]["qwen4-lab"]["models"]["qwen4-cyber-lab"]["limit"]["context"] == LAB_CONTEXT_TOKENS
             return {"status": "PASS", "model": primary["model"], "tools": primary["tools"], "total_requests": len(reqs), "opencode_env_stripped": True}
     finally:
         srv.shutdown()
