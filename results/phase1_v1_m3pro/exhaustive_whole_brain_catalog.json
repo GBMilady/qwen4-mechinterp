@@ -1,0 +1,6742 @@
+{
+  "schema_version": "qwen4_mechinterp.exhaustive_whole_brain_catalog.v1",
+  "elapsed_sec": 53.4,
+  "fdr_q": 0.01,
+  "fdr_significant_counts": {
+    "level1_hc_coords_total": 327680,
+    "level1_hc_fdr_v": 113095,
+    "level1_hc_fdr_a": 45171,
+    "level2_shexp_total": 20480,
+    "level2_shexp_fdr_v": 7369,
+    "level2_shexp_fdr_a": 2969,
+    "level2_shexp_fdr_by_cluster": {
+      "Exuberant Joy": 4950,
+      "Peaceful Contentment": 2362,
+      "Compassionate Gratitude": 1548,
+      "Competitive Pride": 253,
+      "Playful Amusement": 222,
+      "Depleted Disengagement": 2142,
+      "Vigilant Suspicion": 148,
+      "Hostile Anger": 4817,
+      "Fear and Overwhelm": 3967,
+      "Despair and Shame": 2031
+    },
+    "level3_router_total": 10240,
+    "level3_router_fdr_v": 3793,
+    "level3_router_fdr_a": 1513,
+    "level3_router_fdr_by_cluster": {
+      "Exuberant Joy": 2460,
+      "Peaceful Contentment": 1220,
+      "Compassionate Gratitude": 864,
+      "Competitive Pride": 231,
+      "Playful Amusement": 123,
+      "Depleted Disengagement": 1147,
+      "Vigilant Suspicion": 102,
+      "Hostile Anger": 2670,
+      "Fear and Overwhelm": 2169,
+      "Despair and Shame": 1032
+    },
+    "level4_routed_tested_v": 439808,
+    "level4_routed_fdr_v": 148112,
+    "level4_routed_tested_a": 396800,
+    "level4_routed_fdr_a": 61943,
+    "level5_gdn_heads_total": 960,
+    "level5_gdn_beta_fdr_v": 231,
+    "level5_gdn_beta_fdr_a": 65,
+    "level5_gdn_alpha_fdr_v": 242,
+    "level5_gdn_alpha_fdr_a": 90
+  },
+  "layer_local_static_vs_dynamic_summary": {
+    "mean_r_shexp_write_v": 0.0426,
+    "mean_r_shexp_read_gate_v": 0.0063,
+    "mean_r_shexp_read_up_v": -0.1274,
+    "mean_r_router_key_v": 0.5198,
+    "mean_r_router_key_a": 0.5405,
+    "per_layer": [
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0572,
+        "shexp_v_r_read_gate": -0.0723,
+        "shexp_v_r_read_up": -0.0383,
+        "shexp_a_r_write": 0.2063,
+        "shexp_a_r_read_gate": 0.0409,
+        "router_v_r_key": 0.2293,
+        "router_a_r_key": 0.3094,
+        "shexp_fdr_v": 19,
+        "shexp_fdr_a": 2,
+        "router_fdr_v": 15,
+        "router_fdr_a": 0
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0778,
+        "shexp_v_r_read_gate": 0.0446,
+        "shexp_v_r_read_up": -0.0141,
+        "shexp_a_r_write": 0.0666,
+        "shexp_a_r_read_gate": -0.0206,
+        "router_v_r_key": 0.2936,
+        "router_a_r_key": 0.1817,
+        "shexp_fdr_v": 10,
+        "shexp_fdr_a": 3,
+        "router_fdr_v": 3,
+        "router_fdr_a": 1
+      },
+      {
+        "layer": 2,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.051,
+        "shexp_v_r_read_gate": -0.1027,
+        "shexp_v_r_read_up": 0.0147,
+        "shexp_a_r_write": 0.0773,
+        "shexp_a_r_read_gate": -0.0022,
+        "router_v_r_key": -0.1496,
+        "router_a_r_key": 0.0222,
+        "shexp_fdr_v": 40,
+        "shexp_fdr_a": 1,
+        "router_fdr_v": 13,
+        "router_fdr_a": 0
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "shexp_v_r_write": -0.0357,
+        "shexp_v_r_read_gate": 0.0417,
+        "shexp_v_r_read_up": -0.1662,
+        "shexp_a_r_write": 0.0693,
+        "shexp_a_r_read_gate": 0.0191,
+        "router_v_r_key": 0.3422,
+        "router_a_r_key": 0.3712,
+        "shexp_fdr_v": 41,
+        "shexp_fdr_a": 4,
+        "router_fdr_v": 32,
+        "router_fdr_a": 1
+      },
+      {
+        "layer": 4,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0018,
+        "shexp_v_r_read_gate": -0.0488,
+        "shexp_v_r_read_up": -0.445,
+        "shexp_a_r_write": -0.1076,
+        "shexp_a_r_read_gate": 0.0127,
+        "router_v_r_key": 0.6163,
+        "router_a_r_key": 0.4322,
+        "shexp_fdr_v": 62,
+        "shexp_fdr_a": 4,
+        "router_fdr_v": 24,
+        "router_fdr_a": 2
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.1451,
+        "shexp_v_r_read_gate": 0.1361,
+        "shexp_v_r_read_up": -0.2793,
+        "shexp_a_r_write": -0.0012,
+        "shexp_a_r_read_gate": 0.055,
+        "router_v_r_key": 0.5284,
+        "router_a_r_key": 0.3441,
+        "shexp_fdr_v": 26,
+        "shexp_fdr_a": 3,
+        "router_fdr_v": 15,
+        "router_fdr_a": 3
+      },
+      {
+        "layer": 6,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.2355,
+        "shexp_v_r_read_gate": -0.1238,
+        "shexp_v_r_read_up": -0.3504,
+        "shexp_a_r_write": -0.0562,
+        "shexp_a_r_read_gate": -0.0252,
+        "router_v_r_key": 0.5835,
+        "router_a_r_key": 0.3065,
+        "shexp_fdr_v": 110,
+        "shexp_fdr_a": 23,
+        "router_fdr_v": 54,
+        "router_fdr_a": 6
+      },
+      {
+        "layer": 7,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.0501,
+        "shexp_v_r_read_gate": -0.0513,
+        "shexp_v_r_read_up": -0.1666,
+        "shexp_a_r_write": -0.0863,
+        "shexp_a_r_read_gate": 0.0116,
+        "router_v_r_key": 0.5506,
+        "router_a_r_key": 0.5367,
+        "shexp_fdr_v": 127,
+        "shexp_fdr_a": 37,
+        "router_fdr_v": 56,
+        "router_fdr_a": 15
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.3371,
+        "shexp_v_r_read_gate": 0.1264,
+        "shexp_v_r_read_up": -0.289,
+        "shexp_a_r_write": -0.22,
+        "shexp_a_r_read_gate": 0.0154,
+        "router_v_r_key": 0.6401,
+        "router_a_r_key": 0.5562,
+        "shexp_fdr_v": 179,
+        "shexp_fdr_a": 46,
+        "router_fdr_v": 94,
+        "router_fdr_a": 22
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0071,
+        "shexp_v_r_read_gate": 0.1292,
+        "shexp_v_r_read_up": -0.3769,
+        "shexp_a_r_write": -0.1912,
+        "shexp_a_r_read_gate": 0.005,
+        "router_v_r_key": 0.6839,
+        "router_a_r_key": 0.6062,
+        "shexp_fdr_v": 144,
+        "shexp_fdr_a": 45,
+        "router_fdr_v": 75,
+        "router_fdr_a": 12
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.0475,
+        "shexp_v_r_read_gate": 0.0464,
+        "shexp_v_r_read_up": -0.2478,
+        "shexp_a_r_write": -0.205,
+        "shexp_a_r_read_gate": 0.0328,
+        "router_v_r_key": 0.4729,
+        "router_a_r_key": 0.5895,
+        "shexp_fdr_v": 189,
+        "shexp_fdr_a": 72,
+        "router_fdr_v": 110,
+        "router_fdr_a": 43
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "shexp_v_r_write": -0.0395,
+        "shexp_v_r_read_gate": 0.1265,
+        "shexp_v_r_read_up": -0.2678,
+        "shexp_a_r_write": -0.0403,
+        "shexp_a_r_read_gate": -0.014,
+        "router_v_r_key": 0.6465,
+        "router_a_r_key": 0.5912,
+        "shexp_fdr_v": 204,
+        "shexp_fdr_a": 82,
+        "router_fdr_v": 102,
+        "router_fdr_a": 44
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.1758,
+        "shexp_v_r_read_gate": -0.1673,
+        "shexp_v_r_read_up": -0.0918,
+        "shexp_a_r_write": 0.03,
+        "shexp_a_r_read_gate": 0.0298,
+        "router_v_r_key": 0.5224,
+        "router_a_r_key": 0.5598,
+        "shexp_fdr_v": 221,
+        "shexp_fdr_a": 80,
+        "router_fdr_v": 119,
+        "router_fdr_a": 30
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.1512,
+        "shexp_v_r_read_gate": 0.0993,
+        "shexp_v_r_read_up": -0.0726,
+        "shexp_a_r_write": 0.0524,
+        "shexp_a_r_read_gate": -0.0028,
+        "router_v_r_key": 0.526,
+        "router_a_r_key": 0.5509,
+        "shexp_fdr_v": 217,
+        "shexp_fdr_a": 63,
+        "router_fdr_v": 119,
+        "router_fdr_a": 31
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.3717,
+        "shexp_v_r_read_gate": -0.1625,
+        "shexp_v_r_read_up": -0.3998,
+        "shexp_a_r_write": 0.3184,
+        "shexp_a_r_read_gate": -0.0596,
+        "router_v_r_key": 0.5388,
+        "router_a_r_key": 0.5826,
+        "shexp_fdr_v": 213,
+        "shexp_fdr_a": 59,
+        "router_fdr_v": 97,
+        "router_fdr_a": 31
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "shexp_v_r_write": -0.0069,
+        "shexp_v_r_read_gate": 0.091,
+        "shexp_v_r_read_up": -0.1415,
+        "shexp_a_r_write": 0.1488,
+        "shexp_a_r_read_gate": 0.0317,
+        "router_v_r_key": 0.6315,
+        "router_a_r_key": 0.6234,
+        "shexp_fdr_v": 229,
+        "shexp_fdr_a": 80,
+        "router_fdr_v": 104,
+        "router_fdr_a": 35
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.1097,
+        "shexp_v_r_read_gate": 0.0587,
+        "shexp_v_r_read_up": -0.2491,
+        "shexp_a_r_write": -0.1057,
+        "shexp_a_r_read_gate": 0.0498,
+        "router_v_r_key": 0.5726,
+        "router_a_r_key": 0.575,
+        "shexp_fdr_v": 236,
+        "shexp_fdr_a": 95,
+        "router_fdr_v": 130,
+        "router_fdr_a": 49
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0246,
+        "shexp_v_r_read_gate": 0.0324,
+        "shexp_v_r_read_up": -0.1229,
+        "shexp_a_r_write": 0.0889,
+        "shexp_a_r_read_gate": -0.0247,
+        "router_v_r_key": 0.4247,
+        "router_a_r_key": 0.6126,
+        "shexp_fdr_v": 244,
+        "shexp_fdr_a": 84,
+        "router_fdr_v": 113,
+        "router_fdr_a": 40
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.129,
+        "shexp_v_r_read_gate": 0.0013,
+        "shexp_v_r_read_up": -0.2291,
+        "shexp_a_r_write": -0.1319,
+        "shexp_a_r_read_gate": -0.0146,
+        "router_v_r_key": 0.5434,
+        "router_a_r_key": 0.525,
+        "shexp_fdr_v": 226,
+        "shexp_fdr_a": 73,
+        "router_fdr_v": 102,
+        "router_fdr_a": 27
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.0874,
+        "shexp_v_r_read_gate": -0.0064,
+        "shexp_v_r_read_up": -0.0093,
+        "shexp_a_r_write": -0.0006,
+        "shexp_a_r_read_gate": -0.0126,
+        "router_v_r_key": 0.4101,
+        "router_a_r_key": 0.618,
+        "shexp_fdr_v": 238,
+        "shexp_fdr_a": 105,
+        "router_fdr_v": 102,
+        "router_fdr_a": 57
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.0753,
+        "shexp_v_r_read_gate": -0.0262,
+        "shexp_v_r_read_up": -0.0486,
+        "shexp_a_r_write": -0.125,
+        "shexp_a_r_read_gate": -0.0109,
+        "router_v_r_key": 0.468,
+        "router_a_r_key": 0.5268,
+        "shexp_fdr_v": 249,
+        "shexp_fdr_a": 111,
+        "router_fdr_v": 124,
+        "router_fdr_a": 56
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.1227,
+        "shexp_v_r_read_gate": -0.0801,
+        "shexp_v_r_read_up": -0.1065,
+        "shexp_a_r_write": -0.0514,
+        "shexp_a_r_read_gate": 0.0041,
+        "router_v_r_key": 0.5693,
+        "router_a_r_key": 0.6066,
+        "shexp_fdr_v": 251,
+        "shexp_fdr_a": 116,
+        "router_fdr_v": 137,
+        "router_fdr_a": 64
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0307,
+        "shexp_v_r_read_gate": 0.0243,
+        "shexp_v_r_read_up": 0.1765,
+        "shexp_a_r_write": 0.097,
+        "shexp_a_r_read_gate": 0.0184,
+        "router_v_r_key": 0.4714,
+        "router_a_r_key": 0.7516,
+        "shexp_fdr_v": 241,
+        "shexp_fdr_a": 90,
+        "router_fdr_v": 107,
+        "router_fdr_a": 52
+      },
+      {
+        "layer": 23,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.02,
+        "shexp_v_r_read_gate": 0.0138,
+        "shexp_v_r_read_up": 0.1462,
+        "shexp_a_r_write": 0.1021,
+        "shexp_a_r_read_gate": -0.0432,
+        "router_v_r_key": 0.515,
+        "router_a_r_key": 0.7118,
+        "shexp_fdr_v": 229,
+        "shexp_fdr_a": 94,
+        "router_fdr_v": 123,
+        "router_fdr_a": 56
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.0163,
+        "shexp_v_r_read_gate": -0.054,
+        "shexp_v_r_read_up": 0.186,
+        "shexp_a_r_write": 0.1259,
+        "shexp_a_r_read_gate": -0.1288,
+        "router_v_r_key": 0.5312,
+        "router_a_r_key": 0.5775,
+        "shexp_fdr_v": 241,
+        "shexp_fdr_a": 99,
+        "router_fdr_v": 138,
+        "router_fdr_a": 68
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.0704,
+        "shexp_v_r_read_gate": -0.0414,
+        "shexp_v_r_read_up": 0.0434,
+        "shexp_a_r_write": -0.1008,
+        "shexp_a_r_read_gate": -0.0272,
+        "router_v_r_key": 0.6156,
+        "router_a_r_key": 0.6197,
+        "shexp_fdr_v": 231,
+        "shexp_fdr_a": 133,
+        "router_fdr_v": 123,
+        "router_fdr_a": 105
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.1252,
+        "shexp_v_r_read_gate": -0.028,
+        "shexp_v_r_read_up": 0.0577,
+        "shexp_a_r_write": 0.0856,
+        "shexp_a_r_read_gate": -0.0871,
+        "router_v_r_key": 0.5512,
+        "router_a_r_key": 0.6378,
+        "shexp_fdr_v": 217,
+        "shexp_fdr_a": 111,
+        "router_fdr_v": 116,
+        "router_fdr_a": 56
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.0829,
+        "shexp_v_r_read_gate": 0.0281,
+        "shexp_v_r_read_up": 0.1261,
+        "shexp_a_r_write": 0.0244,
+        "shexp_a_r_read_gate": 0.0412,
+        "router_v_r_key": 0.5793,
+        "router_a_r_key": 0.4954,
+        "shexp_fdr_v": 241,
+        "shexp_fdr_a": 142,
+        "router_fdr_v": 133,
+        "router_fdr_a": 74
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0247,
+        "shexp_v_r_read_gate": 0.1082,
+        "shexp_v_r_read_up": -0.1029,
+        "shexp_a_r_write": 0.0214,
+        "shexp_a_r_read_gate": 0.0247,
+        "router_v_r_key": 0.5819,
+        "router_a_r_key": 0.5938,
+        "shexp_fdr_v": 239,
+        "shexp_fdr_a": 141,
+        "router_fdr_v": 132,
+        "router_fdr_a": 69
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "shexp_v_r_write": -0.0637,
+        "shexp_v_r_read_gate": -0.0071,
+        "shexp_v_r_read_up": -0.112,
+        "shexp_a_r_write": 0.0116,
+        "shexp_a_r_read_gate": -0.0485,
+        "router_v_r_key": 0.496,
+        "router_a_r_key": 0.6383,
+        "shexp_fdr_v": 224,
+        "shexp_fdr_a": 124,
+        "router_fdr_v": 115,
+        "router_fdr_a": 58
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.078,
+        "shexp_v_r_read_gate": 0.0555,
+        "shexp_v_r_read_up": -0.0232,
+        "shexp_a_r_write": -0.0534,
+        "shexp_a_r_read_gate": 0.0329,
+        "router_v_r_key": 0.6012,
+        "router_a_r_key": 0.5542,
+        "shexp_fdr_v": 252,
+        "shexp_fdr_a": 113,
+        "router_fdr_v": 132,
+        "router_fdr_a": 52
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.0968,
+        "shexp_v_r_read_gate": -0.0404,
+        "shexp_v_r_read_up": -0.1476,
+        "shexp_a_r_write": 0.1237,
+        "shexp_a_r_read_gate": 0.0702,
+        "router_v_r_key": 0.5489,
+        "router_a_r_key": 0.5681,
+        "shexp_fdr_v": 220,
+        "shexp_fdr_a": 128,
+        "router_fdr_v": 115,
+        "router_fdr_a": 67
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0355,
+        "shexp_v_r_read_gate": -0.0926,
+        "shexp_v_r_read_up": -0.1874,
+        "shexp_a_r_write": 0.0271,
+        "shexp_a_r_read_gate": 0.0344,
+        "router_v_r_key": 0.5829,
+        "router_a_r_key": 0.5629,
+        "shexp_fdr_v": 224,
+        "shexp_fdr_a": 132,
+        "router_fdr_v": 104,
+        "router_fdr_a": 57
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.102,
+        "shexp_v_r_read_gate": 0.0524,
+        "shexp_v_r_read_up": -0.3307,
+        "shexp_a_r_write": 0.0316,
+        "shexp_a_r_read_gate": -0.0117,
+        "router_v_r_key": 0.6237,
+        "router_a_r_key": 0.6583,
+        "shexp_fdr_v": 246,
+        "shexp_fdr_a": 92,
+        "router_fdr_v": 116,
+        "router_fdr_a": 42
+      },
+      {
+        "layer": 34,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.0381,
+        "shexp_v_r_read_gate": 0.0024,
+        "shexp_v_r_read_up": -0.0977,
+        "shexp_a_r_write": 0.0845,
+        "shexp_a_r_read_gate": 0.0117,
+        "router_v_r_key": 0.6467,
+        "router_a_r_key": 0.6388,
+        "shexp_fdr_v": 190,
+        "shexp_fdr_a": 77,
+        "router_fdr_v": 100,
+        "router_fdr_a": 45
+      },
+      {
+        "layer": 35,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.0631,
+        "shexp_v_r_read_gate": 0.0846,
+        "shexp_v_r_read_up": -0.0772,
+        "shexp_a_r_write": 0.0098,
+        "shexp_a_r_read_gate": -0.053,
+        "router_v_r_key": 0.6756,
+        "router_a_r_key": 0.6374,
+        "shexp_fdr_v": 201,
+        "shexp_fdr_a": 76,
+        "router_fdr_v": 100,
+        "router_fdr_a": 38
+      },
+      {
+        "layer": 36,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.237,
+        "shexp_v_r_read_gate": 0.0188,
+        "shexp_v_r_read_up": -0.1912,
+        "shexp_a_r_write": 0.1187,
+        "shexp_a_r_read_gate": -0.0069,
+        "router_v_r_key": 0.5888,
+        "router_a_r_key": 0.5321,
+        "shexp_fdr_v": 179,
+        "shexp_fdr_a": 58,
+        "router_fdr_v": 97,
+        "router_fdr_a": 44
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.1544,
+        "shexp_v_r_read_gate": 0.0553,
+        "shexp_v_r_read_up": -0.1945,
+        "shexp_a_r_write": 0.2753,
+        "shexp_a_r_read_gate": -0.0503,
+        "router_v_r_key": 0.5727,
+        "router_a_r_key": 0.6812,
+        "shexp_fdr_v": 166,
+        "shexp_fdr_a": 60,
+        "router_fdr_v": 94,
+        "router_fdr_a": 36
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "shexp_v_r_write": 0.2268,
+        "shexp_v_r_read_gate": -0.0123,
+        "shexp_v_r_read_up": -0.2552,
+        "shexp_a_r_write": 0.2366,
+        "shexp_a_r_read_gate": -0.0764,
+        "router_v_r_key": 0.5883,
+        "router_a_r_key": 0.5926,
+        "shexp_fdr_v": 179,
+        "shexp_fdr_a": 65,
+        "router_fdr_v": 133,
+        "router_fdr_a": 14
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "shexp_v_r_write": 0.3083,
+        "shexp_v_r_read_gate": -0.0071,
+        "shexp_v_r_read_up": -0.014,
+        "shexp_a_r_write": 0.2563,
+        "shexp_a_r_read_gate": 0.0586,
+        "router_v_r_key": 0.376,
+        "router_a_r_key": 0.5425,
+        "shexp_fdr_v": 174,
+        "shexp_fdr_a": 46,
+        "router_fdr_v": 75,
+        "router_fdr_a": 11
+      }
+    ]
+  },
+  "level1_hc_streams": {
+    "stream_summary": {
+      "C0": {
+        "mean_abs_sel_v": 0.1701,
+        "mean_abs_sel_a": 0.1413,
+        "fdr_v_coords": 26105,
+        "fdr_a_coords": 10122
+      },
+      "C1": {
+        "mean_abs_sel_v": 0.193,
+        "mean_abs_sel_a": 0.1516,
+        "fdr_v_coords": 30367,
+        "fdr_a_coords": 11845
+      },
+      "C2": {
+        "mean_abs_sel_v": 0.2171,
+        "mean_abs_sel_a": 0.1805,
+        "fdr_v_coords": 34002,
+        "fdr_a_coords": 16782
+      },
+      "C3": {
+        "mean_abs_sel_v": 0.1561,
+        "mean_abs_sel_a": 0.1177,
+        "fdr_v_coords": 22621,
+        "fdr_a_coords": 6422
+      }
+    },
+    "top_valence_coords": [
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 2.0405,
+        "other_axis_sel": 0.3791,
+        "p_val": 1.272e-201
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "stream": "C2",
+        "dim": 1759,
+        "selectivity": 1.8072,
+        "other_axis_sel": -0.0683,
+        "p_val": 3.541e-150
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1875,
+        "selectivity": -1.7929,
+        "other_axis_sel": 0.8026,
+        "p_val": 7.798e-151
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 664,
+        "selectivity": -1.7863,
+        "other_axis_sel": -0.3813,
+        "p_val": 1.45e-144
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 583,
+        "selectivity": 1.778,
+        "other_axis_sel": -0.4922,
+        "p_val": 2.09e-147
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 583,
+        "selectivity": 1.7701,
+        "other_axis_sel": -0.2779,
+        "p_val": 1.663e-152
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 47,
+        "selectivity": 1.7311,
+        "other_axis_sel": -0.0872,
+        "p_val": 6.419e-138
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 363,
+        "selectivity": 1.7311,
+        "other_axis_sel": -0.0375,
+        "p_val": 7.25e-135
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.7246,
+        "other_axis_sel": 0.1514,
+        "p_val": 2.182e-137
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 583,
+        "selectivity": 1.7073,
+        "other_axis_sel": -0.6166,
+        "p_val": 5.23e-128
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.7019,
+        "other_axis_sel": 0.2342,
+        "p_val": 2.613e-130
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.6953,
+        "other_axis_sel": 0.3415,
+        "p_val": 7.543e-128
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.6814,
+        "other_axis_sel": 0.3335,
+        "p_val": 4.347e-125
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.6788,
+        "other_axis_sel": 0.3383,
+        "p_val": 1.4e-124
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 664,
+        "selectivity": -1.6387,
+        "other_axis_sel": -0.3672,
+        "p_val": 3.233e-128
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 664,
+        "selectivity": -1.6313,
+        "other_axis_sel": -0.2063,
+        "p_val": 1.391e-117
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "stream": "C0",
+        "dim": 583,
+        "selectivity": 1.6232,
+        "other_axis_sel": -0.5286,
+        "p_val": 6.01e-111
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.6214,
+        "other_axis_sel": 0.2955,
+        "p_val": 2.981e-133
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "stream": "C2",
+        "dim": 1431,
+        "selectivity": 1.6133,
+        "other_axis_sel": 0.0065,
+        "p_val": 2.215e-118
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1198,
+        "selectivity": -1.6056,
+        "other_axis_sel": -0.1943,
+        "p_val": 2.025e-118
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 583,
+        "selectivity": 1.6006,
+        "other_axis_sel": -0.6072,
+        "p_val": 2.531e-114
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "stream": "C0",
+        "dim": 583,
+        "selectivity": 1.5964,
+        "other_axis_sel": -0.5732,
+        "p_val": 1.75e-106
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "stream": "C1",
+        "dim": 583,
+        "selectivity": 1.596,
+        "other_axis_sel": -0.6556,
+        "p_val": 2.938e-114
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1594,
+        "selectivity": 1.595,
+        "other_axis_sel": 0.1028,
+        "p_val": 6.314e-112
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 583,
+        "selectivity": 1.5931,
+        "other_axis_sel": -0.583,
+        "p_val": 2.093e-133
+      }
+    ],
+    "top_arousal_coords": [
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 220,
+        "selectivity": -1.3498,
+        "other_axis_sel": -0.1207,
+        "p_val": 1.89e-44
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1904,
+        "selectivity": 1.3158,
+        "other_axis_sel": -0.5451,
+        "p_val": 6.104e-42
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 220,
+        "selectivity": -1.3158,
+        "other_axis_sel": 0.0561,
+        "p_val": 2.348e-41
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1957,
+        "selectivity": 1.3147,
+        "other_axis_sel": -0.0041,
+        "p_val": 1.982e-51
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 857,
+        "selectivity": -1.3053,
+        "other_axis_sel": -0.1054,
+        "p_val": 1.881e-38
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 220,
+        "selectivity": -1.3012,
+        "other_axis_sel": 0.063,
+        "p_val": 2.212e-40
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 857,
+        "selectivity": -1.2901,
+        "other_axis_sel": -0.2411,
+        "p_val": 1.128e-38
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1861,
+        "selectivity": -1.2884,
+        "other_axis_sel": -0.3423,
+        "p_val": 3.419e-42
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 857,
+        "selectivity": -1.2864,
+        "other_axis_sel": -0.2402,
+        "p_val": 1.724e-38
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1861,
+        "selectivity": -1.2853,
+        "other_axis_sel": -0.3251,
+        "p_val": 5.554e-43
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1861,
+        "selectivity": -1.2852,
+        "other_axis_sel": -0.334,
+        "p_val": 7.137e-41
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 567,
+        "selectivity": -1.2686,
+        "other_axis_sel": 0.2627,
+        "p_val": 3.539e-40
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 1889,
+        "selectivity": 1.2686,
+        "other_axis_sel": 0.0451,
+        "p_val": 2.346e-37
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1861,
+        "selectivity": -1.2179,
+        "other_axis_sel": -0.0917,
+        "p_val": 3.324e-37
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1279,
+        "selectivity": 1.2136,
+        "other_axis_sel": 0.0946,
+        "p_val": 3.755e-38
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1873,
+        "selectivity": 1.2095,
+        "other_axis_sel": -0.0944,
+        "p_val": 1.316e-36
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "stream": "C2",
+        "dim": 1861,
+        "selectivity": -1.1995,
+        "other_axis_sel": -0.2125,
+        "p_val": 4.013e-37
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1873,
+        "selectivity": 1.1937,
+        "other_axis_sel": -0.0828,
+        "p_val": 4.811e-36
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 381,
+        "selectivity": 1.1842,
+        "other_axis_sel": -0.5282,
+        "p_val": 4.431e-37
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "stream": "C2",
+        "dim": 200,
+        "selectivity": 1.1834,
+        "other_axis_sel": -0.3548,
+        "p_val": 1.822e-41
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "stream": "C2",
+        "dim": 1834,
+        "selectivity": 1.1828,
+        "other_axis_sel": 0.1534,
+        "p_val": 3.666e-40
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "stream": "C1",
+        "dim": 9,
+        "selectivity": -1.1777,
+        "other_axis_sel": -0.4748,
+        "p_val": 1.666e-32
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1834,
+        "selectivity": 1.1672,
+        "other_axis_sel": 0.1884,
+        "p_val": 1.098e-36
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1881,
+        "selectivity": 1.164,
+        "other_axis_sel": -0.0059,
+        "p_val": 1.35e-38
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "stream": "C2",
+        "dim": 1861,
+        "selectivity": -1.164,
+        "other_axis_sel": -0.1501,
+        "p_val": 6.242e-33
+      }
+    ]
+  },
+  "level2_shared_expert": {
+    "top_valence": [
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "neuron": 277,
+        "selectivity": -1.9217,
+        "other_axis_sel": 0.1311,
+        "p_val": 8.15e-153,
+        "static_write": 0.0001,
+        "static_read_gate": -0.0009,
+        "static_read_up": -0.0223
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 403,
+        "selectivity": 1.9212,
+        "other_axis_sel": -0.3578,
+        "p_val": 3.86e-183,
+        "static_write": 0.0793,
+        "static_read_gate": 0.0298,
+        "static_read_up": -0.2761
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 490,
+        "selectivity": 1.9082,
+        "other_axis_sel": -0.4289,
+        "p_val": 1.67e-165,
+        "static_write": 0.2256,
+        "static_read_gate": -0.2557,
+        "static_read_up": -0.0313
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "neuron": 71,
+        "selectivity": -1.8859,
+        "other_axis_sel": 0.1956,
+        "p_val": 7.88e-155,
+        "static_write": 0.1311,
+        "static_read_gate": -0.0838,
+        "static_read_up": 0.0932
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "neuron": 373,
+        "selectivity": -1.7809,
+        "other_axis_sel": 0.2263,
+        "p_val": 2.83e-141,
+        "static_write": -0.1524,
+        "static_read_gate": 0.263,
+        "static_read_up": 0.0146
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 498,
+        "selectivity": -1.7055,
+        "other_axis_sel": 0.6048,
+        "p_val": 8.2e-171,
+        "static_write": -0.2336,
+        "static_read_gate": 0.0229,
+        "static_read_up": 0.1984
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "neuron": 283,
+        "selectivity": 1.6076,
+        "other_axis_sel": -0.1948,
+        "p_val": 8.64e-143,
+        "static_write": 0.1203,
+        "static_read_gate": 0.1762,
+        "static_read_up": -0.151
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "neuron": 362,
+        "selectivity": -1.5448,
+        "other_axis_sel": -0.0425,
+        "p_val": 1.89e-111,
+        "static_write": 0.0113,
+        "static_read_gate": -0.0049,
+        "static_read_up": 0.0336
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "neuron": 434,
+        "selectivity": -1.4078,
+        "other_axis_sel": 0.2948,
+        "p_val": 2.76e-98,
+        "static_write": 0.0797,
+        "static_read_gate": 0.0384,
+        "static_read_up": 0.0849
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "neuron": 321,
+        "selectivity": -1.4061,
+        "other_axis_sel": 0.0046,
+        "p_val": 2.08e-137,
+        "static_write": 0.286,
+        "static_read_gate": -0.2432,
+        "static_read_up": -0.1215
+      },
+      {
+        "layer": 6,
+        "kind": "GDN",
+        "neuron": 205,
+        "selectivity": -1.3982,
+        "other_axis_sel": 0.2728,
+        "p_val": 2.96e-110,
+        "static_write": -0.288,
+        "static_read_gate": 0.2288,
+        "static_read_up": 0.1774
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "neuron": 78,
+        "selectivity": 1.3694,
+        "other_axis_sel": -0.3264,
+        "p_val": 1.28e-86,
+        "static_write": 0.0005,
+        "static_read_gate": -0.0165,
+        "static_read_up": -0.0104
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "neuron": 447,
+        "selectivity": -1.3027,
+        "other_axis_sel": 0.024,
+        "p_val": 4.16e-67,
+        "static_write": -0.0326,
+        "static_read_gate": -0.0823,
+        "static_read_up": 0.0929
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "neuron": 255,
+        "selectivity": -1.2798,
+        "other_axis_sel": 0.3241,
+        "p_val": 9.89e-112,
+        "static_write": 0.0364,
+        "static_read_gate": -0.1038,
+        "static_read_up": -0.0416
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "neuron": 462,
+        "selectivity": -1.2798,
+        "other_axis_sel": 0.1345,
+        "p_val": 3.99e-73,
+        "static_write": -0.062,
+        "static_read_gate": 0.009,
+        "static_read_up": -0.1228
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 221,
+        "selectivity": 1.2206,
+        "other_axis_sel": 0.0282,
+        "p_val": 1.11e-68,
+        "static_write": 0.0344,
+        "static_read_gate": 0.0603,
+        "static_read_up": -0.0689
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "neuron": 194,
+        "selectivity": 1.2008,
+        "other_axis_sel": -0.0628,
+        "p_val": 9.63e-69,
+        "static_write": 0.2526,
+        "static_read_gate": 0.2465,
+        "static_read_up": -0.0973
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "neuron": 82,
+        "selectivity": -1.1989,
+        "other_axis_sel": -0.0726,
+        "p_val": 4.66e-96,
+        "static_write": 0.0217,
+        "static_read_gate": -0.1327,
+        "static_read_up": -0.1123
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "neuron": 352,
+        "selectivity": -1.1985,
+        "other_axis_sel": 0.2846,
+        "p_val": 1.47e-85,
+        "static_write": 0.02,
+        "static_read_gate": -0.1288,
+        "static_read_up": -0.0751
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "neuron": 493,
+        "selectivity": -1.1882,
+        "other_axis_sel": -0.1082,
+        "p_val": 5.61e-76,
+        "static_write": -0.1285,
+        "static_read_gate": 0.0575,
+        "static_read_up": 0.1271
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "neuron": 278,
+        "selectivity": -1.1802,
+        "other_axis_sel": -0.0403,
+        "p_val": 1.21e-75,
+        "static_write": -0.0682,
+        "static_read_gate": -0.0917,
+        "static_read_up": 0.0848
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "neuron": 390,
+        "selectivity": 1.1799,
+        "other_axis_sel": -0.3401,
+        "p_val": 5.75e-51,
+        "static_write": 0.1203,
+        "static_read_gate": -0.1275,
+        "static_read_up": -0.0288
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "neuron": 317,
+        "selectivity": 1.1539,
+        "other_axis_sel": 0.0676,
+        "p_val": 1.25e-55,
+        "static_write": -0.0776,
+        "static_read_gate": 0.0874,
+        "static_read_up": 0.0805
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "neuron": 212,
+        "selectivity": -1.1535,
+        "other_axis_sel": 0.106,
+        "p_val": 1.68e-67,
+        "static_write": -0.001,
+        "static_read_gate": -0.0319,
+        "static_read_up": -0.0123
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "neuron": 101,
+        "selectivity": -1.128,
+        "other_axis_sel": 0.1401,
+        "p_val": 6.9e-69,
+        "static_write": 0.0138,
+        "static_read_gate": 0.0287,
+        "static_read_up": 0.0181
+      }
+    ],
+    "top_arousal": [
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "neuron": 435,
+        "selectivity": 1.2484,
+        "other_axis_sel": 0.0603,
+        "p_val": 3.53e-28,
+        "static_write": 0.044,
+        "static_read_gate": -0.0754,
+        "static_read_up": 0.0851
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "neuron": 128,
+        "selectivity": 1.1583,
+        "other_axis_sel": -0.3269,
+        "p_val": 3.56e-39,
+        "static_write": -0.0292,
+        "static_read_gate": 0.0229,
+        "static_read_up": 0.0279
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "neuron": 387,
+        "selectivity": 1.0668,
+        "other_axis_sel": 0.1049,
+        "p_val": 1.1e-27,
+        "static_write": 0.0604,
+        "static_read_gate": 0.064,
+        "static_read_up": -0.0603
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "neuron": 15,
+        "selectivity": 1.0541,
+        "other_axis_sel": -0.1368,
+        "p_val": 2.64e-24,
+        "static_write": -0.0436,
+        "static_read_gate": -0.0774,
+        "static_read_up": 0.0054
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "neuron": 501,
+        "selectivity": -0.9898,
+        "other_axis_sel": -0.8835,
+        "p_val": 5.05e-20,
+        "static_write": 0.0579,
+        "static_read_gate": -0.0679,
+        "static_read_up": -0.039
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "neuron": 237,
+        "selectivity": -0.9834,
+        "other_axis_sel": 0.1691,
+        "p_val": 7.39e-30,
+        "static_write": -0.0363,
+        "static_read_gate": 0.0194,
+        "static_read_up": 0.0791
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "neuron": 5,
+        "selectivity": 0.9658,
+        "other_axis_sel": 0.0979,
+        "p_val": 4.83e-25,
+        "static_write": -0.023,
+        "static_read_gate": 0.0473,
+        "static_read_up": -0.0832
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "neuron": 215,
+        "selectivity": 0.9621,
+        "other_axis_sel": -0.3719,
+        "p_val": 1.11e-25,
+        "static_write": 0.0257,
+        "static_read_gate": 0.0096,
+        "static_read_up": -0.0539
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "neuron": 496,
+        "selectivity": -0.9511,
+        "other_axis_sel": 0.4367,
+        "p_val": 8.29e-27,
+        "static_write": 0.0436,
+        "static_read_gate": 0.0438,
+        "static_read_up": -0.0976
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "neuron": 420,
+        "selectivity": 0.9133,
+        "other_axis_sel": -0.458,
+        "p_val": 1.6e-24,
+        "static_write": -0.0005,
+        "static_read_gate": -0.0052,
+        "static_read_up": -0.0579
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "neuron": 122,
+        "selectivity": -0.9107,
+        "other_axis_sel": -0.3766,
+        "p_val": 1.43e-24,
+        "static_write": 0.048,
+        "static_read_gate": 0.0011,
+        "static_read_up": 0.0447
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "neuron": 335,
+        "selectivity": -0.9022,
+        "other_axis_sel": -0.3413,
+        "p_val": 1.31e-20,
+        "static_write": -0.0485,
+        "static_read_gate": -0.0361,
+        "static_read_up": -0.0224
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "neuron": 298,
+        "selectivity": -0.8832,
+        "other_axis_sel": 0.0524,
+        "p_val": 1.66e-20,
+        "static_write": -0.0468,
+        "static_read_gate": 0.0263,
+        "static_read_up": -0.018
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "neuron": 424,
+        "selectivity": -0.8759,
+        "other_axis_sel": 0.3298,
+        "p_val": 4.05e-19,
+        "static_write": 0.009,
+        "static_read_gate": 0.032,
+        "static_read_up": 0.0319
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "neuron": 287,
+        "selectivity": -0.8585,
+        "other_axis_sel": 0.447,
+        "p_val": 1.09e-20,
+        "static_write": -0.0416,
+        "static_read_gate": 0.0087,
+        "static_read_up": -0.01
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "neuron": 98,
+        "selectivity": -0.8501,
+        "other_axis_sel": -0.5084,
+        "p_val": 1.57e-20,
+        "static_write": 0.0537,
+        "static_read_gate": 0.1154,
+        "static_read_up": 0.009
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "neuron": 407,
+        "selectivity": -0.8393,
+        "other_axis_sel": -0.4746,
+        "p_val": 5.06e-21,
+        "static_write": 0.0238,
+        "static_read_gate": 0.0259,
+        "static_read_up": 0.0502
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "neuron": 102,
+        "selectivity": -0.8309,
+        "other_axis_sel": 0.2946,
+        "p_val": 4.38e-21,
+        "static_write": 0.0262,
+        "static_read_gate": -0.0073,
+        "static_read_up": 0.0788
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "neuron": 441,
+        "selectivity": 0.8302,
+        "other_axis_sel": 0.0574,
+        "p_val": 2.06e-16,
+        "static_write": -0.043,
+        "static_read_gate": -0.0242,
+        "static_read_up": 0.0354
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "neuron": 81,
+        "selectivity": 0.8246,
+        "other_axis_sel": -0.3022,
+        "p_val": 5.5e-17,
+        "static_write": -0.0209,
+        "static_read_gate": -0.003,
+        "static_read_up": -0.0283
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "neuron": 149,
+        "selectivity": -0.8245,
+        "other_axis_sel": 0.0079,
+        "p_val": 9.98e-25,
+        "static_write": 0.0024,
+        "static_read_gate": 0.0132,
+        "static_read_up": 0.0258
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "neuron": 10,
+        "selectivity": 0.8222,
+        "other_axis_sel": -0.6127,
+        "p_val": 7.62e-19,
+        "static_write": 0.0003,
+        "static_read_gate": -0.0357,
+        "static_read_up": -0.0214
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "neuron": 179,
+        "selectivity": -0.8199,
+        "other_axis_sel": 0.0015,
+        "p_val": 2.79e-18,
+        "static_write": -0.1122,
+        "static_read_gate": 0.0808,
+        "static_read_up": 0.0419
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "neuron": 384,
+        "selectivity": -0.8133,
+        "other_axis_sel": -0.1394,
+        "p_val": 4.78e-22,
+        "static_write": -0.0473,
+        "static_read_gate": 0.0593,
+        "static_read_up": 0.0146
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "neuron": 267,
+        "selectivity": -0.8089,
+        "other_axis_sel": 0.3026,
+        "p_val": 4.22e-28,
+        "static_write": -0.0214,
+        "static_read_gate": 0.0436,
+        "static_read_up": -0.0168
+      }
+    ],
+    "top_by_cluster": {
+      "Exuberant Joy": [
+        {
+          "layer": 12,
+          "kind": "GDN",
+          "neuron": 373,
+          "selectivity": -1.5372,
+          "sel_v": -1.7809,
+          "sel_a": 0.2263,
+          "static_write_cl": -0.1676,
+          "static_read_gate_cl": 0.2929,
+          "static_read_up_cl": -0.0165
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 403,
+          "selectivity": 1.4883,
+          "sel_v": 1.9212,
+          "sel_a": -0.3578,
+          "static_write_cl": 0.0573,
+          "static_read_gate_cl": 0.0399,
+          "static_read_up_cl": -0.2925
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "neuron": 71,
+          "selectivity": -1.4546,
+          "sel_v": -1.8859,
+          "sel_a": 0.1956,
+          "static_write_cl": 0.1494,
+          "static_read_gate_cl": -0.0902,
+          "static_read_up_cl": 0.1147
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 78,
+          "selectivity": 1.3716,
+          "sel_v": 1.3694,
+          "sel_a": -0.3264,
+          "static_write_cl": -0.0033,
+          "static_read_gate_cl": -0.037,
+          "static_read_up_cl": -0.0114
+        },
+        {
+          "layer": 22,
+          "kind": "GDN",
+          "neuron": 459,
+          "selectivity": -1.3542,
+          "sel_v": -1.0331,
+          "sel_a": 0.1838,
+          "static_write_cl": 0.0205,
+          "static_read_gate_cl": 0.0577,
+          "static_read_up_cl": 0.0082
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "neuron": 283,
+          "selectivity": 1.3493,
+          "sel_v": 1.6076,
+          "sel_a": -0.1948,
+          "static_write_cl": 0.171,
+          "static_read_gate_cl": 0.2047,
+          "static_read_up_cl": -0.2072
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 352,
+          "selectivity": 1.3109,
+          "sel_v": 0.8049,
+          "sel_a": 0.7568,
+          "static_write_cl": 0.1677,
+          "static_read_gate_cl": -0.0991,
+          "static_read_up_cl": -0.0666
+        },
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "neuron": 387,
+          "selectivity": -1.2946,
+          "sel_v": -0.8827,
+          "sel_a": -0.2717,
+          "static_write_cl": 0.019,
+          "static_read_gate_cl": 0.0043,
+          "static_read_up_cl": 0.0212
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "neuron": 362,
+          "selectivity": -1.2904,
+          "sel_v": -1.5448,
+          "sel_a": -0.0425,
+          "static_write_cl": 0.0057,
+          "static_read_gate_cl": -0.0055,
+          "static_read_up_cl": 0.0394
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 498,
+          "selectivity": -1.2679,
+          "sel_v": -1.7055,
+          "sel_a": 0.6048,
+          "static_write_cl": -0.2848,
+          "static_read_gate_cl": -0.0006,
+          "static_read_up_cl": 0.2047
+        }
+      ],
+      "Peaceful Contentment": [
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 490,
+          "selectivity": 1.5874,
+          "sel_v": 1.9082,
+          "sel_a": -0.4289,
+          "static_write_cl": 0.2432,
+          "static_read_gate_cl": -0.2619,
+          "static_read_up_cl": -0.0514
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 403,
+          "selectivity": 1.5171,
+          "sel_v": 1.9212,
+          "sel_a": -0.3578,
+          "static_write_cl": 0.1009,
+          "static_read_gate_cl": 0.0069,
+          "static_read_up_cl": -0.2839
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 498,
+          "selectivity": -1.4032,
+          "sel_v": -1.7055,
+          "sel_a": 0.6048,
+          "static_write_cl": -0.2609,
+          "static_read_gate_cl": 0.0288,
+          "static_read_up_cl": 0.1965
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "neuron": 420,
+          "selectivity": -1.3674,
+          "sel_v": -0.458,
+          "sel_a": 0.9133,
+          "static_write_cl": 0.0313,
+          "static_read_gate_cl": -0.0158,
+          "static_read_up_cl": 0.0527
+        },
+        {
+          "layer": 12,
+          "kind": "GDN",
+          "neuron": 373,
+          "selectivity": -1.3147,
+          "sel_v": -1.7809,
+          "sel_a": 0.2263,
+          "static_write_cl": -0.1473,
+          "static_read_gate_cl": 0.2788,
+          "static_read_up_cl": 0.0273
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 455,
+          "selectivity": 1.3018,
+          "sel_v": 0.2522,
+          "sel_a": -0.4959,
+          "static_write_cl": 0.0416,
+          "static_read_gate_cl": -0.0771,
+          "static_read_up_cl": -0.0016
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "neuron": 71,
+          "selectivity": -1.2797,
+          "sel_v": -1.8859,
+          "sel_a": 0.1956,
+          "static_write_cl": 0.1159,
+          "static_read_gate_cl": -0.0985,
+          "static_read_up_cl": 0.1245
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "neuron": 15,
+          "selectivity": -1.2785,
+          "sel_v": -0.1368,
+          "sel_a": 1.0541,
+          "static_write_cl": 0.0606,
+          "static_read_gate_cl": 0.0901,
+          "static_read_up_cl": -0.0161
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "neuron": 61,
+          "selectivity": 1.2668,
+          "sel_v": 0.8432,
+          "sel_a": -0.4777,
+          "static_write_cl": -0.0399,
+          "static_read_gate_cl": -0.0311,
+          "static_read_up_cl": 0.0262
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "neuron": 283,
+          "selectivity": 1.2432,
+          "sel_v": 1.6076,
+          "sel_a": -0.1948,
+          "static_write_cl": 0.1315,
+          "static_read_gate_cl": 0.212,
+          "static_read_up_cl": -0.1578
+        }
+      ],
+      "Compassionate Gratitude": [
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "neuron": 277,
+          "selectivity": -1.5416,
+          "sel_v": -1.9217,
+          "sel_a": 0.1311,
+          "static_write_cl": 0.0716,
+          "static_read_gate_cl": -0.0131,
+          "static_read_up_cl": -0.0231
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 490,
+          "selectivity": 1.2218,
+          "sel_v": 1.9082,
+          "sel_a": -0.4289,
+          "static_write_cl": 0.3286,
+          "static_read_gate_cl": -0.2803,
+          "static_read_up_cl": -0.0633
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 498,
+          "selectivity": -1.1663,
+          "sel_v": -1.7055,
+          "sel_a": 0.6048,
+          "static_write_cl": -0.2802,
+          "static_read_gate_cl": 0.0336,
+          "static_read_up_cl": 0.217
+        },
+        {
+          "layer": 13,
+          "kind": "GDN",
+          "neuron": 321,
+          "selectivity": -1.1631,
+          "sel_v": -1.4061,
+          "sel_a": 0.0046,
+          "static_write_cl": 0.2237,
+          "static_read_gate_cl": -0.2287,
+          "static_read_up_cl": -0.1689
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 403,
+          "selectivity": 1.0759,
+          "sel_v": 1.9212,
+          "sel_a": -0.3578,
+          "static_write_cl": 0.1104,
+          "static_read_gate_cl": 0.0123,
+          "static_read_up_cl": -0.2863
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 221,
+          "selectivity": 1.0672,
+          "sel_v": 1.2206,
+          "sel_a": 0.0282,
+          "static_write_cl": 0.0348,
+          "static_read_gate_cl": 0.0338,
+          "static_read_up_cl": -0.0022
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "neuron": 71,
+          "selectivity": -1.0639,
+          "sel_v": -1.8859,
+          "sel_a": 0.1956,
+          "static_write_cl": 0.12,
+          "static_read_gate_cl": -0.1,
+          "static_read_up_cl": 0.1238
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 56,
+          "selectivity": 1.0403,
+          "sel_v": 0.9238,
+          "sel_a": 0.0954,
+          "static_write_cl": 0.0248,
+          "static_read_gate_cl": -0.0647,
+          "static_read_up_cl": -0.0254
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "neuron": 77,
+          "selectivity": 1.0258,
+          "sel_v": 1.1093,
+          "sel_a": -0.2453,
+          "static_write_cl": -0.0597,
+          "static_read_gate_cl": 0.0489,
+          "static_read_up_cl": -0.0532
+        },
+        {
+          "layer": 12,
+          "kind": "GDN",
+          "neuron": 373,
+          "selectivity": -1.0216,
+          "sel_v": -1.7809,
+          "sel_a": 0.2263,
+          "static_write_cl": -0.1364,
+          "static_read_gate_cl": 0.253,
+          "static_read_up_cl": 0.0078
+        }
+      ],
+      "Competitive Pride": [
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "neuron": 275,
+          "selectivity": -0.9284,
+          "sel_v": -0.2636,
+          "sel_a": -0.1577,
+          "static_write_cl": 0.0311,
+          "static_read_gate_cl": -0.0034,
+          "static_read_up_cl": 0.0088
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "neuron": 94,
+          "selectivity": -0.9028,
+          "sel_v": -0.3501,
+          "sel_a": -0.1757,
+          "static_write_cl": 0.0263,
+          "static_read_gate_cl": 0.0227,
+          "static_read_up_cl": 0.0625
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "neuron": 54,
+          "selectivity": 0.8407,
+          "sel_v": 0.4197,
+          "sel_a": -0.0328,
+          "static_write_cl": -0.0182,
+          "static_read_gate_cl": 0.0134,
+          "static_read_up_cl": -0.0101
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 214,
+          "selectivity": -0.7979,
+          "sel_v": -0.3096,
+          "sel_a": 0.0883,
+          "static_write_cl": -0.0392,
+          "static_read_gate_cl": -0.0738,
+          "static_read_up_cl": 0.0049
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "neuron": 53,
+          "selectivity": -0.7978,
+          "sel_v": -0.5032,
+          "sel_a": -0.3914,
+          "static_write_cl": -0.0495,
+          "static_read_gate_cl": 0.0047,
+          "static_read_up_cl": 0.0215
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 283,
+          "selectivity": 0.7963,
+          "sel_v": 0.8436,
+          "sel_a": -0.1967,
+          "static_write_cl": -0.1023,
+          "static_read_gate_cl": -0.1127,
+          "static_read_up_cl": -0.0011
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "neuron": 203,
+          "selectivity": 0.7908,
+          "sel_v": 0.3342,
+          "sel_a": -0.1378,
+          "static_write_cl": -0.0156,
+          "static_read_gate_cl": -0.0178,
+          "static_read_up_cl": 0.0448
+        },
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "neuron": 327,
+          "selectivity": -0.7801,
+          "sel_v": 0.2597,
+          "sel_a": -0.1955,
+          "static_write_cl": 0.0072,
+          "static_read_gate_cl": -0.0036,
+          "static_read_up_cl": 0.0183
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "neuron": 298,
+          "selectivity": 0.7798,
+          "sel_v": 0.9193,
+          "sel_a": 0.4956,
+          "static_write_cl": -0.0582,
+          "static_read_gate_cl": -0.1055,
+          "static_read_up_cl": 0.0087
+        },
+        {
+          "layer": 13,
+          "kind": "GDN",
+          "neuron": 227,
+          "selectivity": 0.775,
+          "sel_v": 0.4533,
+          "sel_a": 0.3996,
+          "static_write_cl": -0.0153,
+          "static_read_gate_cl": 0.0065,
+          "static_read_up_cl": -0.0345
+        }
+      ],
+      "Playful Amusement": [
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "neuron": 74,
+          "selectivity": 1.527,
+          "sel_v": 0.4202,
+          "sel_a": 0.1087,
+          "static_write_cl": 0.0862,
+          "static_read_gate_cl": -0.0078,
+          "static_read_up_cl": -0.0298
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 153,
+          "selectivity": -1.4578,
+          "sel_v": -0.4606,
+          "sel_a": 0.0874,
+          "static_write_cl": 0.0045,
+          "static_read_gate_cl": -0.0103,
+          "static_read_up_cl": 0.0299
+        },
+        {
+          "layer": 26,
+          "kind": "GDN",
+          "neuron": 353,
+          "selectivity": 1.3854,
+          "sel_v": 0.3732,
+          "sel_a": 0.2559,
+          "static_write_cl": -0.0217,
+          "static_read_gate_cl": 0.0051,
+          "static_read_up_cl": 0.0499
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "neuron": 437,
+          "selectivity": -1.3572,
+          "sel_v": -0.4563,
+          "sel_a": -0.5096,
+          "static_write_cl": 0.0426,
+          "static_read_gate_cl": 0.0312,
+          "static_read_up_cl": 0.0198
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "neuron": 446,
+          "selectivity": 1.3553,
+          "sel_v": 0.3114,
+          "sel_a": 0.797,
+          "static_write_cl": 0.0055,
+          "static_read_gate_cl": -0.0301,
+          "static_read_up_cl": -0.0457
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 317,
+          "selectivity": 1.3321,
+          "sel_v": 0.7564,
+          "sel_a": -0.0167,
+          "static_write_cl": -0.0186,
+          "static_read_gate_cl": 0.0277,
+          "static_read_up_cl": 0.0162
+        },
+        {
+          "layer": 26,
+          "kind": "GDN",
+          "neuron": 56,
+          "selectivity": -1.3308,
+          "sel_v": 0.0705,
+          "sel_a": 0.0457,
+          "static_write_cl": -0.0132,
+          "static_read_gate_cl": -0.0039,
+          "static_read_up_cl": -0.0393
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 37,
+          "selectivity": -1.2941,
+          "sel_v": -0.5218,
+          "sel_a": -0.0977,
+          "static_write_cl": 0.0165,
+          "static_read_gate_cl": 0.0392,
+          "static_read_up_cl": 0.014
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "neuron": 383,
+          "selectivity": -1.2697,
+          "sel_v": -0.2456,
+          "sel_a": -0.1644,
+          "static_write_cl": 0.0357,
+          "static_read_gate_cl": -0.0056,
+          "static_read_up_cl": 0.0675
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "neuron": 231,
+          "selectivity": 1.2631,
+          "sel_v": 0.3591,
+          "sel_a": -0.231,
+          "static_write_cl": 0.0113,
+          "static_read_gate_cl": -0.0171,
+          "static_read_up_cl": -0.014
+        }
+      ],
+      "Depleted Disengagement": [
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 501,
+          "selectivity": 1.5483,
+          "sel_v": -0.8835,
+          "sel_a": -0.9898,
+          "static_write_cl": -0.066,
+          "static_read_gate_cl": 0.1168,
+          "static_read_up_cl": 0.0588
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "neuron": 407,
+          "selectivity": 1.0944,
+          "sel_v": -0.4746,
+          "sel_a": -0.8393,
+          "static_write_cl": -0.0069,
+          "static_read_gate_cl": 0.0261,
+          "static_read_up_cl": -0.061
+        },
+        {
+          "layer": 13,
+          "kind": "GDN",
+          "neuron": 98,
+          "selectivity": 1.0402,
+          "sel_v": -0.5084,
+          "sel_a": -0.8501,
+          "static_write_cl": -0.0619,
+          "static_read_gate_cl": -0.1229,
+          "static_read_up_cl": -0.0064
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 435,
+          "selectivity": -1.0301,
+          "sel_v": 0.0603,
+          "sel_a": 1.2484,
+          "static_write_cl": -0.024,
+          "static_read_gate_cl": 0.0353,
+          "static_read_up_cl": -0.0932
+        },
+        {
+          "layer": 12,
+          "kind": "GDN",
+          "neuron": 35,
+          "selectivity": -1.0295,
+          "sel_v": 0.7309,
+          "sel_a": 0.5509,
+          "static_write_cl": -0.0083,
+          "static_read_gate_cl": -0.0236,
+          "static_read_up_cl": 0.0331
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 73,
+          "selectivity": 1.0056,
+          "sel_v": -0.2204,
+          "sel_a": -0.7926,
+          "static_write_cl": 0.1091,
+          "static_read_gate_cl": -0.0945,
+          "static_read_up_cl": -0.0962
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "neuron": 511,
+          "selectivity": 1.004,
+          "sel_v": -0.8091,
+          "sel_a": -0.587,
+          "static_write_cl": 0.0118,
+          "static_read_gate_cl": -0.0121,
+          "static_read_up_cl": -0.0683
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "neuron": 201,
+          "selectivity": 1.0023,
+          "sel_v": -0.2988,
+          "sel_a": -0.7655,
+          "static_write_cl": 0.0153,
+          "static_read_gate_cl": -0.0062,
+          "static_read_up_cl": -0.0403
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "neuron": 122,
+          "selectivity": 0.9834,
+          "sel_v": -0.3766,
+          "sel_a": -0.9107,
+          "static_write_cl": -0.0469,
+          "static_read_gate_cl": -0.0098,
+          "static_read_up_cl": -0.0698
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 102,
+          "selectivity": -0.9575,
+          "sel_v": 0.1114,
+          "sel_a": 0.7579,
+          "static_write_cl": 0.0213,
+          "static_read_gate_cl": -0.0469,
+          "static_read_up_cl": -0.0205
+        }
+      ],
+      "Vigilant Suspicion": [
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 141,
+          "selectivity": -1.7337,
+          "sel_v": 0.3019,
+          "sel_a": -0.4243,
+          "static_write_cl": 0.0126,
+          "static_read_gate_cl": -0.0034,
+          "static_read_up_cl": 0.0314
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "neuron": 114,
+          "selectivity": -1.3333,
+          "sel_v": 0.6157,
+          "sel_a": -0.4086,
+          "static_write_cl": -0.0957,
+          "static_read_gate_cl": 0.0931,
+          "static_read_up_cl": 0.0441
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "neuron": 222,
+          "selectivity": -1.307,
+          "sel_v": 0.0341,
+          "sel_a": -0.0363,
+          "static_write_cl": 0.0431,
+          "static_read_gate_cl": 0.0799,
+          "static_read_up_cl": 0.0036
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "neuron": 484,
+          "selectivity": 1.3029,
+          "sel_v": -0.2441,
+          "sel_a": 0.2783,
+          "static_write_cl": 0.013,
+          "static_read_gate_cl": -0.0074,
+          "static_read_up_cl": -0.0259
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 316,
+          "selectivity": 1.2627,
+          "sel_v": 0.0952,
+          "sel_a": -0.6429,
+          "static_write_cl": -0.0271,
+          "static_read_gate_cl": 0.0529,
+          "static_read_up_cl": 0.0233
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 78,
+          "selectivity": -1.2169,
+          "sel_v": 1.3694,
+          "sel_a": -0.3264,
+          "static_write_cl": 0.0341,
+          "static_read_gate_cl": 0.0527,
+          "static_read_up_cl": 0.0288
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "neuron": 376,
+          "selectivity": 1.1627,
+          "sel_v": -0.3709,
+          "sel_a": 0.073,
+          "static_write_cl": -0.0172,
+          "static_read_gate_cl": -0.0663,
+          "static_read_up_cl": -0.0053
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 501,
+          "selectivity": -1.1493,
+          "sel_v": 0.2542,
+          "sel_a": -0.3372,
+          "static_write_cl": -0.0175,
+          "static_read_gate_cl": 0.0227,
+          "static_read_up_cl": 0.0238
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 95,
+          "selectivity": -1.1343,
+          "sel_v": 0.3279,
+          "sel_a": -0.6409,
+          "static_write_cl": -0.0167,
+          "static_read_gate_cl": 0.0163,
+          "static_read_up_cl": -0.036
+        },
+        {
+          "layer": 18,
+          "kind": "GDN",
+          "neuron": 324,
+          "selectivity": -1.1283,
+          "sel_v": 0.1665,
+          "sel_a": -0.0046,
+          "static_write_cl": 0.0276,
+          "static_read_gate_cl": 0.021,
+          "static_read_up_cl": 0.0307
+        }
+      ],
+      "Hostile Anger": [
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "neuron": 175,
+          "selectivity": -1.2631,
+          "sel_v": 0.3275,
+          "sel_a": -0.3231,
+          "static_write_cl": 0.0297,
+          "static_read_gate_cl": -0.0431,
+          "static_read_up_cl": 0.0462
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "neuron": 295,
+          "selectivity": 1.2552,
+          "sel_v": -0.539,
+          "sel_a": 0.0669,
+          "static_write_cl": -0.0333,
+          "static_read_gate_cl": -0.0111,
+          "static_read_up_cl": -0.0346
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 271,
+          "selectivity": -1.2082,
+          "sel_v": 0.5656,
+          "sel_a": -0.3481,
+          "static_write_cl": -0.0235,
+          "static_read_gate_cl": -0.0098,
+          "static_read_up_cl": 0.0569
+        },
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "neuron": 13,
+          "selectivity": 1.0928,
+          "sel_v": -0.7433,
+          "sel_a": 0.4215,
+          "static_write_cl": -0.0489,
+          "static_read_gate_cl": -0.0332,
+          "static_read_up_cl": -0.0762
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "neuron": 299,
+          "selectivity": 1.0743,
+          "sel_v": -0.755,
+          "sel_a": 0.2925,
+          "static_write_cl": -0.0057,
+          "static_read_gate_cl": 0.02,
+          "static_read_up_cl": 0.0482
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "neuron": 341,
+          "selectivity": -1.0609,
+          "sel_v": 0.4939,
+          "sel_a": -0.4795,
+          "static_write_cl": 0.0142,
+          "static_read_gate_cl": -0.0104,
+          "static_read_up_cl": 0.0652
+        },
+        {
+          "layer": 35,
+          "kind": "QSA",
+          "neuron": 148,
+          "selectivity": -1.0608,
+          "sel_v": 0.4778,
+          "sel_a": -0.5222,
+          "static_write_cl": -0.0025,
+          "static_read_gate_cl": 0.0297,
+          "static_read_up_cl": 0.0536
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "neuron": 321,
+          "selectivity": 1.0604,
+          "sel_v": -0.3688,
+          "sel_a": 0.0345,
+          "static_write_cl": -0.0257,
+          "static_read_gate_cl": -0.0455,
+          "static_read_up_cl": 0.0051
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "neuron": 101,
+          "selectivity": 1.0515,
+          "sel_v": -1.128,
+          "sel_a": 0.1401,
+          "static_write_cl": -0.0078,
+          "static_read_gate_cl": -0.0246,
+          "static_read_up_cl": -0.0426
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "neuron": 253,
+          "selectivity": -1.0424,
+          "sel_v": 0.5617,
+          "sel_a": -0.1538,
+          "static_write_cl": 0.0036,
+          "static_read_gate_cl": 0.0108,
+          "static_read_up_cl": 0.024
+        }
+      ],
+      "Fear and Overwhelm": [
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "neuron": 102,
+          "selectivity": -0.9528,
+          "sel_v": 0.2946,
+          "sel_a": -0.8309,
+          "static_write_cl": 0.0321,
+          "static_read_gate_cl": 0.036,
+          "static_read_up_cl": 0.034
+        },
+        {
+          "layer": 26,
+          "kind": "GDN",
+          "neuron": 161,
+          "selectivity": -0.9155,
+          "sel_v": 0.2711,
+          "sel_a": -0.3736,
+          "static_write_cl": -0.0083,
+          "static_read_gate_cl": -0.0129,
+          "static_read_up_cl": -0.0324
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 358,
+          "selectivity": 0.8557,
+          "sel_v": -0.878,
+          "sel_a": 0.2141,
+          "static_write_cl": 0.0124,
+          "static_read_gate_cl": -0.0638,
+          "static_read_up_cl": -0.0755
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 427,
+          "selectivity": 0.8357,
+          "sel_v": -0.8352,
+          "sel_a": 0.2255,
+          "static_write_cl": 0.0095,
+          "static_read_gate_cl": -0.0087,
+          "static_read_up_cl": 0.0174
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "neuron": 214,
+          "selectivity": 0.8218,
+          "sel_v": -0.3096,
+          "sel_a": 0.0883,
+          "static_write_cl": 0.0391,
+          "static_read_gate_cl": 0.0609,
+          "static_read_up_cl": -0.0118
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "neuron": 54,
+          "selectivity": -0.8147,
+          "sel_v": 0.4197,
+          "sel_a": -0.0328,
+          "static_write_cl": 0.0216,
+          "static_read_gate_cl": 0.0113,
+          "static_read_up_cl": 0.0347
+        },
+        {
+          "layer": 13,
+          "kind": "GDN",
+          "neuron": 212,
+          "selectivity": 0.7887,
+          "sel_v": -1.1535,
+          "sel_a": 0.106,
+          "static_write_cl": 0.0775,
+          "static_read_gate_cl": 0.0665,
+          "static_read_up_cl": 0.0344
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "neuron": 510,
+          "selectivity": 0.7803,
+          "sel_v": -0.7175,
+          "sel_a": 0.6093,
+          "static_write_cl": 0.0156,
+          "static_read_gate_cl": 0.0148,
+          "static_read_up_cl": 0.0657
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "neuron": 237,
+          "selectivity": 0.7757,
+          "sel_v": -0.5745,
+          "sel_a": 0.4075,
+          "static_write_cl": -0.0497,
+          "static_read_gate_cl": -0.0231,
+          "static_read_up_cl": -0.0527
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "neuron": 98,
+          "selectivity": -0.7645,
+          "sel_v": 0.2445,
+          "sel_a": -0.3613,
+          "static_write_cl": -0.0375,
+          "static_read_gate_cl": -0.0641,
+          "static_read_up_cl": 0.0451
+        }
+      ],
+      "Despair and Shame": [
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "neuron": 362,
+          "selectivity": 0.9761,
+          "sel_v": -1.5448,
+          "sel_a": -0.0425,
+          "static_write_cl": -0.042,
+          "static_read_gate_cl": -0.0114,
+          "static_read_up_cl": -0.0464
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "neuron": 124,
+          "selectivity": -0.891,
+          "sel_v": 0.623,
+          "sel_a": -0.0028,
+          "static_write_cl": 0.05,
+          "static_read_gate_cl": -0.0317,
+          "static_read_up_cl": 0.0265
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "neuron": 184,
+          "selectivity": 0.8585,
+          "sel_v": -0.979,
+          "sel_a": -0.1001,
+          "static_write_cl": 0.0981,
+          "static_read_gate_cl": -0.0336,
+          "static_read_up_cl": 0.0792
+        },
+        {
+          "layer": 26,
+          "kind": "GDN",
+          "neuron": 493,
+          "selectivity": 0.8426,
+          "sel_v": -1.1882,
+          "sel_a": -0.1082,
+          "static_write_cl": 0.1398,
+          "static_read_gate_cl": -0.0755,
+          "static_read_up_cl": -0.115
+        },
+        {
+          "layer": 18,
+          "kind": "GDN",
+          "neuron": 37,
+          "selectivity": -0.7959,
+          "sel_v": 0.9347,
+          "sel_a": 0.0801,
+          "static_write_cl": 0.0188,
+          "static_read_gate_cl": -0.0168,
+          "static_read_up_cl": 0.0434
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "neuron": 282,
+          "selectivity": -0.7639,
+          "sel_v": 1.0316,
+          "sel_a": -0.3424,
+          "static_write_cl": 0.012,
+          "static_read_gate_cl": 0.0111,
+          "static_read_up_cl": 0.0478
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "neuron": 434,
+          "selectivity": 0.7337,
+          "sel_v": -1.4078,
+          "sel_a": 0.2948,
+          "static_write_cl": -0.0938,
+          "static_read_gate_cl": -0.0441,
+          "static_read_up_cl": -0.0941
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "neuron": 229,
+          "selectivity": 0.7181,
+          "sel_v": -0.9615,
+          "sel_a": 0.3407,
+          "static_write_cl": 0.0533,
+          "static_read_gate_cl": -0.0599,
+          "static_read_up_cl": -0.0283
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "neuron": 317,
+          "selectivity": -0.7119,
+          "sel_v": 0.5871,
+          "sel_a": -0.1354,
+          "static_write_cl": -0.0037,
+          "static_read_gate_cl": 0.0093,
+          "static_read_up_cl": 0.0365
+        },
+        {
+          "layer": 14,
+          "kind": "GDN",
+          "neuron": 371,
+          "selectivity": -0.7074,
+          "sel_v": 0.6621,
+          "sel_a": 0.3394,
+          "static_write_cl": -0.0072,
+          "static_read_gate_cl": 0.0125,
+          "static_read_up_cl": 0.0202
+        }
+      ]
+    }
+  },
+  "level3_moe_routers": {
+    "top_active_valence": [
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 190,
+        "selectivity": 2.4165,
+        "rate_pos": 0.7451,
+        "rate_neg": 0.057,
+        "enrichment_ratio": 13.06,
+        "static_router_cos": 0.0862
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 41,
+        "selectivity": -1.6621,
+        "rate_pos": 0.0327,
+        "rate_neg": 0.1752,
+        "enrichment_ratio": 5.35,
+        "static_router_cos": -0.0744
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "expert": 203,
+        "selectivity": 1.4814,
+        "rate_pos": 0.1536,
+        "rate_neg": 0.0157,
+        "enrichment_ratio": 9.75,
+        "static_router_cos": 0.0092
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 212,
+        "selectivity": -1.2184,
+        "rate_pos": 0.0,
+        "rate_neg": 0.0613,
+        "enrichment_ratio": 613.54,
+        "static_router_cos": -0.0848
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "expert": 69,
+        "selectivity": 1.1835,
+        "rate_pos": 0.5229,
+        "rate_neg": 0.0214,
+        "enrichment_ratio": 24.36,
+        "static_router_cos": 0.0713
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "expert": 247,
+        "selectivity": 1.0891,
+        "rate_pos": 0.1307,
+        "rate_neg": 0.0256,
+        "enrichment_ratio": 5.08,
+        "static_router_cos": 0.0338
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 101,
+        "selectivity": 1.0444,
+        "rate_pos": 0.2092,
+        "rate_neg": 0.0071,
+        "enrichment_ratio": 28.97,
+        "static_router_cos": 0.0369
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 94,
+        "selectivity": 0.9724,
+        "rate_pos": 0.2582,
+        "rate_neg": 0.0527,
+        "enrichment_ratio": 4.89,
+        "static_router_cos": 0.0434
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "expert": 178,
+        "selectivity": -0.8636,
+        "rate_pos": 0.0033,
+        "rate_neg": 0.094,
+        "enrichment_ratio": 27.94,
+        "static_router_cos": -0.0295
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 6,
+        "selectivity": -0.7483,
+        "rate_pos": 0.1438,
+        "rate_neg": 0.2564,
+        "enrichment_ratio": 1.78,
+        "static_router_cos": -0.0328
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 192,
+        "selectivity": 0.7375,
+        "rate_pos": 0.0556,
+        "rate_neg": 0.0142,
+        "enrichment_ratio": 3.88,
+        "static_router_cos": 0.0112
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 68,
+        "selectivity": -0.7185,
+        "rate_pos": 0.3562,
+        "rate_neg": 0.641,
+        "enrichment_ratio": 1.8,
+        "static_router_cos": -0.0034
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "expert": 57,
+        "selectivity": 0.708,
+        "rate_pos": 0.1078,
+        "rate_neg": 0.0057,
+        "enrichment_ratio": 18.62,
+        "static_router_cos": 0.0071
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "expert": 126,
+        "selectivity": -0.7051,
+        "rate_pos": 0.0,
+        "rate_neg": 0.0598,
+        "enrichment_ratio": 599.29,
+        "static_router_cos": -0.0472
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "expert": 43,
+        "selectivity": -0.7048,
+        "rate_pos": 1.0,
+        "rate_neg": 1.0,
+        "enrichment_ratio": 1.0,
+        "static_router_cos": -0.0241
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "expert": 233,
+        "selectivity": 0.6747,
+        "rate_pos": 0.7418,
+        "rate_neg": 0.5114,
+        "enrichment_ratio": 1.45,
+        "static_router_cos": 0.044
+      },
+      {
+        "layer": 34,
+        "kind": "GDN",
+        "expert": 239,
+        "selectivity": 0.6636,
+        "rate_pos": 0.0719,
+        "rate_neg": 0.0142,
+        "enrichment_ratio": 5.02,
+        "static_router_cos": 0.032
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "expert": 121,
+        "selectivity": 0.6308,
+        "rate_pos": 0.6144,
+        "rate_neg": 0.2991,
+        "enrichment_ratio": 2.05,
+        "static_router_cos": 0.0288
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "expert": 240,
+        "selectivity": -0.6285,
+        "rate_pos": 0.2418,
+        "rate_neg": 0.4288,
+        "enrichment_ratio": 1.77,
+        "static_router_cos": -0.0465
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "expert": 13,
+        "selectivity": 0.6162,
+        "rate_pos": 0.2059,
+        "rate_neg": 0.0556,
+        "enrichment_ratio": 3.7,
+        "static_router_cos": -0.0149
+      }
+    ],
+    "top_active_arousal": [
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "expert": 149,
+        "selectivity": 0.9385,
+        "rate_pos": 0.0577,
+        "rate_neg": 0.0,
+        "enrichment_ratio": 577.92,
+        "static_router_cos": 0.0532
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 109,
+        "selectivity": 0.7668,
+        "rate_pos": 0.1218,
+        "rate_neg": 0.0347,
+        "enrichment_ratio": 3.5,
+        "static_router_cos": 0.0328
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "expert": 106,
+        "selectivity": 0.7579,
+        "rate_pos": 0.9231,
+        "rate_neg": 0.8056,
+        "enrichment_ratio": 1.15,
+        "static_router_cos": 0.0316
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "expert": 241,
+        "selectivity": 0.7476,
+        "rate_pos": 0.5962,
+        "rate_neg": 0.3194,
+        "enrichment_ratio": 1.87,
+        "static_router_cos": 0.027
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 41,
+        "selectivity": 0.7209,
+        "rate_pos": 0.7468,
+        "rate_neg": 0.5556,
+        "enrichment_ratio": 1.34,
+        "static_router_cos": 0.0728
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "expert": 36,
+        "selectivity": 0.6699,
+        "rate_pos": 0.0897,
+        "rate_neg": 0.0,
+        "enrichment_ratio": 898.44,
+        "static_router_cos": 0.0227
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 212,
+        "selectivity": 0.6543,
+        "rate_pos": 0.0513,
+        "rate_neg": 0.0,
+        "enrichment_ratio": 513.82,
+        "static_router_cos": 0.0335
+      },
+      {
+        "layer": 35,
+        "kind": "QSA",
+        "expert": 33,
+        "selectivity": 0.6525,
+        "rate_pos": 0.2933,
+        "rate_neg": 0.2153,
+        "enrichment_ratio": 1.36,
+        "static_router_cos": 0.0128
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "expert": 94,
+        "selectivity": 0.6471,
+        "rate_pos": 0.3061,
+        "rate_neg": 0.0903,
+        "enrichment_ratio": 3.39,
+        "static_router_cos": 0.0481
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 229,
+        "selectivity": 0.6197,
+        "rate_pos": 0.3574,
+        "rate_neg": 0.2222,
+        "enrichment_ratio": 1.61,
+        "static_router_cos": 0.0375
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "expert": 68,
+        "selectivity": 0.6076,
+        "rate_pos": 0.5801,
+        "rate_neg": 0.4444,
+        "enrichment_ratio": 1.31,
+        "static_router_cos": 0.0229
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 82,
+        "selectivity": 0.6065,
+        "rate_pos": 0.1314,
+        "rate_neg": 0.0278,
+        "enrichment_ratio": 4.72,
+        "static_router_cos": 0.0155
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "expert": 80,
+        "selectivity": -0.6051,
+        "rate_pos": 0.008,
+        "rate_neg": 0.0833,
+        "enrichment_ratio": 10.28,
+        "static_router_cos": -0.0092
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "expert": 151,
+        "selectivity": -0.6043,
+        "rate_pos": 0.008,
+        "rate_neg": 0.1458,
+        "enrichment_ratio": 17.99,
+        "static_router_cos": -0.0006
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "expert": 16,
+        "selectivity": 0.6032,
+        "rate_pos": 0.9519,
+        "rate_neg": 0.9167,
+        "enrichment_ratio": 1.04,
+        "static_router_cos": 0.0528
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 30,
+        "selectivity": -0.5937,
+        "rate_pos": 0.3029,
+        "rate_neg": 0.4236,
+        "enrichment_ratio": 1.4,
+        "static_router_cos": -0.026
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "expert": 24,
+        "selectivity": 0.5773,
+        "rate_pos": 0.0561,
+        "rate_neg": 0.0069,
+        "enrichment_ratio": 7.98,
+        "static_router_cos": 0.04
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "expert": 173,
+        "selectivity": 0.5745,
+        "rate_pos": 0.9167,
+        "rate_neg": 0.7917,
+        "enrichment_ratio": 1.16,
+        "static_router_cos": 0.0388
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "expert": 50,
+        "selectivity": 0.5639,
+        "rate_pos": 0.9984,
+        "rate_neg": 0.9375,
+        "enrichment_ratio": 1.06,
+        "static_router_cos": 0.057
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "expert": 43,
+        "selectivity": -0.5629,
+        "rate_pos": 0.8381,
+        "rate_neg": 0.9167,
+        "enrichment_ratio": 1.09,
+        "static_router_cos": -0.0085
+      }
+    ],
+    "top_active_by_cluster": {
+      "Exuberant Joy": [
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": 1.8625,
+          "rate_pos": 0.8167,
+          "rate_neg": 0.2055,
+          "enrichment_ratio": 3.97,
+          "static_router_cos": 0.091
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 69,
+          "selectivity": 1.0783,
+          "rate_pos": 0.6583,
+          "rate_neg": 0.1237,
+          "enrichment_ratio": 5.32,
+          "static_router_cos": 0.0813
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "selectivity": -1.0659,
+          "rate_pos": 0.0583,
+          "rate_neg": 0.1352,
+          "enrichment_ratio": 2.32,
+          "static_router_cos": -0.0556
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 203,
+          "selectivity": 1.0242,
+          "rate_pos": 0.125,
+          "rate_neg": 0.0482,
+          "enrichment_ratio": 2.59,
+          "static_router_cos": 0.0164
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 101,
+          "selectivity": 0.9778,
+          "rate_pos": 0.2083,
+          "rate_neg": 0.0545,
+          "enrichment_ratio": 3.82,
+          "static_router_cos": 0.0374
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 178,
+          "selectivity": -0.9262,
+          "rate_pos": 0.0,
+          "rate_neg": 0.0723,
+          "enrichment_ratio": 724.27,
+          "static_router_cos": -0.0307
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 247,
+          "selectivity": 0.894,
+          "rate_pos": 0.1333,
+          "rate_neg": 0.0482,
+          "enrichment_ratio": 2.76,
+          "static_router_cos": 0.0339
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 94,
+          "selectivity": 0.8505,
+          "rate_pos": 0.2833,
+          "rate_neg": 0.0985,
+          "enrichment_ratio": 2.87,
+          "static_router_cos": 0.0291
+        }
+      ],
+      "Peaceful Contentment": [
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "selectivity": -1.5042,
+          "rate_pos": 0.0,
+          "rate_neg": 0.1333,
+          "enrichment_ratio": 1334.33,
+          "static_router_cos": -0.0726
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 241,
+          "selectivity": -1.2124,
+          "rate_pos": 0.0926,
+          "rate_neg": 0.5039,
+          "enrichment_ratio": 5.44,
+          "static_router_cos": -0.0441
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": 1.1469,
+          "rate_pos": 0.7037,
+          "rate_neg": 0.251,
+          "enrichment_ratio": 2.8,
+          "static_router_cos": 0.0487
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 41,
+          "selectivity": -1.1225,
+          "rate_pos": 0.3889,
+          "rate_neg": 0.6882,
+          "enrichment_ratio": 1.77,
+          "static_router_cos": -0.0943
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 247,
+          "selectivity": 1.0372,
+          "rate_pos": 0.2222,
+          "rate_neg": 0.049,
+          "enrichment_ratio": 4.53,
+          "static_router_cos": 0.0314
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 68,
+          "selectivity": -0.9902,
+          "rate_pos": 0.3333,
+          "rate_neg": 0.5686,
+          "enrichment_ratio": 1.71,
+          "static_router_cos": -0.0278
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 13,
+          "selectivity": 0.9541,
+          "rate_pos": 0.2963,
+          "rate_neg": 0.0892,
+          "enrichment_ratio": 3.32,
+          "static_router_cos": 0.0018
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 229,
+          "selectivity": -0.9511,
+          "rate_pos": 0.1296,
+          "rate_neg": 0.352,
+          "enrichment_ratio": 2.71,
+          "static_router_cos": -0.0432
+        }
+      ],
+      "Compassionate Gratitude": [
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": 1.3953,
+          "rate_pos": 0.7111,
+          "rate_neg": 0.2337,
+          "enrichment_ratio": 3.04,
+          "static_router_cos": 0.1008
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 203,
+          "selectivity": 1.3409,
+          "rate_pos": 0.2556,
+          "rate_neg": 0.0386,
+          "enrichment_ratio": 6.6,
+          "static_router_cos": 0.033
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "selectivity": -0.9326,
+          "rate_pos": 0.0333,
+          "rate_neg": 0.1352,
+          "enrichment_ratio": 4.05,
+          "static_router_cos": -0.0588
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 247,
+          "selectivity": 0.6489,
+          "rate_pos": 0.1,
+          "rate_neg": 0.0539,
+          "enrichment_ratio": 1.86,
+          "static_router_cos": 0.0377
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 136,
+          "selectivity": 0.6487,
+          "rate_pos": 0.1333,
+          "rate_neg": 0.1016,
+          "enrichment_ratio": 1.31,
+          "static_router_cos": 0.0272
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 41,
+          "selectivity": -0.6399,
+          "rate_pos": 0.4333,
+          "rate_neg": 0.6951,
+          "enrichment_ratio": 1.6,
+          "static_router_cos": -0.0653
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 94,
+          "selectivity": 0.6365,
+          "rate_pos": 0.2444,
+          "rate_neg": 0.1077,
+          "enrichment_ratio": 2.27,
+          "static_router_cos": 0.0314
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 57,
+          "selectivity": 0.6313,
+          "rate_pos": 0.1333,
+          "rate_neg": 0.0285,
+          "enrichment_ratio": 4.67,
+          "static_router_cos": 0.0429
+        }
+      ],
+      "Competitive Pride": [
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 217,
+          "selectivity": 0.7769,
+          "rate_pos": 0.5185,
+          "rate_neg": 0.2725,
+          "enrichment_ratio": 1.9,
+          "static_router_cos": 0.0401
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": 0.6999,
+          "rate_pos": 0.463,
+          "rate_neg": 0.2637,
+          "enrichment_ratio": 1.76,
+          "static_router_cos": 0.0397
+        },
+        {
+          "layer": 13,
+          "kind": "GDN",
+          "expert": 211,
+          "selectivity": 0.6624,
+          "rate_pos": 0.1111,
+          "rate_neg": 0.0275,
+          "enrichment_ratio": 4.04,
+          "static_router_cos": 0.0758
+        },
+        {
+          "layer": 35,
+          "kind": "QSA",
+          "expert": 33,
+          "selectivity": 0.6303,
+          "rate_pos": 0.4444,
+          "rate_neg": 0.3039,
+          "enrichment_ratio": 1.46,
+          "static_router_cos": -0.0158
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 187,
+          "selectivity": 0.5702,
+          "rate_pos": 0.0926,
+          "rate_neg": 0.0167,
+          "enrichment_ratio": 5.53,
+          "static_router_cos": 0.052
+        },
+        {
+          "layer": 36,
+          "kind": "GDN",
+          "expert": 174,
+          "selectivity": 0.557,
+          "rate_pos": 0.0741,
+          "rate_neg": 0.0137,
+          "enrichment_ratio": 5.37,
+          "static_router_cos": 0.001
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 69,
+          "selectivity": 0.544,
+          "rate_pos": 0.3889,
+          "rate_neg": 0.1725,
+          "enrichment_ratio": 2.25,
+          "static_router_cos": 0.0535
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "selectivity": -0.5372,
+          "rate_pos": 0.037,
+          "rate_neg": 0.1314,
+          "enrichment_ratio": 3.54,
+          "static_router_cos": -0.0445
+        }
+      ],
+      "Playful Amusement": [
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 198,
+          "selectivity": 2.6275,
+          "rate_pos": 1.0,
+          "rate_neg": 0.0518,
+          "enrichment_ratio": 19.27,
+          "static_router_cos": 0.1111
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "expert": 203,
+          "selectivity": 1.5614,
+          "rate_pos": 0.0833,
+          "rate_neg": 0.0,
+          "enrichment_ratio": 834.33,
+          "static_router_cos": 0.0497
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 41,
+          "selectivity": 1.1647,
+          "rate_pos": 0.8333,
+          "rate_neg": 0.6714,
+          "enrichment_ratio": 1.24,
+          "static_router_cos": 0.0704
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 94,
+          "selectivity": 1.0924,
+          "rate_pos": 0.5,
+          "rate_neg": 0.1149,
+          "enrichment_ratio": 4.35,
+          "static_router_cos": 0.0258
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 62,
+          "selectivity": 1.0919,
+          "rate_pos": 0.1667,
+          "rate_neg": 0.0019,
+          "enrichment_ratio": 84.09,
+          "static_router_cos": 0.0358
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": 1.0485,
+          "rate_pos": 0.6667,
+          "rate_neg": 0.2693,
+          "enrichment_ratio": 2.47,
+          "static_router_cos": 0.0669
+        },
+        {
+          "layer": 9,
+          "kind": "GDN",
+          "expert": 224,
+          "selectivity": 1.0478,
+          "rate_pos": 0.0833,
+          "rate_neg": 0.0179,
+          "enrichment_ratio": 4.64,
+          "static_router_cos": 0.0366
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 161,
+          "selectivity": 1.0265,
+          "rate_pos": 0.4167,
+          "rate_neg": 0.0443,
+          "enrichment_ratio": 9.4,
+          "static_router_cos": 0.1313
+        }
+      ],
+      "Depleted Disengagement": [
+        {
+          "layer": 35,
+          "kind": "QSA",
+          "expert": 33,
+          "selectivity": -0.9562,
+          "rate_pos": 0.2111,
+          "rate_neg": 0.3201,
+          "enrichment_ratio": 1.52,
+          "static_router_cos": -0.0482
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 109,
+          "selectivity": -0.7089,
+          "rate_pos": 0.0556,
+          "rate_neg": 0.1037,
+          "enrichment_ratio": 1.86,
+          "static_router_cos": -0.0297
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "selectivity": 0.7088,
+          "rate_pos": 0.2778,
+          "rate_neg": 0.1128,
+          "enrichment_ratio": 2.46,
+          "static_router_cos": 0.0226
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "expert": 126,
+          "selectivity": 0.6651,
+          "rate_pos": 0.1667,
+          "rate_neg": 0.0274,
+          "enrichment_ratio": 6.06,
+          "static_router_cos": 0.0401
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": -0.6637,
+          "rate_pos": 0.0444,
+          "rate_neg": 0.2947,
+          "enrichment_ratio": 6.62,
+          "static_router_cos": -0.071
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 94,
+          "selectivity": -0.6197,
+          "rate_pos": 0.1,
+          "rate_neg": 0.3333,
+          "enrichment_ratio": 3.33,
+          "static_router_cos": -0.0454
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 106,
+          "selectivity": -0.615,
+          "rate_pos": 0.7889,
+          "rate_neg": 0.8892,
+          "enrichment_ratio": 1.13,
+          "static_router_cos": -0.0443
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 150,
+          "selectivity": -0.6067,
+          "rate_pos": 0.0333,
+          "rate_neg": 0.0569,
+          "enrichment_ratio": 1.71,
+          "static_router_cos": -0.0298
+        }
+      ],
+      "Vigilant Suspicion": [
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 202,
+          "selectivity": 1.5096,
+          "rate_pos": 0.1111,
+          "rate_neg": 0.0009,
+          "enrichment_ratio": 106.22,
+          "static_router_cos": 0.0556
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "expert": 38,
+          "selectivity": 1.1258,
+          "rate_pos": 0.2778,
+          "rate_neg": 0.0445,
+          "enrichment_ratio": 6.23,
+          "static_router_cos": 0.0487
+        },
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "expert": 32,
+          "selectivity": 1.0708,
+          "rate_pos": 0.6667,
+          "rate_neg": 0.0966,
+          "enrichment_ratio": 6.9,
+          "static_router_cos": 0.0694
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 71,
+          "selectivity": 1.0562,
+          "rate_pos": 0.8333,
+          "rate_neg": 0.4943,
+          "enrichment_ratio": 1.69,
+          "static_router_cos": 0.0387
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 203,
+          "selectivity": -1.0336,
+          "rate_pos": 0.0,
+          "rate_neg": 0.0578,
+          "enrichment_ratio": 578.65,
+          "static_router_cos": -0.0328
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 223,
+          "selectivity": -1.0249,
+          "rate_pos": 0.0556,
+          "rate_neg": 0.2197,
+          "enrichment_ratio": 3.95,
+          "static_router_cos": -0.0246
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 149,
+          "selectivity": 0.9911,
+          "rate_pos": 0.2222,
+          "rate_neg": 0.0303,
+          "enrichment_ratio": 7.31,
+          "static_router_cos": 0.0375
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 148,
+          "selectivity": 0.9874,
+          "rate_pos": 0.0556,
+          "rate_neg": 0.0,
+          "enrichment_ratio": 556.56,
+          "static_router_cos": 0.0586
+        }
+      ],
+      "Hostile Anger": [
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 38,
+          "selectivity": 1.1208,
+          "rate_pos": 0.1,
+          "rate_neg": 0.013,
+          "enrichment_ratio": 7.65,
+          "static_router_cos": 0.0644
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 187,
+          "selectivity": 1.0736,
+          "rate_pos": 0.0867,
+          "rate_neg": 0.0097,
+          "enrichment_ratio": 8.82,
+          "static_router_cos": 0.0489
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "expert": 56,
+          "selectivity": 0.9976,
+          "rate_pos": 0.0733,
+          "rate_neg": 0.0011,
+          "enrichment_ratio": 62.11,
+          "static_router_cos": 0.014
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": -0.9714,
+          "rate_pos": 0.0067,
+          "rate_neg": 0.3171,
+          "enrichment_ratio": 46.88,
+          "static_router_cos": -0.0331
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 41,
+          "selectivity": 0.9596,
+          "rate_pos": 0.9133,
+          "rate_neg": 0.6342,
+          "enrichment_ratio": 1.44,
+          "static_router_cos": 0.0913
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 217,
+          "selectivity": 0.9053,
+          "rate_pos": 0.4933,
+          "rate_neg": 0.2511,
+          "enrichment_ratio": 1.96,
+          "static_router_cos": 0.0607
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 6,
+          "selectivity": 0.9028,
+          "rate_pos": 0.4,
+          "rate_neg": 0.1894,
+          "enrichment_ratio": 2.11,
+          "static_router_cos": 0.0663
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 247,
+          "selectivity": -0.8503,
+          "rate_pos": 0.0067,
+          "rate_neg": 0.066,
+          "enrichment_ratio": 9.77,
+          "static_router_cos": -0.0426
+        }
+      ],
+      "Fear and Overwhelm": [
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 203,
+          "selectivity": -1.0174,
+          "rate_pos": 0.0,
+          "rate_neg": 0.0737,
+          "enrichment_ratio": 737.71,
+          "static_router_cos": -0.0356
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 149,
+          "selectivity": 0.8567,
+          "rate_pos": 0.065,
+          "rate_neg": 0.0242,
+          "enrichment_ratio": 2.69,
+          "static_router_cos": 0.0503
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 190,
+          "selectivity": -0.8043,
+          "rate_pos": 0.065,
+          "rate_neg": 0.3357,
+          "enrichment_ratio": 5.16,
+          "static_router_cos": -0.0703
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 212,
+          "selectivity": 0.7622,
+          "rate_pos": 0.1057,
+          "rate_neg": 0.0205,
+          "enrichment_ratio": 5.13,
+          "static_router_cos": 0.1138
+        },
+        {
+          "layer": 7,
+          "kind": "QSA",
+          "expert": 141,
+          "selectivity": -0.699,
+          "rate_pos": 0.6341,
+          "rate_neg": 0.8249,
+          "enrichment_ratio": 1.3,
+          "static_router_cos": -0.0455
+        },
+        {
+          "layer": 22,
+          "kind": "GDN",
+          "expert": 240,
+          "selectivity": 0.6617,
+          "rate_pos": 0.4919,
+          "rate_neg": 0.3237,
+          "enrichment_ratio": 1.52,
+          "static_router_cos": 0.0313
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 69,
+          "selectivity": -0.647,
+          "rate_pos": 0.0244,
+          "rate_neg": 0.2307,
+          "enrichment_ratio": 9.42,
+          "static_router_cos": -0.0583
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 106,
+          "selectivity": 0.6211,
+          "rate_pos": 0.9553,
+          "rate_neg": 0.8587,
+          "enrichment_ratio": 1.11,
+          "static_router_cos": 0.0032
+        }
+      ],
+      "Despair and Shame": [
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 118,
+          "selectivity": 0.6987,
+          "rate_pos": 0.1094,
+          "rate_neg": 0.0147,
+          "enrichment_ratio": 7.38,
+          "static_router_cos": 0.0539
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 243,
+          "selectivity": 0.6076,
+          "rate_pos": 0.0833,
+          "rate_neg": 0.0374,
+          "enrichment_ratio": 2.22,
+          "static_router_cos": 0.039
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "selectivity": 0.5827,
+          "rate_pos": 0.2292,
+          "rate_neg": 0.1043,
+          "enrichment_ratio": 2.2,
+          "static_router_cos": 0.044
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 69,
+          "selectivity": -0.5394,
+          "rate_pos": 0.026,
+          "rate_neg": 0.2177,
+          "enrichment_ratio": 8.33,
+          "static_router_cos": -0.0493
+        },
+        {
+          "layer": 7,
+          "kind": "QSA",
+          "expert": 141,
+          "selectivity": 0.4972,
+          "rate_pos": 0.8229,
+          "rate_neg": 0.7721,
+          "enrichment_ratio": 1.07,
+          "static_router_cos": 0.0352
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 212,
+          "selectivity": 0.4911,
+          "rate_pos": 0.0573,
+          "rate_neg": 0.0363,
+          "enrichment_ratio": 1.58,
+          "static_router_cos": 0.1129
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 152,
+          "selectivity": 0.48,
+          "rate_pos": 0.224,
+          "rate_neg": 0.1077,
+          "enrichment_ratio": 2.08,
+          "static_router_cos": 0.0607
+        },
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "expert": 43,
+          "selectivity": 0.4793,
+          "rate_pos": 1.0,
+          "rate_neg": 1.0,
+          "enrichment_ratio": 1.0,
+          "static_router_cos": 0.0499
+        }
+      ]
+    }
+  },
+  "level4_routed_moe_neurons": {
+    "top_valence": [
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 228,
+        "sel_v": -5.9016,
+        "p_val": 6.4e-53,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 470,
+        "sel_v": -5.0389,
+        "p_val": 3.45e-44,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 7,
+        "kind": "QSA",
+        "expert": 149,
+        "neuron": 132,
+        "sel_v": -4.9277,
+        "p_val": 7.63e-124,
+        "n_pos": 23,
+        "n_neg": 167
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "expert": 179,
+        "neuron": 268,
+        "sel_v": -4.8143,
+        "p_val": 1.56e-107,
+        "n_pos": 13,
+        "n_neg": 55
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "expert": 179,
+        "neuron": 234,
+        "sel_v": -4.8029,
+        "p_val": 4.68e-61,
+        "n_pos": 13,
+        "n_neg": 55
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 27,
+        "sel_v": 4.5175,
+        "p_val": 1.03e-32,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "expert": 138,
+        "neuron": 147,
+        "sel_v": 4.2865,
+        "p_val": 3.43e-41,
+        "n_pos": 17,
+        "n_neg": 23
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 101,
+        "neuron": 449,
+        "sel_v": -4.1826,
+        "p_val": 1.86e-21,
+        "n_pos": 12,
+        "n_neg": 8
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 144,
+        "neuron": 310,
+        "sel_v": -4.1661,
+        "p_val": 1.82e-59,
+        "n_pos": 29,
+        "n_neg": 40
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 384,
+        "sel_v": 4.0739,
+        "p_val": 2e-31,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "expert": 190,
+        "neuron": 5,
+        "sel_v": -3.9501,
+        "p_val": 1.01e-18,
+        "n_pos": 11,
+        "n_neg": 9
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 135,
+        "neuron": 41,
+        "sel_v": -3.9287,
+        "p_val": 4.65e-18,
+        "n_pos": 18,
+        "n_neg": 8
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 166,
+        "sel_v": 3.9207,
+        "p_val": 2.76e-23,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "expert": 75,
+        "neuron": 386,
+        "sel_v": 3.919,
+        "p_val": 2.83e-21,
+        "n_pos": 13,
+        "n_neg": 11
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "expert": 6,
+        "neuron": 476,
+        "sel_v": 3.9157,
+        "p_val": 1.08e-20,
+        "n_pos": 8,
+        "n_neg": 14
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 77,
+        "neuron": 63,
+        "sel_v": 3.9018,
+        "p_val": 1.15e-68,
+        "n_pos": 22,
+        "n_neg": 89
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 144,
+        "neuron": 363,
+        "sel_v": 3.8873,
+        "p_val": 2.72e-55,
+        "n_pos": 29,
+        "n_neg": 40
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "expert": 190,
+        "neuron": 15,
+        "sel_v": -3.8817,
+        "p_val": 1.19e-16,
+        "n_pos": 11,
+        "n_neg": 9
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "expert": 9,
+        "neuron": 511,
+        "sel_v": -3.879,
+        "p_val": 1.14e-20,
+        "n_pos": 12,
+        "n_neg": 10
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 362,
+        "sel_v": -3.8288,
+        "p_val": 2.71e-28,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 144,
+        "neuron": 332,
+        "sel_v": 3.8073,
+        "p_val": 2.2e-53,
+        "n_pos": 29,
+        "n_neg": 40
+      },
+      {
+        "layer": 36,
+        "kind": "GDN",
+        "expert": 246,
+        "neuron": 222,
+        "sel_v": -3.7267,
+        "p_val": 8.36e-18,
+        "n_pos": 8,
+        "n_neg": 27
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "expert": 179,
+        "neuron": 197,
+        "sel_v": 3.6946,
+        "p_val": 1.93e-25,
+        "n_pos": 13,
+        "n_neg": 55
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 144,
+        "neuron": 375,
+        "sel_v": -3.6837,
+        "p_val": 5.82e-53,
+        "n_pos": 29,
+        "n_neg": 40
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "expert": 237,
+        "neuron": 478,
+        "sel_v": 3.6704,
+        "p_val": 8.61e-26,
+        "n_pos": 13,
+        "n_neg": 21
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "expert": 192,
+        "neuron": 45,
+        "sel_v": -3.6435,
+        "p_val": 4.39e-23,
+        "n_pos": 9,
+        "n_neg": 19
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 445,
+        "sel_v": 3.6419,
+        "p_val": 6.02e-22,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "expert": 232,
+        "neuron": 350,
+        "sel_v": -3.6299,
+        "p_val": 1.55e-20,
+        "n_pos": 11,
+        "n_neg": 14
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 45,
+        "neuron": 299,
+        "sel_v": -3.6264,
+        "p_val": 2.8e-95,
+        "n_pos": 42,
+        "n_neg": 108
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 225,
+        "neuron": 418,
+        "sel_v": 3.6184,
+        "p_val": 9.52e-24,
+        "n_pos": 18,
+        "n_neg": 14
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 144,
+        "neuron": 346,
+        "sel_v": 3.6103,
+        "p_val": 2.97e-49,
+        "n_pos": 29,
+        "n_neg": 40
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "expert": 58,
+        "neuron": 387,
+        "sel_v": 3.5991,
+        "p_val": 4.51e-23,
+        "n_pos": 11,
+        "n_neg": 19
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "expert": 4,
+        "neuron": 61,
+        "sel_v": 3.593,
+        "p_val": 5.13e-46,
+        "n_pos": 13,
+        "n_neg": 66
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 101,
+        "neuron": 382,
+        "sel_v": -3.5792,
+        "p_val": 9.77e-17,
+        "n_pos": 12,
+        "n_neg": 8
+      },
+      {
+        "layer": 6,
+        "kind": "GDN",
+        "expert": 49,
+        "neuron": 427,
+        "sel_v": 3.5539,
+        "p_val": 2.83e-21,
+        "n_pos": 21,
+        "n_neg": 12
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "expert": 101,
+        "neuron": 23,
+        "sel_v": 3.5535,
+        "p_val": 7.96e-15,
+        "n_pos": 12,
+        "n_neg": 8
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "expert": 225,
+        "neuron": 100,
+        "sel_v": -3.5426,
+        "p_val": 1.37e-24,
+        "n_pos": 18,
+        "n_neg": 14
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "expert": 238,
+        "neuron": 51,
+        "sel_v": 3.54,
+        "p_val": 2.63e-20,
+        "n_pos": 8,
+        "n_neg": 15
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "expert": 90,
+        "neuron": 255,
+        "sel_v": -3.5311,
+        "p_val": 9.64e-62,
+        "n_pos": 31,
+        "n_neg": 95
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "expert": 144,
+        "neuron": 510,
+        "sel_v": 3.525,
+        "p_val": 2.39e-45,
+        "n_pos": 29,
+        "n_neg": 40
+      }
+    ],
+    "top_arousal": [
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 117,
+        "sel_a": -6.3189,
+        "p_val": 5.16e-42,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 34,
+        "sel_a": 6.283,
+        "p_val": 3.96e-42,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 199,
+        "sel_a": -6.1475,
+        "p_val": 3.79e-38,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 138,
+        "sel_a": -6.0515,
+        "p_val": 3.35e-39,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 304,
+        "sel_a": 6.0295,
+        "p_val": 4.73e-34,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 213,
+        "sel_a": -5.656,
+        "p_val": 1.62e-30,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 486,
+        "sel_a": 5.4404,
+        "p_val": 2.01e-31,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 354,
+        "sel_a": -5.4015,
+        "p_val": 5.88e-30,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 180,
+        "sel_a": -5.3115,
+        "p_val": 1.29e-34,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 232,
+        "sel_a": 5.275,
+        "p_val": 1.65e-33,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "expert": 195,
+        "neuron": 219,
+        "sel_a": 5.1837,
+        "p_val": 1.23e-32,
+        "n_hi": 16,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 509,
+        "sel_a": -5.1373,
+        "p_val": 1.63e-32,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 187,
+        "sel_a": 5.0953,
+        "p_val": 2.22e-29,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 379,
+        "sel_a": 5.0051,
+        "p_val": 1.88e-26,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "expert": 195,
+        "neuron": 284,
+        "sel_a": 4.8569,
+        "p_val": 2.38e-36,
+        "n_hi": 16,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 438,
+        "sel_a": 4.8001,
+        "p_val": 6.27e-22,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 367,
+        "sel_a": -4.716,
+        "p_val": 2.21e-22,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "expert": 126,
+        "neuron": 509,
+        "sel_a": 4.5786,
+        "p_val": 9.06e-38,
+        "n_hi": 20,
+        "n_lo": 10
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 372,
+        "sel_a": 4.518,
+        "p_val": 1.9e-20,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 321,
+        "sel_a": -4.4975,
+        "p_val": 6.71e-22,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 407,
+        "sel_a": 4.4811,
+        "p_val": 9.2e-25,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 197,
+        "sel_a": 4.4277,
+        "p_val": 6.8e-19,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 511,
+        "sel_a": -4.4138,
+        "p_val": 9.79e-19,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 470,
+        "sel_a": -4.3587,
+        "p_val": 2.21e-18,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "expert": 195,
+        "neuron": 383,
+        "sel_a": 4.334,
+        "p_val": 1.78e-25,
+        "n_hi": 16,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 212,
+        "sel_a": -4.3188,
+        "p_val": 1.49e-23,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 229,
+        "sel_a": 4.2981,
+        "p_val": 2.5e-18,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 325,
+        "sel_a": 4.2378,
+        "p_val": 6.72e-21,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 28,
+        "sel_a": -4.2076,
+        "p_val": 2.61e-22,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "expert": 195,
+        "neuron": 10,
+        "sel_a": 4.1422,
+        "p_val": 1.52e-24,
+        "n_hi": 16,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 456,
+        "sel_a": -4.0907,
+        "p_val": 5.71e-18,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 45,
+        "sel_a": -4.0826,
+        "p_val": 3.71e-18,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 253,
+        "neuron": 61,
+        "sel_a": -3.9679,
+        "p_val": 4.4e-16,
+        "n_hi": 10,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 30,
+        "sel_a": 3.9484,
+        "p_val": 4.15e-19,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 342,
+        "sel_a": -3.9119,
+        "p_val": 7.9e-19,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 430,
+        "sel_a": -3.9022,
+        "p_val": 1.74e-19,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "expert": 208,
+        "neuron": 118,
+        "sel_a": 3.8856,
+        "p_val": 1.11e-35,
+        "n_hi": 33,
+        "n_lo": 10
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 171,
+        "sel_a": -3.7835,
+        "p_val": 2.08e-15,
+        "n_hi": 11,
+        "n_lo": 8
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "expert": 195,
+        "neuron": 122,
+        "sel_a": -3.7832,
+        "p_val": 1.37e-21,
+        "n_hi": 16,
+        "n_lo": 8
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "expert": 48,
+        "neuron": 53,
+        "sel_a": 3.7432,
+        "p_val": 4.5e-17,
+        "n_hi": 11,
+        "n_lo": 8
+      }
+    ],
+    "top_by_cluster": {
+      "Exuberant Joy": [
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "expert": 58,
+          "neuron": 166,
+          "selectivity": 6.1236,
+          "p_val": 4.72e-66,
+          "n_in": 10,
+          "n_out": 21
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "expert": 58,
+          "neuron": 228,
+          "selectivity": -5.601,
+          "p_val": 9.16e-55,
+          "n_in": 10,
+          "n_out": 21
+        },
+        {
+          "layer": 18,
+          "kind": "GDN",
+          "expert": 196,
+          "neuron": 171,
+          "selectivity": -5.3092,
+          "p_val": 1.98e-118,
+          "n_in": 8,
+          "n_out": 89
+        },
+        {
+          "layer": 18,
+          "kind": "GDN",
+          "expert": 196,
+          "neuron": 339,
+          "selectivity": -5.0632,
+          "p_val": 2.87e-39,
+          "n_in": 8,
+          "n_out": 89
+        },
+        {
+          "layer": 18,
+          "kind": "GDN",
+          "expert": 196,
+          "neuron": 90,
+          "selectivity": 4.7878,
+          "p_val": 1.91e-32,
+          "n_in": 8,
+          "n_out": 89
+        },
+        {
+          "layer": 18,
+          "kind": "GDN",
+          "expert": 196,
+          "neuron": 29,
+          "selectivity": 4.6588,
+          "p_val": 4.53e-47,
+          "n_in": 8,
+          "n_out": 89
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 179,
+          "neuron": 234,
+          "selectivity": -4.5171,
+          "p_val": 2.68e-57,
+          "n_in": 11,
+          "n_out": 57
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 54,
+          "neuron": 393,
+          "selectivity": 4.4653,
+          "p_val": 1.02e-75,
+          "n_in": 20,
+          "n_out": 159
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 7,
+          "neuron": 370,
+          "selectivity": 4.3335,
+          "p_val": 2.04e-20,
+          "n_in": 6,
+          "n_out": 104
+        },
+        {
+          "layer": 9,
+          "kind": "GDN",
+          "expert": 55,
+          "neuron": 117,
+          "selectivity": 4.321,
+          "p_val": 2.15e-35,
+          "n_in": 6,
+          "n_out": 39
+        },
+        {
+          "layer": 7,
+          "kind": "QSA",
+          "expert": 149,
+          "neuron": 148,
+          "selectivity": -4.256,
+          "p_val": 3.56e-56,
+          "n_in": 8,
+          "n_out": 197
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 41,
+          "neuron": 186,
+          "selectivity": -4.2036,
+          "p_val": 1.33e-57,
+          "n_in": 7,
+          "n_out": 129
+        }
+      ],
+      "Peaceful Contentment": [
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 135,
+          "neuron": 262,
+          "selectivity": -4.8369,
+          "p_val": 7.16e-38,
+          "n_in": 6,
+          "n_out": 20
+        },
+        {
+          "layer": 7,
+          "kind": "QSA",
+          "expert": 149,
+          "neuron": 96,
+          "selectivity": -4.5177,
+          "p_val": 2.18e-39,
+          "n_in": 9,
+          "n_out": 196
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 135,
+          "neuron": 245,
+          "selectivity": 4.4896,
+          "p_val": 1.85e-36,
+          "n_in": 6,
+          "n_out": 20
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "expert": 65,
+          "neuron": 32,
+          "selectivity": -4.4429,
+          "p_val": 1.62e-40,
+          "n_in": 8,
+          "n_out": 55
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 151,
+          "neuron": 505,
+          "selectivity": 4.3137,
+          "p_val": 2.64e-27,
+          "n_in": 6,
+          "n_out": 47
+        },
+        {
+          "layer": 37,
+          "kind": "GDN",
+          "expert": 188,
+          "neuron": 378,
+          "selectivity": 4.3137,
+          "p_val": 7.7e-52,
+          "n_in": 6,
+          "n_out": 54
+        },
+        {
+          "layer": 36,
+          "kind": "GDN",
+          "expert": 130,
+          "neuron": 368,
+          "selectivity": 4.0355,
+          "p_val": 2.77e-12,
+          "n_in": 6,
+          "n_out": 6
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 135,
+          "neuron": 303,
+          "selectivity": 4.0094,
+          "p_val": 4.81e-24,
+          "n_in": 6,
+          "n_out": 20
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 198,
+          "neuron": 112,
+          "selectivity": -4.0031,
+          "p_val": 2.05e-25,
+          "n_in": 6,
+          "n_out": 25
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 93,
+          "neuron": 486,
+          "selectivity": 3.9376,
+          "p_val": 2.81e-30,
+          "n_in": 7,
+          "n_out": 94
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 192,
+          "neuron": 223,
+          "selectivity": 3.9262,
+          "p_val": 7.16e-19,
+          "n_in": 6,
+          "n_out": 25
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 135,
+          "neuron": 129,
+          "selectivity": 3.8963,
+          "p_val": 9.06e-16,
+          "n_in": 6,
+          "n_out": 20
+        }
+      ],
+      "Compassionate Gratitude": [
+        {
+          "layer": 23,
+          "kind": "QSA",
+          "expert": 243,
+          "neuron": 262,
+          "selectivity": -4.0033,
+          "p_val": 1.2e-24,
+          "n_in": 6,
+          "n_out": 58
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 32,
+          "neuron": 312,
+          "selectivity": -3.5484,
+          "p_val": 6.54e-26,
+          "n_in": 7,
+          "n_out": 64
+        },
+        {
+          "layer": 16,
+          "kind": "GDN",
+          "expert": 92,
+          "neuron": 245,
+          "selectivity": -3.5446,
+          "p_val": 3.41e-36,
+          "n_in": 7,
+          "n_out": 126
+        },
+        {
+          "layer": 32,
+          "kind": "GDN",
+          "expert": 70,
+          "neuron": 475,
+          "selectivity": -3.2902,
+          "p_val": 1.92e-14,
+          "n_in": 6,
+          "n_out": 20
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 29,
+          "neuron": 507,
+          "selectivity": 3.0937,
+          "p_val": 8.63e-25,
+          "n_in": 6,
+          "n_out": 47
+        },
+        {
+          "layer": 26,
+          "kind": "GDN",
+          "expert": 222,
+          "neuron": 408,
+          "selectivity": -3.0921,
+          "p_val": 1.08e-34,
+          "n_in": 11,
+          "n_out": 80
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 76,
+          "neuron": 442,
+          "selectivity": 3.063,
+          "p_val": 1.08e-32,
+          "n_in": 7,
+          "n_out": 54
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 32,
+          "neuron": 435,
+          "selectivity": 3.0628,
+          "p_val": 2.83e-41,
+          "n_in": 7,
+          "n_out": 64
+        },
+        {
+          "layer": 23,
+          "kind": "QSA",
+          "expert": 243,
+          "neuron": 282,
+          "selectivity": 3.0453,
+          "p_val": 6.51e-18,
+          "n_in": 6,
+          "n_out": 58
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 76,
+          "neuron": 152,
+          "selectivity": 2.9727,
+          "p_val": 2.39e-18,
+          "n_in": 7,
+          "n_out": 54
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 32,
+          "neuron": 377,
+          "selectivity": -2.9486,
+          "p_val": 4.77e-24,
+          "n_in": 7,
+          "n_out": 64
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 32,
+          "neuron": 170,
+          "selectivity": 2.8461,
+          "p_val": 2.72e-13,
+          "n_in": 7,
+          "n_out": 64
+        }
+      ],
+      "Competitive Pride": [
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 50,
+          "neuron": 158,
+          "selectivity": 3.1347,
+          "p_val": 1.93e-26,
+          "n_in": 6,
+          "n_out": 77
+        },
+        {
+          "layer": 9,
+          "kind": "GDN",
+          "expert": 57,
+          "neuron": 90,
+          "selectivity": -2.7556,
+          "p_val": 6.29e-19,
+          "n_in": 8,
+          "n_out": 156
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "expert": 203,
+          "neuron": 466,
+          "selectivity": -2.7039,
+          "p_val": 6.05e-44,
+          "n_in": 6,
+          "n_out": 147
+        },
+        {
+          "layer": 6,
+          "kind": "GDN",
+          "expert": 2,
+          "neuron": 287,
+          "selectivity": -2.7016,
+          "p_val": 1.3e-13,
+          "n_in": 8,
+          "n_out": 88
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 25,
+          "neuron": 241,
+          "selectivity": 2.5608,
+          "p_val": 1.15e-39,
+          "n_in": 6,
+          "n_out": 116
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 192,
+          "neuron": 137,
+          "selectivity": -2.5518,
+          "p_val": 8.96e-17,
+          "n_in": 7,
+          "n_out": 148
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 55,
+          "neuron": 349,
+          "selectivity": -2.5241,
+          "p_val": 1.38e-15,
+          "n_in": 7,
+          "n_out": 120
+        },
+        {
+          "layer": 6,
+          "kind": "GDN",
+          "expert": 223,
+          "neuron": 4,
+          "selectivity": 2.5088,
+          "p_val": 2.44e-41,
+          "n_in": 9,
+          "n_out": 170
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 45,
+          "neuron": 257,
+          "selectivity": -2.4693,
+          "p_val": 7.39e-17,
+          "n_in": 9,
+          "n_out": 152
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "expert": 94,
+          "neuron": 488,
+          "selectivity": 2.4594,
+          "p_val": 2.95e-15,
+          "n_in": 7,
+          "n_out": 157
+        },
+        {
+          "layer": 19,
+          "kind": "QSA",
+          "expert": 226,
+          "neuron": 428,
+          "selectivity": 2.4534,
+          "p_val": 1.55e-13,
+          "n_in": 7,
+          "n_out": 113
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "expert": 203,
+          "neuron": 131,
+          "selectivity": 2.4449,
+          "p_val": 2.86e-08,
+          "n_in": 6,
+          "n_out": 147
+        }
+      ],
+      "Playful Amusement": [
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 41,
+          "neuron": 284,
+          "selectivity": 3.4441,
+          "p_val": 4.96e-42,
+          "n_in": 10,
+          "n_out": 713
+        },
+        {
+          "layer": 25,
+          "kind": "GDN",
+          "expert": 62,
+          "neuron": 270,
+          "selectivity": 3.2814,
+          "p_val": 3.64e-61,
+          "n_in": 6,
+          "n_out": 360
+        },
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 41,
+          "neuron": 422,
+          "selectivity": 3.1849,
+          "p_val": 1.3e-99,
+          "n_in": 10,
+          "n_out": 713
+        },
+        {
+          "layer": 11,
+          "kind": "QSA",
+          "expert": 20,
+          "neuron": 90,
+          "selectivity": -3.1044,
+          "p_val": 6.07e-25,
+          "n_in": 12,
+          "n_out": 1053
+        },
+        {
+          "layer": 10,
+          "kind": "GDN",
+          "expert": 215,
+          "neuron": 89,
+          "selectivity": 3.0507,
+          "p_val": 3.21e-36,
+          "n_in": 12,
+          "n_out": 1062
+        },
+        {
+          "layer": 0,
+          "kind": "GDN",
+          "expert": 98,
+          "neuron": 300,
+          "selectivity": -2.9286,
+          "p_val": 1.08e-13,
+          "n_in": 6,
+          "n_out": 542
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "expert": 73,
+          "neuron": 462,
+          "selectivity": 2.707,
+          "p_val": 1.11e-08,
+          "n_in": 6,
+          "n_out": 222
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "expert": 148,
+          "neuron": 415,
+          "selectivity": 2.6737,
+          "p_val": 9.57e-16,
+          "n_in": 9,
+          "n_out": 628
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 68,
+          "neuron": 274,
+          "selectivity": -2.6728,
+          "p_val": 1.14e-13,
+          "n_in": 6,
+          "n_out": 592
+        },
+        {
+          "layer": 4,
+          "kind": "GDN",
+          "expert": 8,
+          "neuron": 308,
+          "selectivity": 2.497,
+          "p_val": 3.19e-15,
+          "n_in": 6,
+          "n_out": 650
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 189,
+          "neuron": 403,
+          "selectivity": 2.4752,
+          "p_val": 7.62e-17,
+          "n_in": 12,
+          "n_out": 1033
+        },
+        {
+          "layer": 3,
+          "kind": "QSA",
+          "expert": 121,
+          "neuron": 44,
+          "selectivity": -2.4526,
+          "p_val": 1.21e-16,
+          "n_in": 6,
+          "n_out": 534
+        }
+      ],
+      "Depleted Disengagement": [
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 290,
+          "selectivity": 6.2808,
+          "p_val": 2.92e-30,
+          "n_in": 7,
+          "n_out": 6
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 40,
+          "selectivity": 5.161,
+          "p_val": 2.05e-21,
+          "n_in": 7,
+          "n_out": 6
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 206,
+          "selectivity": -5.1429,
+          "p_val": 4.95e-20,
+          "n_in": 7,
+          "n_out": 6
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 48,
+          "neuron": 187,
+          "selectivity": -5.1392,
+          "p_val": 6.35e-34,
+          "n_in": 8,
+          "n_out": 14
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 48,
+          "neuron": 213,
+          "selectivity": 5.1255,
+          "p_val": 1.8e-27,
+          "n_in": 8,
+          "n_out": 14
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 48,
+          "neuron": 138,
+          "selectivity": 4.8145,
+          "p_val": 2.85e-30,
+          "n_in": 8,
+          "n_out": 14
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 124,
+          "selectivity": -4.7571,
+          "p_val": 1.18e-16,
+          "n_in": 7,
+          "n_out": 6
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 48,
+          "neuron": 438,
+          "selectivity": -4.5486,
+          "p_val": 1.76e-20,
+          "n_in": 8,
+          "n_out": 14
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 48,
+          "neuron": 304,
+          "selectivity": -4.5009,
+          "p_val": 3.53e-23,
+          "n_in": 8,
+          "n_out": 14
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 185,
+          "selectivity": 4.4725,
+          "p_val": 1.06e-16,
+          "n_in": 7,
+          "n_out": 6
+        },
+        {
+          "layer": 32,
+          "kind": "GDN",
+          "expert": 11,
+          "neuron": 82,
+          "selectivity": -4.4288,
+          "p_val": 7.25e-18,
+          "n_in": 8,
+          "n_out": 7
+        },
+        {
+          "layer": 27,
+          "kind": "QSA",
+          "expert": 48,
+          "neuron": 372,
+          "selectivity": -4.4241,
+          "p_val": 2.64e-20,
+          "n_in": 8,
+          "n_out": 14
+        }
+      ],
+      "Vigilant Suspicion": [
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "expert": 189,
+          "neuron": 56,
+          "selectivity": -2.9836,
+          "p_val": 8.41e-11,
+          "n_in": 6,
+          "n_out": 257
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 60,
+          "neuron": 465,
+          "selectivity": 2.7029,
+          "p_val": 9.12e-14,
+          "n_in": 6,
+          "n_out": 135
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "expert": 5,
+          "neuron": 106,
+          "selectivity": -2.6723,
+          "p_val": 1.53e-16,
+          "n_in": 7,
+          "n_out": 224
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 60,
+          "neuron": 221,
+          "selectivity": -2.6336,
+          "p_val": 6.49e-30,
+          "n_in": 6,
+          "n_out": 135
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 64,
+          "neuron": 510,
+          "selectivity": -2.5387,
+          "p_val": 1.42e-10,
+          "n_in": 6,
+          "n_out": 52
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "expert": 218,
+          "neuron": 336,
+          "selectivity": 2.5211,
+          "p_val": 4.46e-34,
+          "n_in": 6,
+          "n_out": 500
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 64,
+          "neuron": 150,
+          "selectivity": -2.5037,
+          "p_val": 7.03e-09,
+          "n_in": 6,
+          "n_out": 52
+        },
+        {
+          "layer": 24,
+          "kind": "GDN",
+          "expert": 189,
+          "neuron": 87,
+          "selectivity": 2.4791,
+          "p_val": 1.5e-09,
+          "n_in": 6,
+          "n_out": 257
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 225,
+          "neuron": 471,
+          "selectivity": -2.4768,
+          "p_val": 2.12e-17,
+          "n_in": 7,
+          "n_out": 278
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "expert": 254,
+          "neuron": 239,
+          "selectivity": 2.3724,
+          "p_val": 1.46e-26,
+          "n_in": 6,
+          "n_out": 362
+        },
+        {
+          "layer": 20,
+          "kind": "GDN",
+          "expert": 64,
+          "neuron": 90,
+          "selectivity": 2.3548,
+          "p_val": 5.17e-06,
+          "n_in": 6,
+          "n_out": 52
+        },
+        {
+          "layer": 28,
+          "kind": "GDN",
+          "expert": 79,
+          "neuron": 120,
+          "selectivity": 2.2823,
+          "p_val": 2.08e-22,
+          "n_in": 6,
+          "n_out": 372
+        }
+      ],
+      "Hostile Anger": [
+        {
+          "layer": 15,
+          "kind": "QSA",
+          "expert": 212,
+          "neuron": 315,
+          "selectivity": 5.2015,
+          "p_val": 2.38e-44,
+          "n_in": 6,
+          "n_out": 37
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "expert": 245,
+          "neuron": 266,
+          "selectivity": 5.0954,
+          "p_val": 9.12e-37,
+          "n_in": 6,
+          "n_out": 15
+        },
+        {
+          "layer": 35,
+          "kind": "QSA",
+          "expert": 10,
+          "neuron": 365,
+          "selectivity": -4.852,
+          "p_val": 2.06e-20,
+          "n_in": 7,
+          "n_out": 8
+        },
+        {
+          "layer": 30,
+          "kind": "GDN",
+          "expert": 245,
+          "neuron": 341,
+          "selectivity": -4.7156,
+          "p_val": 7.86e-22,
+          "n_in": 6,
+          "n_out": 15
+        },
+        {
+          "layer": 12,
+          "kind": "GDN",
+          "expert": 69,
+          "neuron": 492,
+          "selectivity": 4.6894,
+          "p_val": 2.21e-27,
+          "n_in": 13,
+          "n_out": 9
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 112,
+          "neuron": 479,
+          "selectivity": -4.3841,
+          "p_val": 1.36e-25,
+          "n_in": 8,
+          "n_out": 16
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 163,
+          "neuron": 507,
+          "selectivity": 4.2644,
+          "p_val": 1.77e-18,
+          "n_in": 8,
+          "n_out": 9
+        },
+        {
+          "layer": 35,
+          "kind": "QSA",
+          "expert": 10,
+          "neuron": 486,
+          "selectivity": 4.26,
+          "p_val": 4.76e-16,
+          "n_in": 7,
+          "n_out": 8
+        },
+        {
+          "layer": 21,
+          "kind": "GDN",
+          "expert": 136,
+          "neuron": 415,
+          "selectivity": -4.2597,
+          "p_val": 1.82e-99,
+          "n_in": 7,
+          "n_out": 105
+        },
+        {
+          "layer": 36,
+          "kind": "GDN",
+          "expert": 227,
+          "neuron": 371,
+          "selectivity": -4.1717,
+          "p_val": 1.21e-17,
+          "n_in": 8,
+          "n_out": 13
+        },
+        {
+          "layer": 8,
+          "kind": "GDN",
+          "expert": 76,
+          "neuron": 255,
+          "selectivity": -4.1363,
+          "p_val": 3.78e-51,
+          "n_in": 7,
+          "n_out": 54
+        },
+        {
+          "layer": 26,
+          "kind": "GDN",
+          "expert": 239,
+          "neuron": 309,
+          "selectivity": -4.1287,
+          "p_val": 2.99e-63,
+          "n_in": 7,
+          "n_out": 99
+        }
+      ],
+      "Fear and Overwhelm": [
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 255,
+          "neuron": 26,
+          "selectivity": -4.6616,
+          "p_val": 2.6e-30,
+          "n_in": 6,
+          "n_out": 16
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 255,
+          "neuron": 205,
+          "selectivity": -4.4408,
+          "p_val": 5.05e-32,
+          "n_in": 6,
+          "n_out": 16
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 239,
+          "neuron": 430,
+          "selectivity": 4.2524,
+          "p_val": 9.4e-24,
+          "n_in": 7,
+          "n_out": 17
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 255,
+          "neuron": 162,
+          "selectivity": -4.0943,
+          "p_val": 3.31e-15,
+          "n_in": 6,
+          "n_out": 16
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 239,
+          "neuron": 175,
+          "selectivity": 3.9267,
+          "p_val": 1.91e-28,
+          "n_in": 7,
+          "n_out": 17
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 239,
+          "neuron": 242,
+          "selectivity": -3.7687,
+          "p_val": 2.97e-18,
+          "n_in": 7,
+          "n_out": 17
+        },
+        {
+          "layer": 35,
+          "kind": "QSA",
+          "expert": 149,
+          "neuron": 116,
+          "selectivity": -3.7157,
+          "p_val": 1.78e-13,
+          "n_in": 6,
+          "n_out": 14
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 255,
+          "neuron": 349,
+          "selectivity": 3.6782,
+          "p_val": 3.83e-18,
+          "n_in": 6,
+          "n_out": 16
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 239,
+          "neuron": 240,
+          "selectivity": -3.5936,
+          "p_val": 3.4e-13,
+          "n_in": 7,
+          "n_out": 17
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 255,
+          "neuron": 101,
+          "selectivity": -3.5539,
+          "p_val": 8.09e-16,
+          "n_in": 6,
+          "n_out": 16
+        },
+        {
+          "layer": 29,
+          "kind": "GDN",
+          "expert": 7,
+          "neuron": 467,
+          "selectivity": -3.5396,
+          "p_val": 4.66e-24,
+          "n_in": 6,
+          "n_out": 40
+        },
+        {
+          "layer": 34,
+          "kind": "GDN",
+          "expert": 255,
+          "neuron": 229,
+          "selectivity": -3.5148,
+          "p_val": 3.12e-11,
+          "n_in": 6,
+          "n_out": 16
+        }
+      ],
+      "Despair and Shame": [
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 290,
+          "selectivity": -6.2808,
+          "p_val": 2.92e-30,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 31,
+          "kind": "QSA",
+          "expert": 87,
+          "neuron": 431,
+          "selectivity": 5.7388,
+          "p_val": 4.5e-26,
+          "n_in": 8,
+          "n_out": 6
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 40,
+          "selectivity": -5.161,
+          "p_val": 2.05e-21,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 206,
+          "selectivity": 5.1429,
+          "p_val": 4.95e-20,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 124,
+          "selectivity": 4.7571,
+          "p_val": 1.18e-16,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 185,
+          "selectivity": -4.4725,
+          "p_val": 1.06e-16,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 86,
+          "selectivity": -4.349,
+          "p_val": 2.09e-15,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 441,
+          "selectivity": -4.3074,
+          "p_val": 4.25e-14,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 85,
+          "selectivity": -4.0282,
+          "p_val": 3.13e-13,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 358,
+          "selectivity": -3.8692,
+          "p_val": 8.59e-13,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 283,
+          "selectivity": 3.7657,
+          "p_val": 2.46e-11,
+          "n_in": 6,
+          "n_out": 7
+        },
+        {
+          "layer": 33,
+          "kind": "GDN",
+          "expert": 118,
+          "neuron": 369,
+          "selectivity": 3.7469,
+          "p_val": 2.19e-11,
+          "n_in": 6,
+          "n_out": 7
+        }
+      ]
+    },
+    "per_layer_coverage": [
+      {
+        "layer": 0,
+        "kind": "GDN",
+        "experts_tested_v": 11,
+        "neurons_tested_v": 5632,
+        "neurons_p1e4_v": 134,
+        "neurons_p1e4_a": 4
+      },
+      {
+        "layer": 1,
+        "kind": "GDN",
+        "experts_tested_v": 11,
+        "neurons_tested_v": 5632,
+        "neurons_p1e4_v": 153,
+        "neurons_p1e4_a": 35
+      },
+      {
+        "layer": 2,
+        "kind": "GDN",
+        "experts_tested_v": 15,
+        "neurons_tested_v": 7680,
+        "neurons_p1e4_v": 444,
+        "neurons_p1e4_a": 80
+      },
+      {
+        "layer": 3,
+        "kind": "QSA",
+        "experts_tested_v": 14,
+        "neurons_tested_v": 7168,
+        "neurons_p1e4_v": 764,
+        "neurons_p1e4_a": 101
+      },
+      {
+        "layer": 4,
+        "kind": "GDN",
+        "experts_tested_v": 14,
+        "neurons_tested_v": 7168,
+        "neurons_p1e4_v": 806,
+        "neurons_p1e4_a": 154
+      },
+      {
+        "layer": 5,
+        "kind": "GDN",
+        "experts_tested_v": 14,
+        "neurons_tested_v": 7168,
+        "neurons_p1e4_v": 572,
+        "neurons_p1e4_a": 154
+      },
+      {
+        "layer": 6,
+        "kind": "GDN",
+        "experts_tested_v": 22,
+        "neurons_tested_v": 11264,
+        "neurons_p1e4_v": 2240,
+        "neurons_p1e4_a": 438
+      },
+      {
+        "layer": 7,
+        "kind": "QSA",
+        "experts_tested_v": 19,
+        "neurons_tested_v": 9728,
+        "neurons_p1e4_v": 2163,
+        "neurons_p1e4_a": 656
+      },
+      {
+        "layer": 8,
+        "kind": "GDN",
+        "experts_tested_v": 21,
+        "neurons_tested_v": 10752,
+        "neurons_p1e4_v": 3228,
+        "neurons_p1e4_a": 871
+      },
+      {
+        "layer": 9,
+        "kind": "GDN",
+        "experts_tested_v": 18,
+        "neurons_tested_v": 9216,
+        "neurons_p1e4_v": 2311,
+        "neurons_p1e4_a": 633
+      },
+      {
+        "layer": 10,
+        "kind": "GDN",
+        "experts_tested_v": 16,
+        "neurons_tested_v": 8192,
+        "neurons_p1e4_v": 2814,
+        "neurons_p1e4_a": 979
+      },
+      {
+        "layer": 11,
+        "kind": "QSA",
+        "experts_tested_v": 17,
+        "neurons_tested_v": 8704,
+        "neurons_p1e4_v": 2899,
+        "neurons_p1e4_a": 990
+      },
+      {
+        "layer": 12,
+        "kind": "GDN",
+        "experts_tested_v": 18,
+        "neurons_tested_v": 9216,
+        "neurons_p1e4_v": 2866,
+        "neurons_p1e4_a": 994
+      },
+      {
+        "layer": 13,
+        "kind": "GDN",
+        "experts_tested_v": 20,
+        "neurons_tested_v": 10240,
+        "neurons_p1e4_v": 3341,
+        "neurons_p1e4_a": 871
+      },
+      {
+        "layer": 14,
+        "kind": "GDN",
+        "experts_tested_v": 12,
+        "neurons_tested_v": 6144,
+        "neurons_p1e4_v": 1785,
+        "neurons_p1e4_a": 558
+      },
+      {
+        "layer": 15,
+        "kind": "QSA",
+        "experts_tested_v": 21,
+        "neurons_tested_v": 10752,
+        "neurons_p1e4_v": 3723,
+        "neurons_p1e4_a": 1154
+      },
+      {
+        "layer": 16,
+        "kind": "GDN",
+        "experts_tested_v": 19,
+        "neurons_tested_v": 9728,
+        "neurons_p1e4_v": 3370,
+        "neurons_p1e4_a": 1046
+      },
+      {
+        "layer": 17,
+        "kind": "GDN",
+        "experts_tested_v": 15,
+        "neurons_tested_v": 7680,
+        "neurons_p1e4_v": 2708,
+        "neurons_p1e4_a": 1041
+      },
+      {
+        "layer": 18,
+        "kind": "GDN",
+        "experts_tested_v": 16,
+        "neurons_tested_v": 8192,
+        "neurons_p1e4_v": 2380,
+        "neurons_p1e4_a": 675
+      },
+      {
+        "layer": 19,
+        "kind": "QSA",
+        "experts_tested_v": 21,
+        "neurons_tested_v": 10752,
+        "neurons_p1e4_v": 3263,
+        "neurons_p1e4_a": 1311
+      },
+      {
+        "layer": 20,
+        "kind": "GDN",
+        "experts_tested_v": 23,
+        "neurons_tested_v": 11776,
+        "neurons_p1e4_v": 3255,
+        "neurons_p1e4_a": 1431
+      },
+      {
+        "layer": 21,
+        "kind": "GDN",
+        "experts_tested_v": 18,
+        "neurons_tested_v": 9216,
+        "neurons_p1e4_v": 3190,
+        "neurons_p1e4_a": 1435
+      },
+      {
+        "layer": 22,
+        "kind": "GDN",
+        "experts_tested_v": 15,
+        "neurons_tested_v": 7680,
+        "neurons_p1e4_v": 2474,
+        "neurons_p1e4_a": 1013
+      },
+      {
+        "layer": 23,
+        "kind": "QSA",
+        "experts_tested_v": 20,
+        "neurons_tested_v": 10240,
+        "neurons_p1e4_v": 2954,
+        "neurons_p1e4_a": 1178
+      },
+      {
+        "layer": 24,
+        "kind": "GDN",
+        "experts_tested_v": 18,
+        "neurons_tested_v": 9216,
+        "neurons_p1e4_v": 2736,
+        "neurons_p1e4_a": 1534
+      },
+      {
+        "layer": 25,
+        "kind": "GDN",
+        "experts_tested_v": 26,
+        "neurons_tested_v": 13312,
+        "neurons_p1e4_v": 3469,
+        "neurons_p1e4_a": 1682
+      },
+      {
+        "layer": 26,
+        "kind": "GDN",
+        "experts_tested_v": 20,
+        "neurons_tested_v": 10240,
+        "neurons_p1e4_v": 2390,
+        "neurons_p1e4_a": 1064
+      },
+      {
+        "layer": 27,
+        "kind": "QSA",
+        "experts_tested_v": 27,
+        "neurons_tested_v": 13824,
+        "neurons_p1e4_v": 3480,
+        "neurons_p1e4_a": 1911
+      },
+      {
+        "layer": 28,
+        "kind": "GDN",
+        "experts_tested_v": 24,
+        "neurons_tested_v": 12288,
+        "neurons_p1e4_v": 3366,
+        "neurons_p1e4_a": 1536
+      },
+      {
+        "layer": 29,
+        "kind": "GDN",
+        "experts_tested_v": 26,
+        "neurons_tested_v": 13312,
+        "neurons_p1e4_v": 2808,
+        "neurons_p1e4_a": 1313
+      },
+      {
+        "layer": 30,
+        "kind": "GDN",
+        "experts_tested_v": 29,
+        "neurons_tested_v": 14848,
+        "neurons_p1e4_v": 3478,
+        "neurons_p1e4_a": 1486
+      },
+      {
+        "layer": 31,
+        "kind": "QSA",
+        "experts_tested_v": 35,
+        "neurons_tested_v": 17920,
+        "neurons_p1e4_v": 3791,
+        "neurons_p1e4_a": 1883
+      },
+      {
+        "layer": 32,
+        "kind": "GDN",
+        "experts_tested_v": 27,
+        "neurons_tested_v": 13824,
+        "neurons_p1e4_v": 2689,
+        "neurons_p1e4_a": 1087
+      },
+      {
+        "layer": 33,
+        "kind": "GDN",
+        "experts_tested_v": 42,
+        "neurons_tested_v": 21504,
+        "neurons_p1e4_v": 3193,
+        "neurons_p1e4_a": 1363
+      },
+      {
+        "layer": 34,
+        "kind": "GDN",
+        "experts_tested_v": 38,
+        "neurons_tested_v": 19456,
+        "neurons_p1e4_v": 2908,
+        "neurons_p1e4_a": 1116
+      },
+      {
+        "layer": 35,
+        "kind": "QSA",
+        "experts_tested_v": 32,
+        "neurons_tested_v": 16384,
+        "neurons_p1e4_v": 2331,
+        "neurons_p1e4_a": 661
+      },
+      {
+        "layer": 36,
+        "kind": "GDN",
+        "experts_tested_v": 36,
+        "neurons_tested_v": 18432,
+        "neurons_p1e4_v": 2104,
+        "neurons_p1e4_a": 545
+      },
+      {
+        "layer": 37,
+        "kind": "GDN",
+        "experts_tested_v": 31,
+        "neurons_tested_v": 15872,
+        "neurons_p1e4_v": 1964,
+        "neurons_p1e4_a": 564
+      },
+      {
+        "layer": 38,
+        "kind": "GDN",
+        "experts_tested_v": 20,
+        "neurons_tested_v": 10240,
+        "neurons_p1e4_v": 1338,
+        "neurons_p1e4_a": 387
+      },
+      {
+        "layer": 39,
+        "kind": "QSA",
+        "experts_tested_v": 18,
+        "neurons_tested_v": 9216,
+        "neurons_p1e4_v": 1258,
+        "neurons_p1e4_a": 222
+      }
+    ]
+  },
+  "level5_gdn_heads": {
+    "top_beta_valence": [
+      {
+        "layer": 28,
+        "head": 26,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.7694,
+        "p_val": 3.55e-32
+      },
+      {
+        "layer": 21,
+        "head": 9,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.7178,
+        "p_val": 1.68e-27
+      },
+      {
+        "layer": 22,
+        "head": 13,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.6936,
+        "p_val": 1.99e-22
+      },
+      {
+        "layer": 33,
+        "head": 0,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.6825,
+        "p_val": 1.44e-23
+      },
+      {
+        "layer": 18,
+        "head": 21,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.6589,
+        "p_val": 9.08e-24
+      },
+      {
+        "layer": 13,
+        "head": 1,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.6267,
+        "p_val": 1.38e-19
+      },
+      {
+        "layer": 14,
+        "head": 17,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.582,
+        "p_val": 4.88e-17
+      },
+      {
+        "layer": 29,
+        "head": 5,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5778,
+        "p_val": 4.12e-15
+      },
+      {
+        "layer": 12,
+        "head": 7,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.5678,
+        "p_val": 5.56e-17
+      },
+      {
+        "layer": 28,
+        "head": 25,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5677,
+        "p_val": 3.46e-16
+      },
+      {
+        "layer": 17,
+        "head": 17,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.5651,
+        "p_val": 4.66e-18
+      },
+      {
+        "layer": 9,
+        "head": 5,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5634,
+        "p_val": 9.43e-20
+      }
+    ],
+    "top_beta_arousal": [
+      {
+        "layer": 26,
+        "head": 29,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.7593,
+        "p_val": 3.74e-17
+      },
+      {
+        "layer": 22,
+        "head": 15,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.7526,
+        "p_val": 2.59e-17
+      },
+      {
+        "layer": 26,
+        "head": 2,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.6909,
+        "p_val": 1.78e-14
+      },
+      {
+        "layer": 26,
+        "head": 5,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.6729,
+        "p_val": 1.48e-12
+      },
+      {
+        "layer": 16,
+        "head": 21,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.597,
+        "p_val": 2.46e-11
+      },
+      {
+        "layer": 22,
+        "head": 12,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.5867,
+        "p_val": 1.01e-09
+      },
+      {
+        "layer": 18,
+        "head": 8,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.5848,
+        "p_val": 5.76e-10
+      },
+      {
+        "layer": 28,
+        "head": 31,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5662,
+        "p_val": 1.44e-09
+      },
+      {
+        "layer": 28,
+        "head": 26,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5639,
+        "p_val": 4.81e-11
+      },
+      {
+        "layer": 17,
+        "head": 11,
+        "gate": "beta_sigmoid",
+        "selectivity": 0.5523,
+        "p_val": 3.07e-09
+      },
+      {
+        "layer": 29,
+        "head": 10,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5476,
+        "p_val": 6.37e-10
+      },
+      {
+        "layer": 26,
+        "head": 12,
+        "gate": "beta_sigmoid",
+        "selectivity": -0.5353,
+        "p_val": 3.71e-10
+      }
+    ],
+    "top_alpha_valence": [
+      {
+        "layer": 18,
+        "head": 8,
+        "gate": "a_softplus",
+        "selectivity": 0.9103,
+        "p_val": 6.55e-41
+      },
+      {
+        "layer": 25,
+        "head": 26,
+        "gate": "a_softplus",
+        "selectivity": 0.8458,
+        "p_val": 3.53e-30
+      },
+      {
+        "layer": 14,
+        "head": 22,
+        "gate": "a_softplus",
+        "selectivity": -0.783,
+        "p_val": 3.44e-32
+      },
+      {
+        "layer": 30,
+        "head": 4,
+        "gate": "a_softplus",
+        "selectivity": 0.7708,
+        "p_val": 1.57e-26
+      },
+      {
+        "layer": 14,
+        "head": 29,
+        "gate": "a_softplus",
+        "selectivity": -0.7123,
+        "p_val": 2.69e-25
+      },
+      {
+        "layer": 16,
+        "head": 23,
+        "gate": "a_softplus",
+        "selectivity": -0.6639,
+        "p_val": 1.17e-25
+      },
+      {
+        "layer": 12,
+        "head": 16,
+        "gate": "a_softplus",
+        "selectivity": -0.6577,
+        "p_val": 1.09e-22
+      },
+      {
+        "layer": 12,
+        "head": 6,
+        "gate": "a_softplus",
+        "selectivity": -0.6494,
+        "p_val": 1.85e-23
+      },
+      {
+        "layer": 32,
+        "head": 5,
+        "gate": "a_softplus",
+        "selectivity": 0.6454,
+        "p_val": 2.07e-21
+      },
+      {
+        "layer": 21,
+        "head": 24,
+        "gate": "a_softplus",
+        "selectivity": 0.5746,
+        "p_val": 1.1e-15
+      },
+      {
+        "layer": 26,
+        "head": 20,
+        "gate": "a_softplus",
+        "selectivity": -0.5721,
+        "p_val": 5.9e-18
+      },
+      {
+        "layer": 25,
+        "head": 12,
+        "gate": "a_softplus",
+        "selectivity": -0.5692,
+        "p_val": 1.06e-19
+      }
+    ],
+    "top_alpha_arousal": [
+      {
+        "layer": 14,
+        "head": 9,
+        "gate": "a_softplus",
+        "selectivity": 0.6936,
+        "p_val": 1.35e-15
+      },
+      {
+        "layer": 30,
+        "head": 31,
+        "gate": "a_softplus",
+        "selectivity": 0.5559,
+        "p_val": 2.99e-10
+      },
+      {
+        "layer": 26,
+        "head": 0,
+        "gate": "a_softplus",
+        "selectivity": 0.5329,
+        "p_val": 8.24e-12
+      },
+      {
+        "layer": 14,
+        "head": 19,
+        "gate": "a_softplus",
+        "selectivity": -0.5125,
+        "p_val": 2.55e-08
+      },
+      {
+        "layer": 22,
+        "head": 16,
+        "gate": "a_softplus",
+        "selectivity": 0.5,
+        "p_val": 2.32e-09
+      },
+      {
+        "layer": 22,
+        "head": 18,
+        "gate": "a_softplus",
+        "selectivity": 0.4991,
+        "p_val": 1.18e-09
+      },
+      {
+        "layer": 22,
+        "head": 31,
+        "gate": "a_softplus",
+        "selectivity": 0.499,
+        "p_val": 7.68e-10
+      },
+      {
+        "layer": 26,
+        "head": 16,
+        "gate": "a_softplus",
+        "selectivity": 0.4921,
+        "p_val": 7.17e-09
+      },
+      {
+        "layer": 14,
+        "head": 11,
+        "gate": "a_softplus",
+        "selectivity": -0.4887,
+        "p_val": 4.96e-07
+      },
+      {
+        "layer": 25,
+        "head": 16,
+        "gate": "a_softplus",
+        "selectivity": -0.4839,
+        "p_val": 2.42e-07
+      },
+      {
+        "layer": 25,
+        "head": 5,
+        "gate": "a_softplus",
+        "selectivity": 0.4802,
+        "p_val": 9.55e-11
+      },
+      {
+        "layer": 25,
+        "head": 12,
+        "gate": "a_softplus",
+        "selectivity": 0.4706,
+        "p_val": 3.47e-08
+      }
+    ]
+  }
+}
