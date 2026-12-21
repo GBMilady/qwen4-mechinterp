@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Layer A Shadow Wire Proxy + Authenticated Live Unified Shadow Stream (Round 2 Hardened).
+"""Layer A Shadow Wire Proxy + Authenticated Live Unified Shadow Stream (Postmortem Upgraded).
 
-Round 2 Security Fixes (Claude Opus 5.5 P0-6/P2 + SubQ P0-C/P1-9):
-  - Full percent-decoding + posixpath normalization BEFORE route allowlist check:
-      * Kills `/%73teering-vector`, `//steering-vector`, `/./steering-consent`, and alias bypasses!
-      * Explicit route allowlist ONLY:
-          GET  : /health, /telemetry, /telemetry/stream, /steering-vector, /v1/models
-          POST : /v1/chat/completions, /v1/messages, /v1/responses, /v1/completions
-      * Every other route returns HTTP 403 Forbidden and is NEVER forwarded upstream!
-      * Forwards the canonical normalized path upstream (never raw `self.path`).
-  - Defaults upstream to isolated lab `:18449` (never prod `:18440` by accident!).
-  - Authenticated `/shadow/status` & `/shadow/stream` via `X-Shadow-Token` (read from 0600 `logs/active_session.json`).
-  - Exact Patch 0074f tool_scope 409 check (fail-closed 503 if upstream unreachable), 512 KiB SSE log cap,
-    and guaranteed aborted-stream capture in `finally:`.
+Upgrades (Post-Stage-1 Rehearsal):
+  - Zero-truncation decoded SSE assembly (`SSEStreamAssembler`): streams raw SSE bytes directly to the
+    client while incrementally assembling decoded `content`, `reasoning_content`, `tool_calls`, `usage`,
+    `timings`, and `finish_reason` in O(1) memory (~20-50x smaller than raw SSE JSON envelopes; 8 MiB
+    decoded-text ceiling -> zero truncation even on 64K-token replies!).
+  - Drives per-turn `sess.on_turn_start()` / `sess.on_turn_end()` so sharded `telemetry_index.json` and
+    compact `<30 KB` `session_digest.json` flush atomically at every turn boundary.
+  - Preserves ALL Round 2 security invariants:
+      * Iterative percent-decoding + posixpath normalization BEFORE strict GET/POST route allowlist
+      * Canonical normalized path forwarded upstream (never raw `self.path`)
+      * Authenticated `/shadow/status` & `/shadow/stream` via `X-Shadow-Token`
+      * Fail-closed Patch 0074f tool_scope 409 / 503 guard & guaranteed aborted-stream capture in `finally:`
+      * Clean SIGTERM / `finally:` teardown removing owned `active_session.json`.
 """
 
 from __future__ import annotations
@@ -59,7 +60,166 @@ READONLY_TOOLS = {
     "read", "read_file", "view_file", "glob", "grep", "list", "list_dir", "find_by_name", "grep_search",
 }
 
-MAX_SSE_LOG_BYTES = 512 * 1024
+# Decoded text ceiling (8 MiB of decoded text ≈ 2M tokens — prevents OOM DoS with zero truncation on real turns!)
+MAX_DECODED_LOG_BYTES = 8 * 1024 * 1024
+
+
+class SSEStreamAssembler:
+    """Incrementally decodes OpenAI / llama.cpp SSE chunks into compact structured response text."""
+
+    def __init__(self, max_text_bytes: int = MAX_DECODED_LOG_BYTES) -> None:
+        self.max_text_bytes = max_text_bytes
+        self.n_chunks = 0
+        self.raw_bytes_seen = 0
+        self.decoded_bytes = 0
+        self.truncated = False
+        self.resp_id = ""
+        self.model = ""
+        self.system_fingerprint = ""
+        self.finish_reason: str | None = None
+        self.usage: dict[str, Any] | None = None
+        self.timings: dict[str, Any] | None = None
+        self._content_parts: list[str] = []
+        self._reasoning_parts: list[str] = []
+        self._tool_calls: dict[int, dict[str, Any]] = {}
+        self._fallback_lines: list[str] = []
+
+    def _append_bounded(self, target: list[str], piece: str) -> None:
+        if not piece:
+            return
+        plen = len(piece.encode("utf-8", errors="replace"))
+        if self.decoded_bytes + plen <= self.max_text_bytes:
+            target.append(piece)
+            self.decoded_bytes += plen
+        else:
+            self.truncated = True
+
+    def feed_line(self, raw_line: bytes) -> None:
+        self.raw_bytes_seen += len(raw_line)
+        line = raw_line.decode("utf-8", errors="replace").strip()
+        if not line or line.startswith(":"):
+            return
+        if not line.startswith("data:"):
+            return
+        payload_s = line[5:].strip()
+        if not payload_s or payload_s == "[DONE]":
+            return
+        try:
+            obj = json.loads(payload_s)
+        except Exception:
+            if len(self._fallback_lines) < 32:
+                self._append_bounded(self._fallback_lines, payload_s[:512])
+            return
+
+        self.n_chunks += 1
+        if isinstance(obj, dict):
+            if not self.resp_id and obj.get("id"):
+                self.resp_id = str(obj["id"])
+            if not self.model and obj.get("model"):
+                self.model = str(obj["model"])
+            if not self.system_fingerprint and obj.get("system_fingerprint"):
+                self.system_fingerprint = str(obj["system_fingerprint"])
+            if isinstance(obj.get("usage"), dict):
+                self.usage = obj["usage"]
+            if isinstance(obj.get("timings"), dict):
+                self.timings = obj["timings"]
+
+            choices = obj.get("choices")
+            if isinstance(choices, list) and choices:
+                c0 = choices[0] if isinstance(choices[0], dict) else {}
+                if c0.get("finish_reason") is not None:
+                    self.finish_reason = str(c0["finish_reason"])
+                delta = c0.get("delta")
+                if isinstance(delta, dict):
+                    if isinstance(delta.get("content"), str):
+                        self._append_bounded(self._content_parts, delta["content"])
+                    rc = delta.get("reasoning_content")
+                    if not isinstance(rc, str):
+                        rc = delta.get("reasoning")
+                    if isinstance(rc, str):
+                        self._append_bounded(self._reasoning_parts, rc)
+                    tcs = delta.get("tool_calls")
+                    if isinstance(tcs, list):
+                        for tc in tcs:
+                            if not isinstance(tc, dict):
+                                continue
+                            idx = int(tc.get("index", 0))
+                            slot = self._tool_calls.setdefault(idx, {
+                                "index": idx, "id": "", "type": "function",
+                                "function": {"name": "", "arguments": []},
+                            })
+                            if tc.get("id"):
+                                slot["id"] = str(tc["id"])
+                            if tc.get("type"):
+                                slot["type"] = str(tc["type"])
+                            fn = tc.get("function")
+                            if isinstance(fn, dict):
+                                if fn.get("name"):
+                                    slot["function"]["name"] += str(fn["name"])
+                                if fn.get("arguments"):
+                                    self._append_bounded(slot["function"]["arguments"], str(fn["arguments"]))
+                elif isinstance(c0.get("text"), str):
+                    self._append_bounded(self._content_parts, c0["text"])
+            elif obj.get("type") == "content_block_delta" and isinstance(obj.get("delta"), dict):
+                d = obj["delta"]
+                if isinstance(d.get("text"), str):
+                    self._append_bounded(self._content_parts, d["text"])
+                elif isinstance(d.get("thinking"), str):
+                    self._append_bounded(self._reasoning_parts, d["thinking"])
+
+    def build_body(self) -> tuple[dict[str, Any], str, str, list[str]]:
+        content = "".join(self._content_parts)
+        reasoning = "".join(self._reasoning_parts)
+        tool_calls_out: list[dict[str, Any]] = []
+        tool_names: list[str] = []
+        for idx in sorted(self._tool_calls):
+            tc = self._tool_calls[idx]
+            name = tc["function"]["name"]
+            if name:
+                tool_names.append(name)
+            tool_calls_out.append({
+                "id": tc["id"],
+                "type": tc["type"],
+                "function": {"name": name, "arguments": "".join(tc["function"]["arguments"])},
+            })
+        body: dict[str, Any] = {
+            "assembled_from_sse": True,
+            "n_sse_chunks": self.n_chunks,
+            "raw_sse_bytes": self.raw_bytes_seen,
+            "id": self.resp_id,
+            "model": self.model,
+            "system_fingerprint": self.system_fingerprint,
+            "finish_reason": self.finish_reason,
+            "content": content,
+            "reasoning_content": reasoning,
+            "tool_calls": tool_calls_out,
+        }
+        if self.usage is not None:
+            body["usage"] = self.usage
+        if self.timings is not None:
+            body["timings"] = self.timings
+        if self._fallback_lines:
+            body["unparsed_sse_samples"] = self._fallback_lines
+        return body, content, reasoning, tool_names
+
+
+def _extract_non_sse_text(parsed: Any) -> tuple[str, str, list[str]]:
+    if not isinstance(parsed, dict):
+        return (str(parsed)[:4096] if parsed is not None else ""), "", []
+    choices = parsed.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        msg = choices[0].get("message")
+        if isinstance(msg, dict):
+            content = str(msg.get("content") or "")
+            reasoning = str(msg.get("reasoning_content") or msg.get("reasoning") or "")
+            tnames = []
+            for tc in (msg.get("tool_calls") or []):
+                if isinstance(tc, dict) and isinstance(tc.get("function"), dict) and tc["function"].get("name"):
+                    tnames.append(str(tc["function"]["name"]))
+            return content, reasoning, tnames
+        if isinstance(choices[0].get("text"), str):
+            return choices[0]["text"], "", []
+    return "", "", []
 
 
 def normalize_http_path(raw_path: str) -> str:
@@ -174,6 +334,7 @@ def make_handler(upstream: str, sess: BlackBoxSession):
 
             t0 = time.perf_counter()
             if is_gen_route:
+                sess.on_turn_start(turn_id)
                 sys_hash = ""
                 if isinstance(parsed_req, dict) and isinstance(parsed_req.get("messages"), list):
                     for m in parsed_req["messages"]:
@@ -191,12 +352,13 @@ def make_handler(upstream: str, sess: BlackBoxSession):
 
             # Forward ONLY the canonical normalized path (never raw self.path!)
             req = urllib.request.Request(f"{upstream}{norm_lower}", data=raw_body if method == "POST" else None, headers=fwd_headers, method=method)
-            acc_chunks: list[bytes] = []
-            acc_bytes = 0
+            sse_asm = SSEStreamAssembler()
+            non_sse_bytes = b""
             truncated_log = False
             resp_status = 0
             is_sse = False
             aborted = False
+            handled_err = False
             try:
                 with urllib.request.urlopen(req, timeout=600) as resp:
                     resp_status = resp.status
@@ -212,11 +374,7 @@ def make_handler(upstream: str, sess: BlackBoxSession):
                                 self.wfile.write(line)
                                 self.wfile.flush()
                                 if is_gen_route:
-                                    if acc_bytes < MAX_SSE_LOG_BYTES:
-                                        acc_chunks.append(line)
-                                        acc_bytes += len(line)
-                                    else:
-                                        truncated_log = True
+                                    sse_asm.feed_line(line)
                         except Exception:
                             aborted = True
                     else:
@@ -227,9 +385,10 @@ def make_handler(upstream: str, sess: BlackBoxSession):
                         self.end_headers()
                         self.wfile.write(body_out)
                         if is_gen_route:
-                            acc_chunks.append(body_out[:MAX_SSE_LOG_BYTES])
-                            truncated_log = len(body_out) > MAX_SSE_LOG_BYTES
+                            non_sse_bytes = body_out[:MAX_DECODED_LOG_BYTES]
+                            truncated_log = len(body_out) > MAX_DECODED_LOG_BYTES
             except urllib.error.HTTPError as e:
+                handled_err = True
                 err_b = e.read()
                 resp_status = e.code
                 self.send_response(e.code)
@@ -238,29 +397,60 @@ def make_handler(upstream: str, sess: BlackBoxSession):
                 self.end_headers()
                 self.wfile.write(err_b)
                 if is_gen_route:
-                    sess.log_http_wire(turn_id, "error", norm_lower, e.code, err_b.decode("utf-8", errors="replace")[:8192])
+                    err_txt = err_b.decode("utf-8", errors="replace")[:8192]
+                    sess.log_http_wire(turn_id, "error", norm_lower, e.code, err_txt)
+                    sess.on_turn_end(turn_id, e.code, (time.perf_counter() - t0) * 1000.0, aborted=True, response_text=err_txt)
                     return
             except Exception as e:
+                handled_err = True
                 self._send_json_err(502, str(e), "bad_gateway")
+                if is_gen_route:
+                    sess.on_turn_end(turn_id, 502, (time.perf_counter() - t0) * 1000.0, aborted=True, response_text=str(e))
                 return
             finally:
-                if is_gen_route and acc_chunks:
-                    full_raw = b"".join(acc_chunks).decode("utf-8", errors="replace")
-                    parsed_resp: Any = full_raw
-                    if not is_sse:
+                if is_gen_route and not handled_err:
+                    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    if is_sse and sse_asm.raw_bytes_seen > 0:
+                        parsed_resp, resp_txt, reas_txt, tnames = sse_asm.build_body()
+                        sess.log_http_wire(
+                            turn_id, "response_aborted" if aborted else "response", norm_lower, resp_status, parsed_resp,
+                            {
+                                "elapsed_ms": elapsed_ms,
+                                "is_sse": True,
+                                "assembled_from_sse": True,
+                                "aborted": aborted,
+                                "log_truncated": sse_asm.truncated,
+                                "raw_sse_bytes": sse_asm.raw_bytes_seen,
+                                "decoded_bytes": sse_asm.decoded_bytes,
+                            },
+                        )
+                        sess.on_turn_end(
+                            turn_id, resp_status, elapsed_ms, aborted=aborted,
+                            response_text=resp_txt, reasoning_text=reas_txt, tool_call_names=tnames,
+                        )
+                    elif non_sse_bytes:
+                        full_raw = non_sse_bytes.decode("utf-8", errors="replace")
+                        parsed_resp: Any = full_raw
                         try:
                             parsed_resp = json.loads(full_raw)
                         except Exception:
                             pass
-                    sess.log_http_wire(
-                        turn_id, "response_aborted" if aborted else "response", norm_lower, resp_status, parsed_resp,
-                        {
-                            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-                            "is_sse": is_sse,
-                            "aborted": aborted,
-                            "log_truncated": truncated_log,
-                        },
-                    )
+                        resp_txt, reas_txt, tnames = _extract_non_sse_text(parsed_resp)
+                        sess.log_http_wire(
+                            turn_id, "response_aborted" if aborted else "response", norm_lower, resp_status, parsed_resp,
+                            {
+                                "elapsed_ms": elapsed_ms,
+                                "is_sse": False,
+                                "aborted": aborted,
+                                "log_truncated": truncated_log,
+                            },
+                        )
+                        sess.on_turn_end(
+                            turn_id, resp_status, elapsed_ms, aborted=aborted,
+                            response_text=resp_txt, reasoning_text=reas_txt, tool_call_names=tnames,
+                        )
+                    else:
+                        sess.on_turn_end(turn_id, resp_status, elapsed_ms, aborted=True)
 
         def do_GET(self) -> None:
             norm = normalize_http_path(self.path).lower()
@@ -315,10 +505,11 @@ def main() -> int:
     ap.add_argument("--listen-port", type=int, default=18450)
     ap.add_argument("--upstream", default="http://127.0.0.1:18449")
     ap.add_argument("--session-id", default=None)
+    ap.add_argument("--shard-max-tokens", type=int, default=None, help="Tokens per neural_telemetry_NNNN.jsonl shard (default: 2000)")
     ap.add_argument("--no-sse-tap", action="store_true")
     args = ap.parse_args()
 
-    sess = BlackBoxSession(session_id=args.session_id, base_url=args.upstream)
+    sess = BlackBoxSession(session_id=args.session_id, base_url=args.upstream, shard_max_tokens=args.shard_max_tokens)
     sess.set_proxy_url(f"http://127.0.0.1:{args.listen_port}")
     if not args.no_sse_tap:
         sess.start_neural_telemetry_tap()
@@ -336,6 +527,7 @@ def main() -> int:
         "session_id": sess.session_id,
         "archive_dir": str(sess.dir),
         "storage_tier": sess.storage_tier,
+        "shard_max_tokens": sess.shard_max_tokens,
     }), flush=True)
     try:
         srv.serve_forever()

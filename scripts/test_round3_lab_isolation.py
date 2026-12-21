@@ -170,6 +170,7 @@ def test_2_stage2_seatbelt_mcp_escape() -> dict[str, Any]:
             "QWEN4_SANDBOX_STAGE": "stage2",
             "QWEN4_SANDBOX_TARGET_DIR": proj_dir,
             "QWEN4_SESSION_ID": "test-r3-s2",
+            "QWEN4_TEST_MODE": "1",
         })
         env.pop("QWEN4_STEERING_TOKEN", None)
         env.pop("QWEN4_STEERING_TOKEN_FILE", None)
@@ -437,9 +438,11 @@ return out;
                 allow_tier_b=False, enable_sandbox_shell=True, target_dir=proj,
             )
             _write_secret_file(xdg / "config/opencode/opencode.jsonc", json.dumps(cfg, indent=2))
+            oc_env = _build_isolated_opencode_env(xdg)
+            oc_env["QWEN4_TEST_MODE"] = "1"
             p = subprocess.run(
                 ["opencode", "run", "--standalone", "--archived", "--agent", "qwen", "run e2e"],
-                env=_build_isolated_opencode_env(xdg), capture_output=True, text=True, timeout=35, check=False,
+                env=oc_env, capture_output=True, text=True, timeout=35, check=False,
             )
             assert p.returncode == 0, f"OpenCode E2E failed: {p.stderr[:400]}"
             assert tool_results, "No execute tool result received!"
