@@ -43,7 +43,16 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [[ "$CONNECT_ONLY" -eq 0 ]]; then
-  # Guardrail #1: 36 GB UMA RAM Guard — never launch a second 21 GiB model when prod :18441 is WARM
+  # Guardrail #1: 36 GB UMA RAM Guard — never launch a second 21+ GiB model when ANY llama-server exists
+  if [[ "${QWEN4_ALLOW_CONCURRENT_LLAMA:-0}" != "1" ]]; then
+    EXISTING_LLAMA="$(pgrep -x llama-server 2>/dev/null || true)"
+    if [[ -n "$EXISTING_LLAMA" ]]; then
+      echo "[RAM GUARD] Existing llama-server PID(s) already present: $(echo "$EXISTING_LLAMA" | tr '\n' ' ')"
+      echo "Refusing to spawn a second concurrent 35B Qwen4 model on 36 GB UMA (prevents macOS ?E AGX kernel deadlock)."
+      echo "Stop the existing instance ('qwen4-ctl sleep' when idle) and verify 'pgrep -x llama-server' is empty, or use --demo / --connect-only."
+      exit 1
+    fi
+  fi
   if command -v qwen4-ctl >/dev/null 2>&1; then
     STATUS_OUT="$(qwen4-ctl status 2>&1 || true)"
     if echo "$STATUS_OUT" | grep -q "WARM"; then

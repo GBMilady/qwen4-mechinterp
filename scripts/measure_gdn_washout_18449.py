@@ -246,6 +246,19 @@ def _run_arm(
 
 def main() -> int:
     t_all0 = time.perf_counter()
+
+    # Fail-closed 36 GB UMA Metal exclusivity guard: NEVER boot a second 35B llama-server
+    # while prod (:18441) or any other llama-server is alive (avoids macOS ?E AGX kernel deadlock).
+    if os.environ.get("QWEN4_ALLOW_CONCURRENT_LLAMA", "0") != "1":
+        chk = subprocess.run(["pgrep", "-x", "llama-server"], capture_output=True, text=True)
+        pids = [p.strip() for p in chk.stdout.splitlines() if p.strip()]
+        if pids:
+            raise RuntimeError(
+                f"[RAM GUARD] Refusing to boot :{PORT} llama-server while existing llama-server "
+                f"PID(s) {pids} are still present! Run `qwen4-ctl sleep` when idle and verify "
+                f"`pgrep -x llama-server` is empty first."
+            )
+
     steer_token = secrets.token_hex(24)
     rcpt_sha = hashlib.sha256(CONSENT_V3.read_bytes()).hexdigest()
 
@@ -282,7 +295,7 @@ def main() -> int:
     try:
         print(f"[washout] Booting single-slot Patch 0074e llama-server on :{PORT} (PID {proc.pid})...")
         ready = False
-        for _ in range(90):
+        for _ in range(240):
             if proc.poll() is not None:
                 raise RuntimeError(f"llama-server exited early rc={proc.returncode}")
             try:
@@ -294,7 +307,7 @@ def main() -> int:
                 pass
             time.sleep(0.5)
         if not ready:
-            raise RuntimeError("llama-server failed to become ready in 45s")
+            raise RuntimeError("llama-server failed to become ready in 120s")
         print(f"[washout] Ready in {time.perf_counter()-t_all0:.1f}s!")
 
         # === Live Patch 0074e Safety Guard Verification ===
@@ -331,14 +344,16 @@ def main() -> int:
         sse = SSECollector(f"{BASE_URL}/telemetry/stream")
         sse.start()
 
-        # Run 4 controlled arms
-        arm_a = _run_arm("A_clean_baseline", sse, steer_token, lease_id, None, 0.0)
-        arm_b = _run_arm("B_calm_L27_30_d005", sse, steer_token, lease_id, "cvec_calm_L27_L28_L29_L30_d050.gguf", 0.05)
-        arm_c = _run_arm("C_pos_valence_L16_20_d010", sse, steer_token, lease_id, "cvec_pos_valence_L16_L20_d050.gguf", 0.10)
-        arm_d = _run_arm("D_NULL_calm_L27_30_d005", sse, steer_token, lease_id, "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf", 0.05)
+        def _flush_slot(tag: str) -> None:
+            # Force clean GDN + KV reset on single-slot server between arms
+            _chat_turn([{"role": "user", "content": f"Reset slot {tag}. Reply OK."}], max_tokens=2)
 
-        # Clean Pre-Steering Checkpoint Rollback Proof (replay Turn 0 + Turn 2 directly, skipping steered Turn 1!)
-        sse.clear()
+        # Run 4 controlled arms with explicit clean GDN/KV flush between arms
+        _flush_slot("before_A")
+        arm_a = _run_arm("A_clean_baseline", sse, steer_token, lease_id, None, 0.0)
+
+        # Capture clean pre-steering checkpoint reference BEFORE any steering has ever run!
+        _flush_slot("before_ckpt_ref")
         ckpt_msgs = [
             {"role": "system", "content": SYS_PROMPT},
             {"role": "user", "content": TURN_PROMPTS[0]},
@@ -346,9 +361,20 @@ def main() -> int:
             {"role": "user", "content": TURN_PROMPTS[2]},
         ]
         ckpt_reply_ref, _ = _chat_turn(ckpt_msgs, max_tokens=96)
-        # Compare clean checkpoint reply immediately after steered arms vs re-run after another disarm
+
+        _flush_slot("before_B")
+        arm_b = _run_arm("B_calm_L27_30_d005", sse, steer_token, lease_id, "cvec_calm_L27_L28_L29_L30_d050.gguf", 0.05)
+
+        _flush_slot("before_C")
+        arm_c = _run_arm("C_pos_valence_L16_20_d010", sse, steer_token, lease_id, "cvec_pos_valence_L16_L20_d050.gguf", 0.10)
+
+        # Clean Pre-Steering Checkpoint Rollback Proof IMMEDIATELY after strong upstream steering Arm C!
+        _flush_slot("after_C_ckpt")
         ckpt_reply_post, _ = _chat_turn(ckpt_msgs, max_tokens=96)
         ckpt_bit_exact = (ckpt_reply_ref == ckpt_reply_post)
+
+        _flush_slot("before_D")
+        arm_d = _run_arm("D_NULL_calm_L27_30_d005", sse, steer_token, lease_id, "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf", 0.05)
 
         # Compute exact per-turn washout deltas relative to Arm A (clean baseline)
         def compute_deltas(arm: dict[str, Any]) -> list[dict[str, Any]]:
