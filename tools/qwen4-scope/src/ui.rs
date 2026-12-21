@@ -4953,10 +4953,14 @@ fn draw_inner_thought_panel(
 
     let it = latest.map(|e| &e.inner_thought);
     let explicit_think = it.map(|x| x.in_think).unwrap_or(false);
-    let neural_think = latest.map(effective_in_think).unwrap_or(false) || smoother.think_switch > 0.91;
+    let neural_think = latest.map(effective_in_think).unwrap_or(false);
     let in_think = explicit_think || neural_think;
+    let top_l10 = latest.and_then(|e| e.state.top5_l10.first()).map(|x| (x.emotion.as_str(), x.score));
+    let top_l10_2 = latest.and_then(|e| e.state.top5_l10.get(1)).map(|x| (x.emotion.as_str(), x.score));
     let top_l20 = latest.and_then(|e| e.state.top3_l20.first()).map(|x| (x.emotion.as_str(), x.score));
+    let top_l20_2 = latest.and_then(|e| e.state.top3_l20.get(1)).map(|x| (x.emotion.as_str(), x.score));
     let top_l39 = latest.and_then(|e| e.state.top3_l39.first()).map(|x| (x.emotion.as_str(), x.score));
+    let top_l39_2 = latest.and_then(|e| e.state.top3_l39.get(1)).map(|x| (x.emotion.as_str(), x.score));
 
     // Empirically calibrated thresholds: real live cosine projections sit in [-0.12, +0.12], demo in [-0.45, +0.45]
     let v_th = if demo_mode { 0.14 } else { 0.032 };
@@ -4975,16 +4979,16 @@ fn draw_inner_thought_panel(
     };
 
     let mood_word = |v: f32| -> &'static str {
-        if v > v_th { "Positive" } else if v < -v_th { "Stressed" } else { "Neutral" }
+        if v > v_th { "Pos" } else if v < -v_th { "Neg" } else { "Neu" }
     };
     let energy_word = |a: f32| -> &'static str {
-        if a > a_th { "High Energy" } else if a < -a_th { "Calm" } else { "Steady" }
+        if a > a_th { "High" } else if a < -a_th { "Calm" } else { "Mid" }
     };
 
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
 
-        // LEFT: Private Brain vs Spoken Output + Holding-Back Meter + EXPANDABLE FORMED THOUGHTS TRAY + TOKEN LOG!
+        // LEFT: 3-Depth Non-Output Hidden Activations (L10 -> L20 -> L39) + Holding-Back Meter + Activation Diff Log & Strict <think> Tray
         ui.allocate_ui_with_layout(Vec2::new(left_w, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             Frame::new()
                 .fill(BG_WELL)
@@ -4996,8 +5000,8 @@ fn draw_inner_thought_panel(
                     let ih = (body_h - 22.0).max(140.0);
                     ui.set_min_size(Vec2::new(iw, ih));
 
-                    // Top Painted Block: Live Cards + Holding-Back Bar
-                    let top_h = 152.0_f32.min(ih * 0.54);
+                    // Top Painted Block: 3-Depth Non-Output Activation Cards (L10 -> L20 -> L39) + Holding-Back Bar
+                    let top_h = 160.0_f32.min(ih * 0.56);
                     let (t_rect, _) = ui.allocate_exact_size(Vec2::new(iw, top_h), Sense::hover());
                     let p = ui.painter_at(t_rect);
 
@@ -5008,18 +5012,18 @@ fn draw_inner_thought_panel(
                     let (mode_lbl, mode_col) = if explicit_think {
                         ("◆ <THINK> SCRATCHPAD", COL_L10)
                     } else if neural_think {
-                        ("◆ <THINK> (L39·N189)", COL_L10)
+                        ("◆ <THINK> (NEURAL)", COL_L10)
                     } else {
                         ("▸ SPEAKING OUT LOUD", COL_LEASE)
                     };
-                    let badge_w = 158.0_f32.min((x1 - x0) * 0.45);
+                    let badge_w = 158.0_f32.min((x1 - x0) * 0.44);
                     text_pair(
                         &p,
                         x0,
                         x1 - badge_w - 6.0,
                         y,
-                        "HIDDEN STATE vs SPOKEN TONE",
-                        display_font(13.0),
+                        "NON-OUTPUT HIDDEN ACTIVATIONS (L10 → L20 → L39)",
+                        display_font(12.2),
                         TEXT_HI,
                         "",
                         mono_font(10.0),
@@ -5028,42 +5032,71 @@ fn draw_inner_thought_panel(
                     let br = Rect::from_min_size(Pos2::new(x1 - badge_w, y + 1.0), Vec2::new(badge_w, 19.0));
                     p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(mode_col.r(), mode_col.g(), mode_col.b(), if in_think { (34.0 + pulse * 26.0) as u8 } else { 24 }));
                     p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(0.95_f32, mode_col), StrokeKind::Inside);
-                    p.with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, mode_lbl, mono_font(10.2), mode_col);
+                    p.with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, mode_lbl, mono_font(10.0), mode_col);
                     y += 24.0;
 
-                    let card_gap = 8.0;
-                    let cw = ((x1 - x0 - card_gap) * 0.5).floor();
-                    let ch = 64.0_f32;
-                    let c_int = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(cw, ch));
-                    let c_sur = Rect::from_min_size(Pos2::new(x0 + cw + card_gap, y), Vec2::new(cw, ch));
+                    let card_gap = 6.0;
+                    let st_ev = latest.map(|e| &e.state);
+                    let cw = ((x1 - x0 - card_gap * 2.0) / 3.0).floor().max(64.0);
+                    let ch = 72.0_f32;
+                    let cards = [
+                        (
+                            Rect::from_min_size(Pos2::new(x0, y), Vec2::new(cw, ch)),
+                            "L10 EARLY HIDDEN",
+                            top_l10,
+                            top_l10_2,
+                            st_ev.map(|s| s.v_10).unwrap_or(0.0),
+                            st_ev.map(|s| s.a_10).unwrap_or(0.0),
+                            COL_NULL,
+                        ),
+                        (
+                            Rect::from_min_size(Pos2::new(x0 + cw + card_gap, y), Vec2::new(cw, ch)),
+                            "L20 MID HIDDEN",
+                            top_l20,
+                            top_l20_2,
+                            st_ev.map(|s| s.v_20).unwrap_or(0.0),
+                            st_ev.map(|s| s.a_20).unwrap_or(0.0),
+                            COL_L10,
+                        ),
+                        (
+                            Rect::from_min_size(Pos2::new(x0 + (cw + card_gap) * 2.0, y), Vec2::new((x1 - (x0 + (cw + card_gap) * 2.0)).max(64.0), ch)),
+                            "L39 SURFACE OUT",
+                            top_l39,
+                            top_l39_2,
+                            st_ev.map(|s| s.v_39).unwrap_or(0.0),
+                            st_ev.map(|s| s.a_39).unwrap_or(0.0),
+                            COL_LEASE,
+                        ),
+                    ];
 
-                    let v_int = it.map(|x| x.v_internal).unwrap_or(0.0);
-                    let a_int = it.map(|x| x.a_internal).unwrap_or(0.0);
-                    let v_sur = it.map(|x| x.v_surface).unwrap_or(0.0);
-                    let a_sur = it.map(|x| x.a_surface).unwrap_or(0.0);
-
-                    for (cr, hdr, emo_pair, v, a, accent) in [
-                        (c_int, "INSIDE (L10–L20)", top_l20, v_int, a_int, COL_L10),
-                        (c_sur, "SPOKEN (L39 OUT)", top_l39, v_sur, a_sur, COL_LEASE),
-                    ] {
+                    for (cr, hdr, e1, e2, v, a, accent) in cards {
                         let cp = p.with_clip_rect(cr);
                         cp.rect_filled(cr, CornerRadius::ZERO, BG_CTRL);
                         cp.rect_stroke(cr, CornerRadius::ZERO, Stroke::new(1.0_f32, accent), StrokeKind::Inside);
-                        cp.rect_filled(Rect::from_min_max(cr.left_top(), Pos2::new(cr.left() + 4.0, cr.bottom())), CornerRadius::ZERO, accent);
-                        cp.text(Pos2::new(cr.left() + 10.0, cr.top() + 5.0), Align2::LEFT_TOP, hdr, mono_font(10.4), accent);
-                        let emo_txt = emo_pair
-                            .map(|(n, s)| format!("{} ({:.0}%)", n.to_ascii_uppercase(), (s * 100.0).clamp(0.0, 99.0)))
+                        cp.rect_filled(Rect::from_min_max(cr.left_top(), Pos2::new(cr.left() + 3.5, cr.bottom())), CornerRadius::ZERO, accent);
+                        cp.text(Pos2::new(cr.left() + 8.0, cr.top() + 4.0), Align2::LEFT_TOP, hdr, mono_font(9.6), accent);
+                        let emo1 = e1
+                            .map(|(n, s)| format!("{} {:.0}%", n.to_ascii_uppercase(), (s * 100.0).clamp(0.0, 99.0)))
                             .unwrap_or_else(|| "STANDBY".into());
-                        cp.text(Pos2::new(cr.left() + 10.0, cr.top() + 22.0), Align2::LEFT_TOP, emo_txt, display_font(14.0), TEXT_HI);
+                        cp.text(Pos2::new(cr.left() + 8.0, cr.top() + 19.0), Align2::LEFT_TOP, emo1, display_font(12.2), TEXT_HI);
+                        if let Some((n2, s2)) = e2 {
+                            cp.text(
+                                Pos2::new(cr.left() + 8.0, cr.top() + 36.0),
+                                Align2::LEFT_TOP,
+                                format!("2nd: {} {:.0}%", n2.to_ascii_lowercase(), (s2 * 100.0).clamp(0.0, 99.0)),
+                                mono_font(9.5),
+                                TEXT_DIM,
+                            );
+                        }
                         cp.text(
-                            Pos2::new(cr.left() + 10.0, cr.bottom() - 6.0),
+                            Pos2::new(cr.left() + 8.0, cr.bottom() - 5.0),
                             Align2::LEFT_BOTTOM,
-                            format!("{} ({:+.2}) · {} ({:+.2})", mood_word(v), v, energy_word(a), a),
-                            mono_font(10.2),
+                            format!("{} {:+.2} · {} {:+.2}", mood_word(v), v, energy_word(a), a),
+                            mono_font(9.6),
                             TEXT_MID,
                         );
                     }
-                    y += ch + 9.0;
+                    y += ch + 8.0;
 
                     let gap_val = smoother.supp_gap;
                     let (gap_lbl, gap_col) = if gap_val > filter_th {
@@ -5104,54 +5137,134 @@ fn draw_inner_thought_panel(
                         p.rect_filled(sr, CornerRadius::ZERO, col);
                     }
 
-                    // Expandable Trays Control Bar: Toggle Coherent Formed Thoughts Tray & Per-Token Filter Log!
+                    // Expandable Trays Control Bar: Strictly Separate HIDDEN LAYER DIFFS vs <THINK> SCRATCHPAD!
                     ui.add_space(7.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
-                        let t_lbl = if *thoughts_tray_open {
-                            format!("▼ FORMED THOUGHTS ({})", coherent_thoughts.len())
-                        } else {
-                            format!("▶ FORMED THOUGHTS ({})", coherent_thoughts.len())
-                        };
-                        if tactical_btn(ui, &t_lbl, COL_L10, *thoughts_tray_open, None)
-                            .on_hover_text("Expand/collapse Qwen's renderable <think> reasoning trace & tone-filtered passages paired with her hidden L20→L39 neural gap.")
-                            .clicked()
-                        {
-                            *thoughts_tray_open = !*thoughts_tray_open;
-                        }
-                        let l_lbl = if *token_log_open { "▼ TOKEN LOG" } else { "▶ TOKEN LOG" };
+                        let l_lbl = if *token_log_open { "▼ HIDDEN LAYER DIFFS (L10→L20→L39)" } else { "▶ HIDDEN LAYER DIFFS" };
                         if tactical_btn(ui, l_lbl, COL_AROUSAL, *token_log_open, None)
-                            .on_hover_text("Expand/collapse per-token hidden-vs-surface emotional filter log.")
+                            .on_hover_text("Non-output hidden activation shifts across L10 → L20 → L39 (continuous neural state, NOT spoken words).")
                             .clicked()
                         {
                             *token_log_open = !*token_log_open;
                         }
-                        if iw > 420.0 {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new("<think> = renderable trace · L20→L39 = unspoken neural shift")
-                                            .font(mono_font(10.2))
-                                            .color(TEXT_DIM),
-                                    )
-                                    .truncate(),
-                                );
-                            });
+                        let t_lbl = if *thoughts_tray_open {
+                            format!("▼ <THINK> TRACES ({})", coherent_thoughts.len())
+                        } else {
+                            format!("▶ <THINK> TRACES ({})", coherent_thoughts.len())
+                        };
+                        if tactical_btn(ui, &t_lbl, COL_L10, *thoughts_tray_open, None)
+                            .on_hover_text("Strictly Qwen's genuine <think>...</think> reasoning blocks (never spoken output).")
+                            .clicked()
+                        {
+                            *thoughts_tray_open = !*thoughts_tray_open;
                         }
                     });
 
                     let rem_h = (ui.available_height() - 4.0).max(52.0);
-                    let (tray_h, log_h) = match (*thoughts_tray_open, *token_log_open) {
+                    let (log_h, tray_h) = match (*token_log_open, *thoughts_tray_open) {
                         (true, true) => {
-                            let th = (rem_h * 0.60).floor().max(72.0);
-                            (th, (rem_h - th - 6.0).floor().max(48.0))
+                            let lh = (rem_h * 0.62).floor().max(72.0);
+                            (lh, (rem_h - lh - 6.0).floor().max(48.0))
                         }
                         (true, false) => (rem_h, 0.0),
                         (false, true) => (0.0, rem_h),
                         (false, false) => (0.0, 0.0),
                     };
 
-                    // 1) EXPANDABLE FORMED THOUGHTS TRAY (zero-overlap 2-line card header + wrapped readable prose!)
+                    // 1) PRIMARY: NON-OUTPUT HIDDEN LAYER ACTIVATION DIFFS (L10 -> L20 -> L39 + Silent L10·N277!)
+                    if *token_log_open && log_h >= 40.0 {
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(BG_PANEL)
+                            .stroke(Stroke::new(0.85_f32, COL_AROUSAL))
+                            .corner_radius(CornerRadius::ZERO)
+                            .inner_margin(Margin::symmetric(8, 6))
+                            .show(ui, |ui| {
+                                let fih = (log_h - 14.0).max(26.0);
+                                ui.set_min_size(Vec2::new(ui.available_width(), fih));
+                                egui::ScrollArea::vertical()
+                                    .id_salt(format!("inner_thought_running_feed_{id_suffix}"))
+                                    .max_height(fih)
+                                    .show(ui, |ui| {
+                                        ui.set_min_width(ui.available_width());
+                                        // Prioritize tokens where hidden L10/L20 state diverged from L39 surface OR silent N277 fired!
+                                        let mut feed_items: Vec<&Arc<TelemetryEvent>> = wave
+                                            .iter()
+                                            .rev()
+                                            .filter(|e| {
+                                                let e10 = e.state.top5_l10.first().map(|x| x.emotion.as_str());
+                                                let e20 = e.state.top3_l20.first().map(|x| x.emotion.as_str());
+                                                let e39 = e.state.top3_l39.first().map(|x| x.emotion.as_str());
+                                                e.inner_thought.suppression_gap > smooth_th
+                                                    || e.champions.L10_N277.z.abs() > 1.2
+                                                    || (e20.is_some() && e39.is_some() && e20 != e39)
+                                                    || (e10.is_some() && e39.is_some() && e10 != e39)
+                                            })
+                                            .take(120)
+                                            .collect();
+                                        if feed_items.is_empty() && !wave.is_empty() {
+                                            feed_items = wave.iter().rev().take(48).collect();
+                                        }
+
+                                        if feed_items.is_empty() {
+                                            ui.label(
+                                                RichText::new("Awaiting live L10 → L20 → L39 hidden activation stream...")
+                                                    .font(mono_font(10.8))
+                                                    .color(TEXT_DIM),
+                                            );
+                                        } else {
+                                            let wide_mode = iw > 620.0;
+                                            for ev in feed_items {
+                                                let e10 = ev.state.top5_l10.first().map(|x| x.emotion.as_str()).unwrap_or("--");
+                                                let e20 = ev.state.top3_l20.first().map(|x| x.emotion.as_str()).unwrap_or("--");
+                                                let e39 = ev.state.top3_l39.first().map(|x| x.emotion.as_str()).unwrap_or("--");
+                                                let n277 = ev.champions.L10_N277.z;
+                                                let (tag, col) = if ev.inner_thought.suppression_gap > filter_th {
+                                                    ("FILTER", COL_TURB)
+                                                } else if ev.inner_thought.suppression_gap > smooth_th {
+                                                    ("SHIFT ", COL_AROUSAL)
+                                                } else if n277.abs() > 1.2 {
+                                                    ("SILENT", COL_NULL)
+                                                } else {
+                                                    ("DEPTH ", COL_L10)
+                                                };
+                                                let line = if wide_mode {
+                                                    format!(
+                                                        "#{:<4} [{}] L10 {:<11} → L20 {:<11} → L39 {:<10} | gap {:.3} · ΔV {:+.3} · N277 {:+.1}σ",
+                                                        ev.n_gen,
+                                                        tag,
+                                                        e10.to_ascii_uppercase(),
+                                                        e20.to_ascii_uppercase(),
+                                                        e39.to_ascii_uppercase(),
+                                                        ev.inner_thought.suppression_gap,
+                                                        ev.inner_thought.valence_shift,
+                                                        n277,
+                                                    )
+                                                } else {
+                                                    format!(
+                                                        "#{:<4} [{}] L10 {} → L20 {} → L39 {} · gap {:.3}",
+                                                        ev.n_gen,
+                                                        tag,
+                                                        e10.to_ascii_uppercase(),
+                                                        e20.to_ascii_uppercase(),
+                                                        e39.to_ascii_uppercase(),
+                                                        ev.inner_thought.suppression_gap,
+                                                    )
+                                                };
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(line).font(mono_font(10.5)).color(col),
+                                                    )
+                                                    .truncate(),
+                                                );
+                                            }
+                                        }
+                                    });
+                            });
+                    }
+
+                    // 2) SECONDARY: STRICT <THINK> REASONING TRACES (only actual <think> blocks, NEVER spoken output!)
                     if *thoughts_tray_open && tray_h >= 44.0 {
                         ui.add_space(4.0);
                         Frame::new()
@@ -5169,20 +5282,13 @@ fn draw_inner_thought_panel(
                                         ui.set_min_width(ui.available_width());
                                         if coherent_thoughts.is_empty() {
                                             ui.label(
-                                                RichText::new("Waiting for <think> scratchpad passages or tone-filtered spans... Grouped prose + hidden L20→L39 neural state will appear here.")
-                                                    .font(mono_font(11.4))
+                                                RichText::new("No active <think> scratchpad block right now. Non-output L10/L20 hidden states above are continuous neural vectors (not English words; spoken output lives in 05A).")
+                                                    .font(mono_font(10.6))
                                                     .color(TEXT_DIM),
                                             );
                                         } else {
                                             for th in coherent_thoughts.iter().rev() {
-                                                let is_think = th.kind.contains("<think>") || th.kind.contains("<THINK>");
-                                                let accent = if is_think {
-                                                    COL_L10
-                                                } else if th.peak_gap > 0.36 {
-                                                    COL_TURB
-                                                } else {
-                                                    COL_AROUSAL
-                                                };
+                                                let accent = COL_L10;
                                                 let resp = Frame::new()
                                                     .fill(BG_WELL)
                                                     .stroke(Stroke::new(0.85_f32, BORDER))
@@ -5190,34 +5296,31 @@ fn draw_inner_thought_panel(
                                                     .inner_margin(Margin::symmetric(10, 7))
                                                     .show(ui, |ui| {
                                                         ui.set_min_width(ui.available_width());
-                                                        // Line 1: Clean single-owner title with inline [LIVE] badge (zero horizontal collision!)
                                                         let live_sfx = if th.in_progress { "  [FORMING...]" } else { "" };
-                                                        let title_txt = format!("THOUGHT #{} · {}{}", th.id, th.kind, live_sfx);
+                                                        let title_txt = format!("BLOCK #{} · {}{}", th.id, th.kind, live_sfx);
                                                         ui.add(
                                                             egui::Label::new(
                                                                 RichText::new(title_txt)
-                                                                    .font(display_font(12.0))
+                                                                    .font(display_font(11.6))
                                                                     .color(accent),
                                                             )
                                                             .truncate(),
                                                         );
-                                                        // Line 2: Hidden L20 vs Surface L39 neural contrast on its own dedicated row!
                                                         ui.add(
                                                             egui::Label::new(
                                                                 RichText::new(format!(
-                                                                    "Hidden L20: {} → Surface L39: {}  ·  Peak Gap {:.2}  ({} tok)",
+                                                                    "Hidden L20: {} → Surface L39: {}  ·  Peak Gap {:.3}  ({} tok)",
                                                                     th.dominant_internal,
                                                                     th.dominant_surface,
                                                                     th.peak_gap,
                                                                     th.token_count,
                                                                 ))
-                                                                .font(mono_font(10.6))
+                                                                .font(mono_font(10.2))
                                                                 .color(TEXT_MID),
                                                             )
                                                             .truncate(),
                                                         );
-                                                        ui.add_space(4.0);
-                                                        // Line 3: Readable wrapped prose
+                                                        ui.add_space(3.0);
                                                         let body_txt = if th.in_progress {
                                                             format!("{}▍", th.text)
                                                         } else {
@@ -5226,7 +5329,7 @@ fn draw_inner_thought_panel(
                                                         ui.add(
                                                             egui::Label::new(
                                                                 RichText::new(body_txt)
-                                                                    .font(mono_font(12.4))
+                                                                    .font(mono_font(11.8))
                                                                     .color(TEXT_HI),
                                                             )
                                                             .wrap(),
@@ -5238,90 +5341,7 @@ fn draw_inner_thought_panel(
                                                     CornerRadius::ZERO,
                                                     accent,
                                                 );
-                                                ui.add_space(6.0);
-                                            }
-                                        }
-                                    });
-                            });
-                    }
-
-                    // 2) PER-TOKEN FILTER FEED (strictly single-line rows via .truncate() — zero awkward wraps!)
-                    if *token_log_open && log_h >= 40.0 {
-                        ui.add_space(4.0);
-                        Frame::new()
-                            .fill(BG_PANEL)
-                            .stroke(Stroke::new(0.85_f32, GRID_DIM))
-                            .corner_radius(CornerRadius::ZERO)
-                            .inner_margin(Margin::symmetric(8, 6))
-                            .show(ui, |ui| {
-                                let fih = (log_h - 14.0).max(26.0);
-                                ui.set_min_size(Vec2::new(ui.available_width(), fih));
-                                egui::ScrollArea::vertical()
-                                    .id_salt(format!("inner_thought_running_feed_{id_suffix}"))
-                                    .max_height(fih)
-                                    .show(ui, |ui| {
-                                        ui.set_min_width(ui.available_width());
-                                        let mut feed_items: Vec<&Arc<TelemetryEvent>> = wave
-                                            .iter()
-                                            .rev()
-                                            .filter(|e| effective_in_think(e) || e.inner_thought.suppression_gap > smooth_th)
-                                            .take(120)
-                                            .collect();
-                                        if feed_items.is_empty() && !wave.is_empty() {
-                                            // Always show live token L20->L39 stream even during calm/unfiltered passages!
-                                            feed_items = wave.iter().rev().take(48).collect();
-                                        }
-
-                                        if feed_items.is_empty() {
-                                            ui.label(
-                                                RichText::new("Awaiting live token stream...")
-                                                    .font(mono_font(10.8))
-                                                    .color(TEXT_DIM),
-                                            );
-                                        } else {
-                                            let wide_mode = iw > 680.0;
-                                            for ev in feed_items {
-                                                let int_e = ev.state.top3_l20.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
-                                                let sur_e = ev.state.top3_l39.first().map(|x| x.emotion.as_str()).unwrap_or("neutral");
-                                                let tok = ev.token.trim().replace('\n', " ");
-                                                let tok_disp = if tok.is_empty() { "·".to_string() } else { format!("\"{tok}\"") };
-                                                let (tag, col) = if effective_in_think(ev) {
-                                                    ("THINK ", COL_L10)
-                                                } else if ev.inner_thought.suppression_gap > filter_th {
-                                                    ("FILTER", COL_TURB)
-                                                } else if ev.inner_thought.suppression_gap > smooth_th {
-                                                    ("SMOOTH", COL_AROUSAL)
-                                                } else {
-                                                    ("OPEN  ", TEXT_MID)
-                                                };
-                                                let line = if wide_mode {
-                                                    format!(
-                                                        "#{:<4} [{}] {:<14} L20 {:<10} → L39 {:<9} gap {:.3}  N189 {:+.2}",
-                                                        ev.n_gen,
-                                                        tag,
-                                                        tok_disp,
-                                                        int_e.to_ascii_uppercase(),
-                                                        sur_e.to_ascii_uppercase(),
-                                                        ev.inner_thought.suppression_gap,
-                                                        ev.whole_brain_v4.L39_N189_think_switch,
-                                                    )
-                                                } else {
-                                                    format!(
-                                                        "#{:<4} [{}] {:<13} L20 {} → L39 {} · gap {:.3}",
-                                                        ev.n_gen,
-                                                        tag,
-                                                        tok_disp,
-                                                        int_e.to_ascii_uppercase(),
-                                                        sur_e.to_ascii_uppercase(),
-                                                        ev.inner_thought.suppression_gap
-                                                    )
-                                                };
-                                                ui.add(
-                                                    egui::Label::new(
-                                                        RichText::new(line).font(mono_font(10.8)).color(col),
-                                                    )
-                                                    .truncate(),
-                                                );
+                                                ui.add_space(5.0);
                                             }
                                         }
                                     });
@@ -6100,10 +6120,11 @@ fn draw_mood_inertia_and_circuit_panel(
             } else {
                 format!("{:.1} tok ({:.2}×)", cur_tau, ratio)
             };
+            let head_coord = meas.split(' ').next().unwrap_or(meas);
             let lbl = match naming {
                 NamingMode::Measurement => meas.to_string(),
-                NamingMode::Interpretation => format!("{interp} ({})", &meas[..7]),
-                NamingMode::Dual => format!("{} · {interp}", &meas[..7]),
+                NamingMode::Interpretation => format!("{interp} ({head_coord})"),
+                NamingMode::Dual => format!("{head_coord} · {interp}"),
             };
             text_pair(
                 &p,
