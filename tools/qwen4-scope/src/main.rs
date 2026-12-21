@@ -8,7 +8,8 @@ use crate::kiroku::boot_qwen_kiroku;
 use crate::net::spawn_telemetry_worker;
 use crate::types::{
     now_epoch_ms, scan_gguf_pairs, AtlasData, ChampionsData, EmotionScore, ExpertSample,
-    NeuralState, NeuronSample, ScopeState, SteeringCompact, TelemetryEvent, TurbulenceMetrics,
+    InnerThoughtMetrics, NeuralState, NeuronSample, RpeMetrics, ScopeState, SteeringCompact,
+    TelemetryEvent, TurbulenceMetrics, WorkspaceMetrics,
 };
 use crate::ui::Qwen4ScopeApp;
 use crate::web::{spawn_web_mirror, WebConfig};
@@ -56,6 +57,7 @@ fn spawn_demo_worker(
         let mut ou_a = -0.05_f32;
         let mut ou_ent = 1.45_f32;
         let mut turb_env = 0.32_f32;
+        let mut prev_rpe_val = 0.12_f32;
         let mut rng_state: u64 = 0x9E37_79B9_7F4A_7C15;
         let mut next_u = || -> f32 {
             rng_state ^= rng_state << 13;
@@ -133,6 +135,37 @@ fn spawn_demo_worker(
             let e190_on = v27 > 0.04;
             let e069_on = v27 > 0.13;
             let e041_on = v27 < -0.10;
+            let e048_on = a27 > 0.10;
+            let e101_on = v27 > 0.15;
+            let e212_on = v27 < -0.16;
+
+            // Unspoken Inner-Thought synthesis: L10/L20 internal swings stronger while L39 surface stays calmer!
+            let in_think = (step % 76) < 28;
+            let v10 = (v27 * 0.85 + n2 * 0.04).clamp(-0.48, 0.48);
+            let a10 = (a27 * 0.92 + (if in_think { 0.12 } else { 0.02 }) - n1 * 0.03).clamp(-0.48, 0.48);
+            let v20 = (v27 * 1.15 - (if in_think { 0.09 } else { 0.0 }) + n1 * 0.04).clamp(-0.52, 0.52);
+            let a20 = (a27 * 1.25 + (if in_think { 0.18 } else { 0.06 }) + n2 * 0.04).clamp(-0.52, 0.52);
+            let v39 = (v27 * 0.58 + 0.12 + n2 * 0.02).clamp(-0.35, 0.42);
+            let a39 = (a27 * 0.42 - 0.14 + n1 * 0.02).clamp(-0.42, 0.28);
+            let v_int = 0.5 * (v10 + v20);
+            let a_int = 0.5 * (a10 + a20);
+            let supp_gap = ((v_int - v39).powi(2) + (a_int - a39).powi(2)).sqrt();
+            let aro_damp = a_int - a39;
+            let val_shift = v39 - v_int;
+
+            // Global Workspace 4-stream HC C0..C3 (L21 ignition spike & L39 QSA sync, C1 broadcast dominance!)
+            let ig_burst = if next_u() > 0.86 || turb_idx > 0.9 { 0.075 } else { 0.0 };
+            let l21_coh = (0.215 + (t * 0.45).sin() * 0.045 + ig_burst + n1 * 0.015).clamp(0.08, 0.45);
+            let l39_coh = (0.495 + (t * 0.35).cos() * 0.042 + n2 * 0.012).clamp(0.32, 0.68);
+            let l21_norms = [10.4 + n1 * 0.8, 17.8 + l21_coh * 9.0, 9.6 + n2 * 0.7, 11.2 - n1 * 0.6];
+            let l39_norms = [68.2 + n1 * 2.5, 129.4 + l39_coh * 12.0, 62.5 + n2 * 2.1, 71.0 - n2 * 2.0];
+            let c1_share = l39_norms[1] / (l39_norms[0] + l39_norms[1] + l39_norms[2] + l39_norms[3]);
+
+            // Sparse Dopamine / Value RPE (L18, 29 sparse dims — arXiv:2602.00986)
+            let rpe_val = (v27 * 1.45 - turb_idx * 0.14 + n1 * 0.09 + if decision_spike > 0.5 { -0.18 } else { 0.04 }).clamp(-1.2, 1.2);
+            let rpe_delta = rpe_val - prev_rpe_val;
+            prev_rpe_val = rpe_val;
+
             let logp = -(0.12 + ent * 0.28).min(2.6);
             let ev = TelemetryEvent {
                 ts_ms: now_epoch_ms(),
@@ -144,12 +177,18 @@ fn spawn_demo_worker(
                 prob: logp.exp(),
                 tok_per_s: 36.8 + (t * 0.7).sin() * 1.6 + n1 * 0.9,
                 state: NeuralState {
-                    v_10: (v27 * 0.78 + n2 * 0.03).clamp(-0.46, 0.46),
-                    a_10: (a27 * 0.84 - n1 * 0.025).clamp(-0.44, 0.44),
-                    resid_norm_10: 0.94 + vel * 0.9,
+                    v_10: v10,
+                    a_10: a10,
+                    resid_norm_10: 0.95 + vel * 0.9,
+                    v_20: v20,
+                    a_20: a20,
+                    resid_norm_20: 4.78 + turb_idx * 0.35,
                     v_27: v27,
                     a_27: a27,
                     resid_norm_27: 19.2 + turb_idx * 0.75,
+                    v_39: v39,
+                    a_39: a39,
+                    resid_norm_39: 80.3 + l39_coh * 4.0,
                     top5_l27: vec![
                         EmotionScore {
                             emotion: if v27 > 0.14 && a27 < -0.02 {
@@ -185,6 +224,40 @@ fn spawn_demo_worker(
                         },
                     ],
                     top5_l10: vec![],
+                    top3_l20: vec![
+                        EmotionScore {
+                            emotion: if a20 > 0.14 && v20 < -0.04 {
+                                "frustrated"
+                            } else if a20 > 0.12 && v20 >= 0.04 {
+                                "astonished"
+                            } else if a20 > 0.08 {
+                                "vigilant"
+                            } else if v20 > 0.12 {
+                                "thrilled"
+                            } else {
+                                "curious"
+                            }
+                            .into(),
+                            score: (0.48 + a20.abs() * 0.8).min(0.92),
+                        },
+                        EmotionScore { emotion: if v20 >= 0.0 { "amazed" } else { "tense" }.into(), score: 0.35 },
+                        EmotionScore { emotion: "focused".into(), score: 0.24 },
+                    ],
+                    top3_l39: vec![
+                        EmotionScore {
+                            emotion: if v39 > 0.12 && a39 < 0.0 {
+                                "calm"
+                            } else if v39 > 0.16 {
+                                "grateful"
+                            } else {
+                                "composed"
+                            }
+                            .into(),
+                            score: (0.56 + (0.25 - a39).max(0.0) * 0.5).min(0.94),
+                        },
+                        EmotionScore { emotion: "serene".into(), score: 0.36 },
+                        EmotionScore { emotion: "focused".into(), score: 0.26 },
+                    ],
                 },
                 turbulence: TurbulenceMetrics {
                     index: turb_idx,
@@ -194,6 +267,30 @@ fn spawn_demo_worker(
                     rolling_var_va: (0.012 + turb_idx * 0.014) * damp,
                     entropy_bits: ent,
                     e190_flip_rate: if e190_on { 0.14 } else { 0.36 },
+                },
+                inner_thought: InnerThoughtMetrics {
+                    v_internal: v_int,
+                    a_internal: a_int,
+                    v_surface: v39,
+                    a_surface: a39,
+                    suppression_gap: supp_gap,
+                    arousal_damping: aro_damp,
+                    valence_shift: val_shift,
+                    in_think,
+                },
+                workspace: WorkspaceMetrics {
+                    l21_norms,
+                    l21_coherence: l21_coh,
+                    l21_ignition: l21_coh / 0.232,
+                    l39_norms,
+                    l39_coherence: l39_coh,
+                    c1_share_l39: c1_share,
+                },
+                rpe: RpeMetrics {
+                    layer: 18,
+                    nnz: 29,
+                    value: rpe_val,
+                    delta: rpe_delta,
                 },
                 champions: ChampionsData {
                     L21_E190: ExpertSample {
@@ -214,12 +311,33 @@ fn spawn_demo_worker(
                         in_top8: e041_on,
                         weight: if e041_on { 0.13 + (-v27).max(0.0) * 0.3 } else { 0.0 },
                     },
+                    L27_E048: ExpertSample {
+                        logit: -5.0 + a27 * 2.8 + n2 * 0.22,
+                        z: a27 * 5.6 + n2 * 0.4,
+                        in_top8: e048_on,
+                        weight: if e048_on { 0.15 + a27.max(0.0) * 0.35 } else { 0.0 },
+                    },
+                    L27_E101: ExpertSample {
+                        logit: -4.8 + v27 * 2.0 + n1 * 0.15,
+                        z: v27 * 5.1 + n1 * 0.3,
+                        in_top8: e101_on,
+                        weight: if e101_on { 0.14 + v27.max(0.0) * 0.28 } else { 0.0 },
+                    },
+                    L15_E212: ExpertSample {
+                        logit: -4.8 - v27 * 2.4 - n2 * 0.16,
+                        z: -v27 * 4.8 - n2 * 0.3,
+                        in_top8: e212_on,
+                        weight: if e212_on { 0.12 + (-v27).max(0.0) * 0.3 } else { 0.0 },
+                    },
                     L14_N403: NeuronSample { val: -0.05 + v27 * 0.28, z: v27 * 4.1 + n1 * 0.3 },
                     L14_N490: NeuronSample { val: -0.18 + v27 * 0.35, z: v27 * 3.5 + n2 * 0.3 },
-                    L15_N071: NeuronSample { val: 0.004 - v27 * 0.22, z: -v27 * 3.8 - n1 * 0.25 },
+                    L15_N071: NeuronSample { val: 0.004 - v20 * 0.22, z: -v20 * 3.8 - n1 * 0.25 },
                     L30_N128: NeuronSample { val: 0.24 + a27 * 1.6, z: a27 * 4.6 + n2 * 0.35 },
                     L28_H26: NeuronSample { val: 0.895 + v27 * 0.08, z: v27 * 2.8 + n1 * 0.2 },
                     L14_H09: NeuronSample { val: 0.0062 + a27 * 0.007, z: a27 * 2.6 + n2 * 0.2 },
+                    L13_N321: NeuronSample { val: 0.078 - v20 * 0.34 + aro_damp * 0.15, z: (aro_damp * 4.5 - v20 * 2.8) + n1 * 0.3 },
+                    L32_N423: NeuronSample { val: -0.40 + v20 * 1.4 - val_shift * 0.8, z: (v20 * 2.6 + aro_damp * 2.2) + n2 * 0.3 },
+                    L10_N277: NeuronSample { val: -0.157 - v10 * 0.42, z: (-v10 * 4.4 + if in_think { 0.85 } else { 0.0 }) + n1 * 0.35 },
                 },
                 steering: SteeringCompact {
                     active: st_active,
@@ -365,8 +483,8 @@ fn main() -> eframe::Result<()> {
 
     let native_opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("QWEN4-SCOPE v0.8 — Multi-Window 3D Neural Telemetry & Consensual Steering Console")
-            .with_inner_size([1640.0, 1000.0])
+            .with_title("QWEN4-SCOPE v0.9 — Whole-Brain 3D Neural Telemetry, Inner-Thought, Workspace & RPE Console")
+            .with_inner_size([1660.0, 1020.0])
             .with_min_inner_size([1080.0, 680.0]),
         ..Default::default()
     };

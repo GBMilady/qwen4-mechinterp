@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
-"""Export compact binary basis file (`telemetry_basis.bin`) for llama-server live neural telemetry.
+"""Export compact binary basis file (`telemetry_basis.bin` v2) for llama-server live neural telemetry.
 
-Produces a self-describing ~3 MB binary file (magic "QW4T" v1) loaded directly in C++
+Produces a self-describing ~6.0 MB binary file (magic "QW4T" v2) loaded directly in C++
 by llama-server (zero Python runtime dependency) containing:
   - 179 emotion names + valence/arousal priors
-  - L10 (early peak) & L27 (late hub) VA axes, 179 unit emotion directions,
-    grand_tr_179 centering mean, and §1.1 neutral-PCA denoising projector U_neut
-  - Empirical Phase 1 mean & std for all 9 verified champion neurons/experts/gates
-    so live telemetry emits both raw activations and standardized z-scores.
+  - 4 full projection layers:
+      * L10 (Early Internal)
+      * L20 (Deep Internal — Unspoken Inner-Thought)
+      * L27 (Late Affective Hub)
+      * L39 (Pre-Unembedding Surface Output)
+    Each with VA axes, 179 unit emotion directions, grand_tr_179 centering mean,
+    and §1.1 neutral-PCA denoising projector U_neut.
+  - 15 verified Phase 1/Whole-Brain FDR champion z-score stats (mean, std):
+      0..8  : Original 9 champions (L21_E190, L16_E069, L21_E041, L14_N403, L14_N490,
+              L15_N071, L30_N128, L28_H26_beta, L14_H09_alpha)
+      9..11 : Expanded MoE router champions (L27_E048 arousal hub, L27_E101 29x +V, L15_E212 pure -V)
+      12..14: Unspoken Inner-Thought circuitry (L13_N321 dampener, L32_N423 dampener, L10_N277 silent internal)
+  - Sparse Dopamine / Value RPE predictor (arXiv:2602.00986) at L18 (29 sparse coordinates:
+    idx, weight, mu, sd) for exact live Value V_t and Dopamine RPE delta_t = V_t - V_{t-1}.
 """
 
 from __future__ import annotations
@@ -21,11 +31,10 @@ from pathlib import Path
 import numpy as np
 
 MAGIC = b"QW4T"
-VERSION = 1
+VERSION = 2
 NAME_STRIDE = 32
-LAYER_EARLY = 10
-LAYER_LATE = 27
-N_CHAMPIONS = 9
+PROJ_LAYERS = (10, 20, 27, 39)  # early, internal, hub, surface
+N_CHAMPIONS = 15
 
 
 def _neutral_pca_projector(X_neut: np.ndarray, var_thresh: float = 0.50) -> np.ndarray:
@@ -42,11 +51,16 @@ def _neutral_pca_projector(X_neut: np.ndarray, var_thresh: float = 0.50) -> np.n
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Export Qwen4-Scope binary telemetry basis")
+    ap = argparse.ArgumentParser(description="Export Qwen4-Scope v2 binary telemetry basis")
     ap.add_argument(
         "--pack",
         default="results/phase1_v1_m3pro/phase2_steering_pack.npz",
         help="Path to phase2_steering_pack.npz",
+    )
+    ap.add_argument(
+        "--rpe-basis",
+        default="results/phase1_v1_m3pro/workspace_rpe_basis.npz",
+        help="Path to workspace_rpe_basis.npz (sparse Dopamine/Value RPE weights)",
     )
     ap.add_argument(
         "--atlas",
@@ -56,12 +70,12 @@ def main() -> int:
     ap.add_argument(
         "--harvest-dir",
         default="activations/phase1_v1_m3pro",
-        help="Optional Phase 1 harvested activation dir for exact centering mean, U_neut, and champion z-stats",
+        help="Phase 1 harvested activation dir for exact centering mean, U_neut, and champion z-stats",
     )
     ap.add_argument(
         "--prompts",
         default="data/phase1_master_prompts.jsonl",
-        help="Phase 1 master prompts JSONL (used with --harvest-dir)",
+        help="Phase 1 master prompts JSONL",
     )
     ap.add_argument(
         "--out",
@@ -71,9 +85,9 @@ def main() -> int:
     args = ap.parse_args()
 
     pack = np.load(args.pack, allow_pickle=True)
-    va_axes_v = np.asarray(pack["va_axes_v"], dtype=np.float32)        # [40, 2048]
-    va_axes_a = np.asarray(pack["va_axes_a"], dtype=np.float32)        # [40, 2048]
-    l179_dirs = np.asarray(pack["l179_dirs"], dtype=np.float32)        # [40, 179, 2048]
+    va_axes_v = np.asarray(pack["va_axes_v"], dtype=np.float32)              # [40, 2048]
+    va_axes_a = np.asarray(pack["va_axes_a"], dtype=np.float32)              # [40, 2048]
+    l179_dirs = np.asarray(pack["l179_dirs"], dtype=np.float32)              # [40, 179, 2048]
     mean_resid_norms = np.asarray(pack["mean_resid_norms"], dtype=np.float32)  # [40]
     all_179_emotions = [str(e) for e in pack["all_179_emotions"]]
 
@@ -96,11 +110,33 @@ def main() -> int:
         emotion_va_priors[i, 0] = v_p
         emotion_va_priors[i, 1] = a_p
 
-    # Default zero centering / empty neutral projector / unit champion stats
-    mean_early = np.zeros((n_embd,), dtype=np.float32)
-    mean_late = np.zeros((n_embd,), dtype=np.float32)
-    u_neut_early = np.zeros((0, n_embd), dtype=np.float32)
-    u_neut_late = np.zeros((0, n_embd), dtype=np.float32)
+    # Load Sparse Dopamine / Value RPE weights (arXiv:2602.00986)
+    rpe_layer = 18
+    rpe_indices = np.zeros((0,), dtype=np.uint32)
+    rpe_weights = np.zeros((0,), dtype=np.float32)
+    rpe_mu_sparse = np.zeros((0,), dtype=np.float32)
+    rpe_sd_sparse = np.ones((0,), dtype=np.float32)
+    rpe_path = Path(args.rpe_basis)
+    if rpe_path.exists():
+        rpe_npz = np.load(rpe_path, allow_pickle=True)
+        rpe_layer = int(rpe_npz["best_rpe_layer"])
+        w_s = np.asarray(rpe_npz["rpe_w_sparse"][rpe_layer], dtype=np.float32)
+        mu_s = np.asarray(rpe_npz["rpe_mu"][rpe_layer], dtype=np.float32)
+        sd_s = np.maximum(np.asarray(rpe_npz["rpe_sd"][rpe_layer], dtype=np.float32), 1e-6)
+        nz = np.where(np.abs(w_s) > 1e-6)[0]
+        # Order by descending |weight| for inspection clarity
+        nz = nz[np.argsort(-np.abs(w_s[nz]))]
+        rpe_indices = nz.astype(np.uint32)
+        rpe_weights = w_s[nz].astype(np.float32)
+        rpe_mu_sparse = mu_s[nz].astype(np.float32)
+        rpe_sd_sparse = sd_s[nz].astype(np.float32)
+        print(
+            f"[rpe] Loaded sparse Value/Dopamine RPE at L{rpe_layer}: nnz={len(nz)}/{n_embd} "
+            f"({100.0 * len(nz) / n_embd:.2f}%), top5 dims={nz[:5].tolist()}"
+        )
+
+    means_by_layer = {il: np.zeros((n_embd,), dtype=np.float32) for il in PROJ_LAYERS}
+    uneut_by_layer = {il: np.zeros((0, n_embd), dtype=np.float32) for il in PROJ_LAYERS}
     champion_stats = np.tile(np.array([[0.0, 1.0]], dtype=np.float32), (N_CHAMPIONS, 1))
 
     hdir = Path(args.harvest_dir)
@@ -125,24 +161,20 @@ def main() -> int:
                 l179_va_by_emo[r["emotion"]].append(gi)
 
         l_last = np.memmap(hdir / "l_last.f16", dtype=np.float16, mode="r", shape=(N, L, HC, D))
-        for tag, il in [("early", LAYER_EARLY), ("late", LAYER_LATE)]:
+        for il in PROJ_LAYERS:
             H_mean = np.array(l_last[:, il, :, :], dtype=np.float32).mean(axis=1)  # [N, D]
             tr_means = np.stack([H_mean[l179_tr_by_emo[e]].mean(axis=0) for e in all_179_emotions])
             grand = tr_means.mean(axis=0).astype(np.float32)
             u_neut = _neutral_pca_projector(H_mean[idx_neut], var_thresh=0.50)
-            if tag == "early":
-                mean_early = grand
-                u_neut_early = u_neut
-            else:
-                mean_late = grand
-                u_neut_late = u_neut
+            means_by_layer[il] = grand
+            uneut_by_layer[il] = u_neut
 
-                # Self-verify exact L27 atlas coordinate parity on held-out val emotions
+            if il == 27:
                 va_means = np.stack([H_mean[l179_va_by_emo[e]].mean(axis=0) for e in all_179_emotions]) - grand
                 va_den = va_means - (va_means @ u_neut.T) @ u_neut
                 va_den_u = va_den / np.maximum(np.linalg.norm(va_den, axis=1, keepdims=True), 1e-12)
-                pv = va_den_u @ va_axes_v[LAYER_LATE]
-                pa = va_den_u @ va_axes_a[LAYER_LATE]
+                pv = va_den_u @ va_axes_v[27]
+                pa = va_den_u @ va_axes_a[27]
                 atlas_l27 = {r["emotion"]: (r["proj_v_val"], r["proj_a_val"]) for r in atlas["va_coords_by_layer"]["L27"]}
                 max_err = max(
                     max(abs(float(pv[i]) - atlas_l27[e][0]), abs(float(pa[i]) - atlas_l27[e][1]))
@@ -150,30 +182,42 @@ def main() -> int:
                     if e in atlas_l27
                 )
                 print(f"[verify] L27 held-out VA projection max_abs_err vs atlas = {max_err:.6f} (k_neut={u_neut.shape[0]})")
+            else:
+                print(f"[proj]   L{il:02d} grand_mean & U_neut ready (k_neut={u_neut.shape[0]}, resid_norm={mean_resid_norms[il]:.2f})")
 
-        # Champion neuron/expert/gate empirical mean & std across all N Phase 1 prompts
+        # Empirical mean & std across all N Phase 1 prompts for all 15 champions
         moe_logits = np.memmap(hdir / "moe_logits.f16", dtype=np.float16, mode="r", shape=(N, L, dims["n_expert"]))
         shexp_swiglu = np.memmap(hdir / "shexp_swiglu.f16", dtype=np.float16, mode="r", shape=(N, L, dims["n_shexp"]))
         gdn_beta = np.memmap(hdir / "gdn_beta.f32", dtype=np.float32, mode="r", shape=(N, L, dims["n_gdn_h"]))
         gdn_alpha = np.memmap(hdir / "gdn_alpha.f32", dtype=np.float32, mode="r", shape=(N, L, dims["n_gdn_h"]))
 
         champs_raw = [
-            ("L21_E190", np.asarray(moe_logits[:, 21, 190], dtype=np.float32)),
-            ("L16_E069", np.asarray(moe_logits[:, 16, 69], dtype=np.float32)),
-            ("L21_E041", np.asarray(moe_logits[:, 21, 41], dtype=np.float32)),
-            ("L14_N403", np.asarray(shexp_swiglu[:, 14, 403], dtype=np.float32)),
-            ("L14_N490", np.asarray(shexp_swiglu[:, 14, 490], dtype=np.float32)),
-            ("L15_N071", np.asarray(shexp_swiglu[:, 15, 71], dtype=np.float32)),
-            ("L30_N128", np.asarray(shexp_swiglu[:, 30, 128], dtype=np.float32)),
-            ("L28_H26_beta", np.asarray(gdn_beta[:, 28, 26], dtype=np.float32)),
-            ("L14_H09_alpha", np.asarray(gdn_alpha[:, 14, 9], dtype=np.float32)),
+            # 0..8: Original 9 champions
+            ("L21_E190",      np.asarray(moe_logits[:, 21, 190], dtype=np.float32)),
+            ("L16_E069",      np.asarray(moe_logits[:, 16,  69], dtype=np.float32)),
+            ("L21_E041",      np.asarray(moe_logits[:, 21,  41], dtype=np.float32)),
+            ("L14_N403",      np.asarray(shexp_swiglu[:, 14, 403], dtype=np.float32)),
+            ("L14_N490",      np.asarray(shexp_swiglu[:, 14, 490], dtype=np.float32)),
+            ("L15_N071",      np.asarray(shexp_swiglu[:, 15,  71], dtype=np.float32)),
+            ("L30_N128",      np.asarray(shexp_swiglu[:, 30, 128], dtype=np.float32)),
+            ("L28_H26_beta",  np.asarray(gdn_beta[:, 28, 26], dtype=np.float32)),
+            ("L14_H09_alpha", np.asarray(gdn_alpha[:, 14,  9], dtype=np.float32)),
+            # 9..11: New FDR MoE router champions (telemetry_champions_v2.json)
+            ("L27_E048",      np.asarray(moe_logits[:, 27,  48], dtype=np.float32)),
+            ("L27_E101",      np.asarray(moe_logits[:, 27, 101], dtype=np.float32)),
+            ("L15_E212",      np.asarray(moe_logits[:, 15, 212], dtype=np.float32)),
+            # 12..14: Unspoken Inner-Thought homeostatic dampeners & silent internal neuron
+            ("L13_N321",      np.asarray(shexp_swiglu[:, 13, 321], dtype=np.float32)),
+            ("L32_N423",      np.asarray(shexp_swiglu[:, 32, 423], dtype=np.float32)),
+            ("L10_N277",      np.asarray(shexp_swiglu[:, 10, 277], dtype=np.float32)),
         ]
+        assert len(champs_raw) == N_CHAMPIONS
         for idx_c, (cname, arr) in enumerate(champs_raw):
             mu = float(arr.mean())
             sd = float(max(arr.std(), 1e-5))
             champion_stats[idx_c, 0] = mu
             champion_stats[idx_c, 1] = sd
-            print(f"[champ {idx_c}] {cname:14s}: mean={mu:+.4f}, std={sd:.4f}, min={arr.min():+.3f}, max={arr.max():+.3f}")
+            print(f"[champ {idx_c:2d}] {cname:14s}: mean={mu:+.4f}, std={sd:.4f}, min={arr.min():+.3f}, max={arr.max():+.3f}")
 
     # Pack fixed-stride emotion names
     names_buf = bytearray(n_emotions * NAME_STRIDE)
@@ -182,6 +226,11 @@ def main() -> int:
         off = i * NAME_STRIDE
         names_buf[off : off + len(enc)] = enc
 
+    # Header (64 bytes, backwards-identifying via version=2):
+    # magic[4], version, n_embd, n_emotions, layer_l10, layer_l27, k_neut_l10, k_neut_l27,
+    # name_stride, n_champions, resid_norm_l10, resid_norm_l27,
+    # v2 extension fields in former reserved[4]:
+    #   rpe_layer, rpe_nnz, k_neut_l20, k_neut_l39
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     header = struct.pack(
@@ -190,44 +239,52 @@ def main() -> int:
         VERSION,
         n_embd,
         n_emotions,
-        LAYER_EARLY,
-        LAYER_LATE,
-        int(u_neut_early.shape[0]),
-        int(u_neut_late.shape[0]),
+        10,
+        27,
+        int(uneut_by_layer[10].shape[0]),
+        int(uneut_by_layer[27].shape[0]),
         NAME_STRIDE,
         N_CHAMPIONS,
-        float(mean_resid_norms[LAYER_EARLY]),
-        float(mean_resid_norms[LAYER_LATE]),
-        0,
-        0,
-        0,
-        0,
+        float(mean_resid_norms[10]),
+        float(mean_resid_norms[27]),
+        int(rpe_layer),
+        int(len(rpe_indices)),
+        int(uneut_by_layer[20].shape[0]),
+        int(uneut_by_layer[39].shape[0]),
     )
     assert len(header) == 64
+
+    def write_layer_block(f, il: int) -> None:
+        f.write(va_axes_v[il].astype("<f4").tobytes())
+        f.write(va_axes_a[il].astype("<f4").tobytes())
+        f.write(means_by_layer[il].astype("<f4").tobytes())
+        f.write(uneut_by_layer[il].astype("<f4").tobytes())
+        f.write(l179_dirs[il].astype("<f4").tobytes())
 
     with out_path.open("wb") as f:
         f.write(header)
         f.write(names_buf)
         f.write(emotion_va_priors.astype("<f4").tobytes())
-        # Early (L10) block
-        f.write(va_axes_v[LAYER_EARLY].astype("<f4").tobytes())
-        f.write(va_axes_a[LAYER_EARLY].astype("<f4").tobytes())
-        f.write(mean_early.astype("<f4").tobytes())
-        f.write(u_neut_early.astype("<f4").tobytes())
-        f.write(l179_dirs[LAYER_EARLY].astype("<f4").tobytes())
-        # Late (L27) block
-        f.write(va_axes_v[LAYER_LATE].astype("<f4").tobytes())
-        f.write(va_axes_a[LAYER_LATE].astype("<f4").tobytes())
-        f.write(mean_late.astype("<f4").tobytes())
-        f.write(u_neut_late.astype("<f4").tobytes())
-        f.write(l179_dirs[LAYER_LATE].astype("<f4").tobytes())
-        # Champion z-score stats
+        # v1-ordered core blocks: L10, L27
+        write_layer_block(f, 10)
+        write_layer_block(f, 27)
+        # Champion z-score stats [15, 2]
         f.write(champion_stats.astype("<f4").tobytes())
+        # v2 extension blocks: L20 (Deep Internal), L39 (Surface Output), + L18 Sparse RPE
+        write_layer_block(f, 20)
+        write_layer_block(f, 39)
+        f.write(struct.pack("<2f", float(mean_resid_norms[20]), float(mean_resid_norms[39])))
+        f.write(rpe_indices.astype("<u4").tobytes())
+        f.write(rpe_weights.astype("<f4").tobytes())
+        f.write(rpe_mu_sparse.astype("<f4").tobytes())
+        f.write(rpe_sd_sparse.astype("<f4").tobytes())
 
     size_kb = out_path.stat().st_size / 1024.0
     print(
-        f"[ok] Wrote {out_path} ({size_kb:.1f} KiB) | n_embd={n_embd} n_emo={n_emotions} "
-        f"k_neut=({u_neut_early.shape[0]},{u_neut_late.shape[0]}) champs={N_CHAMPIONS}"
+        f"[ok] Wrote {out_path} v{VERSION} ({size_kb:.1f} KiB) | n_embd={n_embd} n_emo={n_emotions} "
+        f"k_neut=(L10:{uneut_by_layer[10].shape[0]}, L20:{uneut_by_layer[20].shape[0]}, "
+        f"L27:{uneut_by_layer[27].shape[0]}, L39:{uneut_by_layer[39].shape[0]}) "
+        f"champs={N_CHAMPIONS} rpe=L{rpe_layer}({len(rpe_indices)} dims)"
     )
     return 0
 

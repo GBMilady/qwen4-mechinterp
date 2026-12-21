@@ -23,15 +23,79 @@ pub struct NeuralState {
     #[serde(default)]
     pub resid_norm_10: f32,
     #[serde(default)]
+    pub v_20: f32,
+    #[serde(default)]
+    pub a_20: f32,
+    #[serde(default)]
+    pub resid_norm_20: f32,
+    #[serde(default)]
     pub v_27: f32,
     #[serde(default)]
     pub a_27: f32,
     #[serde(default)]
     pub resid_norm_27: f32,
     #[serde(default)]
+    pub v_39: f32,
+    #[serde(default)]
+    pub a_39: f32,
+    #[serde(default)]
+    pub resid_norm_39: f32,
+    #[serde(default)]
     pub top5_l27: Vec<EmotionScore>,
     #[serde(default)]
     pub top5_l10: Vec<EmotionScore>,
+    #[serde(default)]
+    pub top3_l20: Vec<EmotionScore>,
+    #[serde(default)]
+    pub top3_l39: Vec<EmotionScore>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct InnerThoughtMetrics {
+    #[serde(default)]
+    pub v_internal: f32,
+    #[serde(default)]
+    pub a_internal: f32,
+    #[serde(default)]
+    pub v_surface: f32,
+    #[serde(default)]
+    pub a_surface: f32,
+    #[serde(default)]
+    pub suppression_gap: f32,
+    #[serde(default)]
+    pub arousal_damping: f32,
+    #[serde(default)]
+    pub valence_shift: f32,
+    #[serde(default)]
+    pub in_think: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct WorkspaceMetrics {
+    #[serde(default)]
+    pub l21_norms: [f32; 4],
+    #[serde(default)]
+    pub l21_coherence: f32,
+    #[serde(default)]
+    pub l21_ignition: f32,
+    #[serde(default)]
+    pub l39_norms: [f32; 4],
+    #[serde(default)]
+    pub l39_coherence: f32,
+    #[serde(default)]
+    pub c1_share_l39: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RpeMetrics {
+    #[serde(default)]
+    pub layer: u32,
+    #[serde(default)]
+    pub nnz: u32,
+    #[serde(default)]
+    pub value: f32,
+    #[serde(default)]
+    pub delta: f32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -82,6 +146,12 @@ pub struct ChampionsData {
     #[serde(default)]
     pub L21_E041: ExpertSample,
     #[serde(default)]
+    pub L27_E048: ExpertSample,
+    #[serde(default)]
+    pub L27_E101: ExpertSample,
+    #[serde(default)]
+    pub L15_E212: ExpertSample,
+    #[serde(default)]
     pub L14_N403: NeuronSample,
     #[serde(default)]
     pub L14_N490: NeuronSample,
@@ -93,6 +163,12 @@ pub struct ChampionsData {
     pub L28_H26: NeuronSample,
     #[serde(default)]
     pub L14_H09: NeuronSample,
+    #[serde(default)]
+    pub L13_N321: NeuronSample,
+    #[serde(default)]
+    pub L32_N423: NeuronSample,
+    #[serde(default)]
+    pub L10_N277: NeuronSample,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -135,6 +211,12 @@ pub struct TelemetryEvent {
     pub state: NeuralState,
     #[serde(default)]
     pub turbulence: TurbulenceMetrics,
+    #[serde(default)]
+    pub inner_thought: InnerThoughtMetrics,
+    #[serde(default)]
+    pub workspace: WorkspaceMetrics,
+    #[serde(default)]
+    pub rpe: RpeMetrics,
     #[serde(default)]
     pub champions: ChampionsData,
     #[serde(default)]

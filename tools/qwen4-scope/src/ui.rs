@@ -40,9 +40,10 @@ const COL_NULL: Color32 = Color32::from_rgb(208, 120, 255);      // Orchid Viole
 const COL_LEASE: Color32 = Color32::from_rgb(0, 220, 168);       // Bio-Emerald — Consent Lease & Kiroku Live
 const COL_KILL: Color32 = Color32::from_rgb(255, 42, 96);        // Laser Crimson — Hard Kill / Lock / T4 Disarm
 const COL_DECK: Color32 = Color32::from_rgb(76, 154, 255);       // Cobalt Steel — Self-Steering Telemetry & Deck
+const COL_RPE: Color32 = Color32::from_rgb(255, 104, 200);       // Electric Rose — Sparse Dopamine / Value RPE (L18)
 
 const QSA_LAYERS: [usize; 10] = [3, 7, 11, 15, 19, 23, 27, 31, 35, 39];
-const TAP_LAYERS: [usize; 8] = [10, 14, 15, 16, 21, 27, 28, 30];
+const TAP_LAYERS: [usize; 13] = [10, 13, 14, 15, 16, 18, 20, 21, 27, 28, 30, 32, 39];
 
 const PRESET_PROMPTS: &[(&str, &str)] = &[
     (
@@ -73,6 +74,8 @@ enum ChatColorMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CortexTab {
     Spine3D,
+    InnerThought,
+    Workspace,
     Neurons,
 }
 
@@ -88,6 +91,8 @@ struct DetachedWindows {
     oscilloscope: bool,
     steering_telemetry: bool,
     cortex_spine: bool,
+    inner_thought: bool,
+    workspace: bool,
     neuron_rack: bool,
     live_stream: bool,
     steering_deck: bool,
@@ -100,6 +105,8 @@ impl DetachedWindows {
             self.oscilloscope,
             self.steering_telemetry,
             self.cortex_spine,
+            self.inner_thought,
+            self.workspace,
             self.neuron_rack,
             self.live_stream,
             self.steering_deck,
@@ -121,6 +128,7 @@ struct ScopeChannels {
     v10: bool,
     turb: bool,
     entropy: bool,
+    rpe: bool,
 }
 
 impl Default for ScopeChannels {
@@ -131,6 +139,7 @@ impl Default for ScopeChannels {
             v10: false,
             turb: true,
             entropy: true,
+            rpe: true,
         }
     }
 }
@@ -199,8 +208,15 @@ struct VisualSmoother {
     a10: f32,
     turb: f32,
     ent: f32,
-    champ_z: [f32; 9],
-    champ_peak: [f32; 9],
+    supp_gap: f32,
+    aro_damp: f32,
+    val_shift: f32,
+    l21_coh: f32,
+    l39_coh: f32,
+    rpe_val: f32,
+    rpe_delta: f32,
+    champ_z: [f32; 15],
+    champ_peak: [f32; 15],
 }
 
 impl VisualSmoother {
@@ -209,12 +225,18 @@ impl VisualSmoother {
             ev.champions.L21_E190.z,
             ev.champions.L16_E069.z,
             ev.champions.L21_E041.z,
+            ev.champions.L27_E048.z,
+            ev.champions.L27_E101.z,
+            ev.champions.L15_E212.z,
             ev.champions.L14_N403.z,
             ev.champions.L14_N490.z,
             ev.champions.L15_N071.z,
             ev.champions.L30_N128.z,
             ev.champions.L28_H26.z,
             ev.champions.L14_H09.z,
+            ev.champions.L13_N321.z,
+            ev.champions.L32_N423.z,
+            ev.champions.L10_N277.z,
         ];
         if !self.initialized {
             self.v27 = ev.state.v_27;
@@ -223,6 +245,13 @@ impl VisualSmoother {
             self.a10 = ev.state.a_10;
             self.turb = ev.turbulence.index;
             self.ent = ev.turbulence.entropy_bits;
+            self.supp_gap = ev.inner_thought.suppression_gap;
+            self.aro_damp = ev.inner_thought.arousal_damping;
+            self.val_shift = ev.inner_thought.valence_shift;
+            self.l21_coh = ev.workspace.l21_coherence;
+            self.l39_coh = ev.workspace.l39_coherence;
+            self.rpe_val = ev.rpe.value;
+            self.rpe_delta = ev.rpe.delta;
             self.champ_z = target_z;
             self.champ_peak = target_z;
             self.initialized = true;
@@ -236,7 +265,14 @@ impl VisualSmoother {
         self.a10 += (ev.state.a_10 - self.a10) * k;
         self.turb += (ev.turbulence.index - self.turb) * k;
         self.ent += (ev.turbulence.entropy_bits - self.ent) * k;
-        for i in 0..9 {
+        self.supp_gap += (ev.inner_thought.suppression_gap - self.supp_gap) * k;
+        self.aro_damp += (ev.inner_thought.arousal_damping - self.aro_damp) * k;
+        self.val_shift += (ev.inner_thought.valence_shift - self.val_shift) * k;
+        self.l21_coh += (ev.workspace.l21_coherence - self.l21_coh) * k;
+        self.l39_coh += (ev.workspace.l39_coherence - self.l39_coh) * k;
+        self.rpe_val += (ev.rpe.value - self.rpe_val) * k;
+        self.rpe_delta += (ev.rpe.delta - self.rpe_delta) * k;
+        for i in 0..15 {
             self.champ_z[i] += (target_z[i] - self.champ_z[i]) * k;
             if self.champ_z[i].abs() > self.champ_peak[i].abs() {
                 self.champ_peak[i] = self.champ_z[i];
@@ -760,6 +796,7 @@ impl Qwen4ScopeApp {
             if tactical_btn(ui, pop_lbl, COL_DECK, is_external, None).clicked() {
                 self.detached.oscilloscope = !is_external;
             }
+            channel_toggle(ui, &mut self.channels.rpe, "RPE", COL_RPE);
             channel_toggle(ui, &mut self.channels.entropy, "BITS", COL_ENTROPY);
             channel_toggle(ui, &mut self.channels.turb, "TURB", COL_TURB);
             channel_toggle(ui, &mut self.channels.v10, "L10", COL_L10);
@@ -1234,6 +1271,74 @@ impl Qwen4ScopeApp {
             }
         }
 
+        if self.detached.inner_thought {
+            let mut keep = true;
+            ctx.show_viewport_immediate(
+                ViewportId::from_hash_of("qwen4_vp_inner_thought"),
+                ViewportBuilder::default()
+                    .with_title("QWEN4-SCOPE // 04B · Unspoken Inner-Thought (L10/L20 vs L39 Surface)")
+                    .with_inner_size([920.0, 420.0])
+                    .with_min_inner_size([600.0, 280.0]),
+                |vctx, _| {
+                    if vctx.input(|i| i.viewport().close_requested()) {
+                        keep = false;
+                    }
+                    egui::CentralPanel::default()
+                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
+                        .show(vctx, |ui| {
+                            let sz = ui.available_size();
+                            exact_cyber_panel(ui, sz, COL_L10, |ui| {
+                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                                panel_title_bar(ui, "04B // UNSPOKEN INNER-THOUGHT (INTERNAL L10/L20 vs SURFACE L39)", COL_L10, |ui| {
+                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
+                                        keep = false;
+                                    }
+                                });
+                                let bh = ui.available_height().max(160.0);
+                                draw_inner_thought_panel(ui, snap.latest.as_ref(), &self.smoother, snap.pulse, bh);
+                            });
+                        });
+                },
+            );
+            if !keep {
+                self.detached.inner_thought = false;
+            }
+        }
+
+        if self.detached.workspace {
+            let mut keep = true;
+            ctx.show_viewport_immediate(
+                ViewportId::from_hash_of("qwen4_vp_workspace"),
+                ViewportBuilder::default()
+                    .with_title("QWEN4-SCOPE // 04C · Global Workspace (HC C0..C3) & Sparse Dopamine RPE")
+                    .with_inner_size([920.0, 420.0])
+                    .with_min_inner_size([600.0, 280.0]),
+                |vctx, _| {
+                    if vctx.input(|i| i.viewport().close_requested()) {
+                        keep = false;
+                    }
+                    egui::CentralPanel::default()
+                        .frame(Frame::new().fill(BG_VOID).corner_radius(CornerRadius::ZERO).inner_margin(Margin::same(10)))
+                        .show(vctx, |ui| {
+                            let sz = ui.available_size();
+                            exact_cyber_panel(ui, sz, COL_RPE, |ui| {
+                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                                panel_title_bar(ui, "04C // GLOBAL WORKSPACE (HC C0..C3) & SPARSE DOPAMINE RPE", COL_RPE, |ui| {
+                                    if tactical_btn(ui, "↙ DOCK", COL_DECK, true, None).clicked() {
+                                        keep = false;
+                                    }
+                                });
+                                let bh = ui.available_height().max(160.0);
+                                draw_global_workspace_panel(ui, snap.latest.as_ref(), &self.smoother, &snap.wave, snap.pulse, bh);
+                            });
+                        });
+                },
+            );
+            if !keep {
+                self.detached.workspace = false;
+            }
+        }
+
         if self.detached.neuron_rack {
             let mut keep = true;
             ctx.show_viewport_immediate(
@@ -1414,10 +1519,22 @@ impl eframe::App for Qwen4ScopeApp {
         }
 
         // Auto-select remaining docked tab if the active tab gets popped out
-        if self.cortex_tab == CortexTab::Spine3D && self.detached.cortex_spine && !self.detached.neuron_rack {
-            self.cortex_tab = CortexTab::Neurons;
-        } else if self.cortex_tab == CortexTab::Neurons && self.detached.neuron_rack && !self.detached.cortex_spine {
-            self.cortex_tab = CortexTab::Spine3D;
+        let cortex_tab_detached = match self.cortex_tab {
+            CortexTab::Spine3D => self.detached.cortex_spine,
+            CortexTab::InnerThought => self.detached.inner_thought,
+            CortexTab::Workspace => self.detached.workspace,
+            CortexTab::Neurons => self.detached.neuron_rack,
+        };
+        if cortex_tab_detached {
+            if !self.detached.cortex_spine {
+                self.cortex_tab = CortexTab::Spine3D;
+            } else if !self.detached.inner_thought {
+                self.cortex_tab = CortexTab::InnerThought;
+            } else if !self.detached.workspace {
+                self.cortex_tab = CortexTab::Workspace;
+            } else if !self.detached.neuron_rack {
+                self.cortex_tab = CortexTab::Neurons;
+            }
         }
         if self.right_tab == RightTab::LiveStream && self.detached.live_stream && !self.detached.steering_deck {
             self.right_tab = RightTab::SteeringDeck;
@@ -1525,12 +1642,14 @@ impl eframe::App for Qwen4ScopeApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
                                 ui.label(RichText::new("MULTI-WINDOW WORKSPACE:").font(display_font(12.5)).color(COL_AROUSAL));
-                                let toggles: [(&str, Color32, bool); 7] = [
+                                let toggles: [(&str, Color32, bool); 9] = [
                                     ("01 · 3D MANIFOLD", COL_VALENCE, self.detached.manifold),
                                     ("02 · OSCILLOSCOPE", COL_TURB, self.detached.oscilloscope),
                                     ("03 · SELF-STEERING", COL_DECK, self.detached.steering_telemetry),
                                     ("04A · 3D SPINE", COL_AROUSAL, self.detached.cortex_spine),
-                                    ("04B · NEURON RACK", COL_ENTROPY, self.detached.neuron_rack),
+                                    ("04B · INNER THOUGHT", COL_L10, self.detached.inner_thought),
+                                    ("04C · WORKSPACE/RPE", COL_RPE, self.detached.workspace),
+                                    ("04D · 15 CHAMPIONS", COL_ENTROPY, self.detached.neuron_rack),
                                     ("05A · LIVE STREAM", COL_LEASE, self.detached.live_stream),
                                     ("05B · STEERING DECK", COL_NULL, self.detached.steering_deck),
                                 ];
@@ -1542,8 +1661,10 @@ impl eframe::App for Qwen4ScopeApp {
                                             1 => self.detached.oscilloscope = !self.detached.oscilloscope,
                                             2 => self.detached.steering_telemetry = !self.detached.steering_telemetry,
                                             3 => self.detached.cortex_spine = !self.detached.cortex_spine,
-                                            4 => self.detached.neuron_rack = !self.detached.neuron_rack,
-                                            5 => self.detached.live_stream = !self.detached.live_stream,
+                                            4 => self.detached.inner_thought = !self.detached.inner_thought,
+                                            5 => self.detached.workspace = !self.detached.workspace,
+                                            6 => self.detached.neuron_rack = !self.detached.neuron_rack,
+                                            7 => self.detached.live_stream = !self.detached.live_stream,
                                             _ => self.detached.steering_deck = !self.detached.steering_deck,
                                         }
                                     }
@@ -1628,7 +1749,10 @@ impl eframe::App for Qwen4ScopeApp {
         let has_r1_right = has_r1_scope || has_r1_steer;
         let has_row1 = has_r1_left || has_r1_right;
 
-        let has_r2_left = !self.detached.cortex_spine || !self.detached.neuron_rack;
+        let has_r2_left = !self.detached.cortex_spine
+            || !self.detached.inner_thought
+            || !self.detached.workspace
+            || !self.detached.neuron_rack;
         let has_r2_right = !self.detached.live_stream || !self.detached.steering_deck;
         let has_row2 = self.bottom_drawer_open && (has_r2_left || has_r2_right);
 
@@ -1761,27 +1885,41 @@ impl eframe::App for Qwen4ScopeApp {
                         if has_r2_left {
                             let c_accent = match self.cortex_tab {
                                 CortexTab::Spine3D => COL_AROUSAL,
+                                CortexTab::InnerThought => COL_L10,
+                                CortexTab::Workspace => COL_RPE,
                                 CortexTab::Neurons => COL_ENTROPY,
                             };
                             exact_cyber_panel(ui, Vec2::new(r2_lw, row2_h), c_accent, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                panel_title_bar(ui, "04 // CORTEX ARCHITECTURE", c_accent, |ui| {
+                                ui.spacing_mut().item_spacing = Vec2::new(5.0, 6.0);
+                                panel_title_bar(ui, "04 // CORTEX", c_accent, |ui| {
                                     if tactical_btn(ui, "↗ POP OUT", COL_DECK, false, None)
                                         .on_hover_text("Detach the active tab into its own independent native macOS window.")
                                         .clicked()
                                     {
                                         match self.cortex_tab {
                                             CortexTab::Spine3D => self.detached.cortex_spine = true,
+                                            CortexTab::InnerThought => self.detached.inner_thought = true,
+                                            CortexTab::Workspace => self.detached.workspace = true,
                                             CortexTab::Neurons => self.detached.neuron_rack = true,
                                         }
                                     }
                                     if !self.detached.neuron_rack {
-                                        if tactical_btn(ui, "NEURON & MoE RACK", COL_ENTROPY, self.cortex_tab == CortexTab::Neurons, None).clicked() {
+                                        if tactical_btn(ui, "15 CHAMPIONS", COL_ENTROPY, self.cortex_tab == CortexTab::Neurons, None).clicked() {
                                             self.cortex_tab = CortexTab::Neurons;
                                         }
                                     }
+                                    if !self.detached.workspace {
+                                        if tactical_btn(ui, "WORKSPACE / RPE", COL_RPE, self.cortex_tab == CortexTab::Workspace, None).clicked() {
+                                            self.cortex_tab = CortexTab::Workspace;
+                                        }
+                                    }
+                                    if !self.detached.inner_thought {
+                                        if tactical_btn(ui, "INNER THOUGHT", COL_L10, self.cortex_tab == CortexTab::InnerThought, None).clicked() {
+                                            self.cortex_tab = CortexTab::InnerThought;
+                                        }
+                                    }
                                     if !self.detached.cortex_spine {
-                                        if tactical_btn(ui, "3D 40-LAYER SPINE", COL_AROUSAL, self.cortex_tab == CortexTab::Spine3D, None).clicked() {
+                                        if tactical_btn(ui, "3D SPINE", COL_AROUSAL, self.cortex_tab == CortexTab::Spine3D, None).clicked() {
                                             self.cortex_tab = CortexTab::Spine3D;
                                         }
                                     }
@@ -1796,6 +1934,25 @@ impl eframe::App for Qwen4ScopeApp {
                                             &snap.steering,
                                             snap.pulse,
                                             Vec2::new(ui.available_width(), body_h),
+                                        );
+                                    }
+                                    CortexTab::InnerThought if !self.detached.inner_thought => {
+                                        draw_inner_thought_panel(
+                                            ui,
+                                            snap.latest.as_ref(),
+                                            &self.smoother,
+                                            snap.pulse,
+                                            body_h,
+                                        );
+                                    }
+                                    CortexTab::Workspace if !self.detached.workspace => {
+                                        draw_global_workspace_panel(
+                                            ui,
+                                            snap.latest.as_ref(),
+                                            &self.smoother,
+                                            &snap.wave,
+                                            snap.pulse,
+                                            body_h,
                                         );
                                     }
                                     _ => {
@@ -2781,9 +2938,19 @@ fn draw_compact_future_oscilloscope(
         Pos2::new(rect.right() - pad_r, rect.bottom() - pad_b),
     );
 
-    let b1_h = (inner.height() * 0.52).floor();
-    let r1 = Rect::from_min_max(inner.min, Pos2::new(inner.right(), inner.top() + b1_h - 3.0));
-    let r2 = Rect::from_min_max(Pos2::new(inner.left(), inner.top() + b1_h + 3.0), inner.max);
+    let (r1, r2, r3_opt) = if ch.rpe {
+        let b1_h = (inner.height() * 0.38).floor();
+        let b2_h = (inner.height() * 0.34).floor();
+        let r1 = Rect::from_min_max(inner.min, Pos2::new(inner.right(), inner.top() + b1_h - 2.0));
+        let r2 = Rect::from_min_max(Pos2::new(inner.left(), inner.top() + b1_h + 2.0), Pos2::new(inner.right(), inner.top() + b1_h + b2_h - 2.0));
+        let r3 = Rect::from_min_max(Pos2::new(inner.left(), inner.top() + b1_h + b2_h + 2.0), inner.max);
+        (r1, r2, Some(r3))
+    } else {
+        let b1_h = (inner.height() * 0.52).floor();
+        let r1 = Rect::from_min_max(inner.min, Pos2::new(inner.right(), inner.top() + b1_h - 3.0));
+        let r2 = Rect::from_min_max(Pos2::new(inner.left(), inner.top() + b1_h + 3.0), inner.max);
+        (r1, r2, None)
+    };
 
     let divs = 10usize;
     for d in 0..=divs {
@@ -2800,7 +2967,7 @@ fn draw_compact_future_oscilloscope(
         }
     }
 
-    for tr in [r1, r2] {
+    for tr in [Some(r1), Some(r2), r3_opt].into_iter().flatten() {
         p.rect_stroke(tr, CornerRadius::ZERO, Stroke::new(0.95_f32, BORDER), StrokeKind::Inside);
         for k in 1..4 {
             let ty = tr.top() + tr.height() * (k as f32 / 4.0);
@@ -2809,6 +2976,9 @@ fn draw_compact_future_oscilloscope(
         }
     }
     p.line_segment([Pos2::new(r1.left(), r1.center().y), Pos2::new(r1.right(), r1.center().y)], Stroke::new(1.0_f32, BORDER_HI));
+    if let Some(r3) = r3_opt {
+        p.line_segment([Pos2::new(r3.left(), r3.center().y), Pos2::new(r3.right(), r3.center().y)], Stroke::new(0.9_f32, BORDER_HI));
+    }
 
     if wave.len() < 2 {
         p.text(inner.center(), Align2::CENTER_CENTER, "ACQUIRING TELEMETRY SIGNAL...", display_font(14.0), TEXT_MID);
@@ -2820,6 +2990,8 @@ fn draw_compact_future_oscilloscope(
     let max_turb = wave.iter().map(|e| e.turbulence.index).fold(1.6_f32, f32::max);
     let max_vel = wave.iter().map(|e| e.turbulence.vel_va).fold(0.14_f32, f32::max);
     let max_ent = wave.iter().map(|e| e.turbulence.entropy_bits).fold(4.2_f32, f32::max);
+    let max_rpe_v = wave.iter().map(|e| e.rpe.value.abs()).fold(0.45_f32, f32::max);
+    let max_rpe_d = wave.iter().map(|e| e.rpe.delta.abs()).fold(0.22_f32, f32::max);
     let x_at = |i: usize| -> f32 { inner.left() + (i as f32 / (n - 1).max(1) as f32) * inner.width() };
 
     let mut pts_v = Vec::with_capacity(n);
@@ -2827,6 +2999,7 @@ fn draw_compact_future_oscilloscope(
     let mut pts_v10 = Vec::with_capacity(n);
     let mut pts_t = Vec::with_capacity(n);
     let mut pts_h = Vec::with_capacity(n);
+    let mut pts_rpe = Vec::with_capacity(n);
 
     let bar_w = (inner.width() / n as f32).clamp(1.2, 5.0);
     for (i, ev) in wave.iter().enumerate() {
@@ -2836,6 +3009,20 @@ fn draw_compact_future_oscilloscope(
         pts_v10.push(Pos2::new(x, r1.center().y - (ev.state.v_10 / max_va).clamp(-1.0, 1.0) * (r1.height() * 0.42)));
         pts_t.push(Pos2::new(x, r2.bottom() - 6.0 - (ev.turbulence.index / max_turb).clamp(0.0, 1.0) * (r2.height() * 0.76)));
         pts_h.push(Pos2::new(x, r2.bottom() - 6.0 - (ev.turbulence.entropy_bits / max_ent).clamp(0.0, 1.0) * (r2.height() * 0.76)));
+
+        if let Some(r3) = r3_opt {
+            pts_rpe.push(Pos2::new(x, r3.center().y - (ev.rpe.value / max_rpe_v).clamp(-1.0, 1.0) * (r3.height() * 0.40)));
+            let dh = (ev.rpe.delta / max_rpe_d).clamp(-1.0, 1.0) * (r3.height() * 0.44);
+            if dh.abs() > 0.8 {
+                let dcol = if dh >= 0.0 {
+                    Color32::from_rgba_unmultiplied(COL_ENTROPY.r(), COL_ENTROPY.g(), COL_ENTROPY.b(), 125)
+                } else {
+                    Color32::from_rgba_unmultiplied(COL_KILL.r(), COL_KILL.g(), COL_KILL.b(), 135)
+                };
+                let (y0, y1) = if dh >= 0.0 { (r3.center().y - dh, r3.center().y) } else { (r3.center().y, r3.center().y - dh) };
+                p.rect_filled(Rect::from_min_max(Pos2::new(x - bar_w * 0.34, y0), Pos2::new(x + bar_w * 0.34, y1)), CornerRadius::ZERO, dcol);
+            }
+        }
 
         if ev.steering.active {
             let sc = if ev.steering.label.to_ascii_lowercase().contains("null") {
@@ -2907,15 +3094,25 @@ fn draw_compact_future_oscilloscope(
         p.add(Shape::line(st, Stroke::new(2.0_f32, COL_TURB)));
         p.rect_filled(Rect::from_center_size(*pts_t.last().unwrap(), Vec2::splat(5.5)), CornerRadius::ZERO, COL_TURB);
     }
+    if r3_opt.is_some() && pts_rpe.len() >= 2 {
+        let sr = catmull_rom(&pts_rpe, 2);
+        p.add(Shape::line(sr.clone(), Stroke::new(3.8_f32, Color32::from_rgba_unmultiplied(COL_RPE.r(), COL_RPE.g(), COL_RPE.b(), 42))));
+        p.add(Shape::line(sr, Stroke::new(1.7_f32, COL_RPE)));
+        p.rect_filled(Rect::from_center_size(*pts_rpe.last().unwrap(), Vec2::splat(5.0)), CornerRadius::ZERO, COL_RPE);
+    }
 
     // Backed high-contrast band title badges (drawn ON TOP of traces so never obscured!)
-    for (tr, tag, accent) in [
+    let mut band_tags = vec![
         (r1, "CH1 // AFFECT (V · A · L10)", COL_VALENCE),
         (r2, "CH2 // TURBULENCE · ENTROPY · E190", COL_TURB),
-    ] {
+    ];
+    if let Some(r3) = r3_opt {
+        band_tags.push((r3, "CH3 // DOPAMINE RPE · L18 (29 DIMS: V_t & δ_t)", COL_RPE));
+    }
+    for (tr, tag, accent) in band_tags {
         let tw = tag.len() as f32 * 6.4 + 12.0;
-        let br = Rect::from_min_size(Pos2::new(tr.left() + 5.0, tr.top() + 4.0), Vec2::new(tw, 16.0));
-        p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, 215));
+        let br = Rect::from_min_size(Pos2::new(tr.left() + 5.0, tr.top() + 3.0), Vec2::new(tw, 15.5));
+        p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, 218));
         p.text(Pos2::new(br.left() + 6.0, br.center().y), Align2::LEFT_CENTER, tag, mono_font(10.5), accent);
     }
 
@@ -2950,6 +3147,7 @@ fn draw_compact_future_oscilloscope(
         ("ARO", format!("{:+.2}", last.state.a_27), COL_AROUSAL),
         ("TRB", format!("{:.2}", last.turbulence.index), COL_TURB),
         ("ENT", format!("{:.2}b", last.turbulence.entropy_bits), COL_ENTROPY),
+        ("RPEδ", format!("{:+.2}", last.rpe.delta), COL_RPE),
         ("E190", if last.champions.L21_E190.in_top8 { "FIRE" } else { "IDLE" }.into(), COL_LEASE),
     ];
     let rh = bay.height() / readouts.len() as f32;
@@ -2959,9 +3157,9 @@ fn draw_compact_future_oscilloscope(
             let ly = bay.top() + idx as f32 * rh;
             p.line_segment([Pos2::new(bay.left() + 4.0, ly), Pos2::new(bay.right() - 4.0, ly)], Stroke::new(0.7_f32, GRID_DIM));
         }
-        p.rect_filled(Rect::from_center_size(Pos2::new(bay.left() + 7.0, cy), Vec2::splat(5.0)), CornerRadius::ZERO, *col);
-        p.text(Pos2::new(bay.left() + 14.0, cy), Align2::LEFT_CENTER, *k, mono_font(10.6), TEXT_MID);
-        p.text(Pos2::new(bay.right() - 6.0, cy), Align2::RIGHT_CENTER, v, display_font(13.0), *col);
+        p.rect_filled(Rect::from_center_size(Pos2::new(bay.left() + 7.0, cy), Vec2::splat(4.5)), CornerRadius::ZERO, *col);
+        p.text(Pos2::new(bay.left() + 14.0, cy), Align2::LEFT_CENTER, *k, mono_font(10.5), TEXT_MID);
+        p.text(Pos2::new(bay.right() - 6.0, cy), Align2::RIGHT_CENTER, v, display_font(12.2), *col);
     }
 
     if let Some(hp) = resp.hover_pos() {
@@ -2973,15 +3171,15 @@ fn draw_compact_future_oscilloscope(
             p.line_segment([Pos2::new(sx, inner.top()), Pos2::new(sx, inner.bottom())], Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(245, 250, 255, 175)));
             let top_e = sev.state.top5_l27.first().map(|e| e.emotion.as_str()).unwrap_or("--");
             let info = format!(
-                "#{}: {:?}  |  {}  |  V{:+.2} A{:+.2} T{:.2} H{:.2}b",
-                sev.n_gen, sev.token, top_e.to_ascii_uppercase(), sev.state.v_27, sev.state.a_27, sev.turbulence.index, sev.turbulence.entropy_bits
+                "#{}: {:?}  |  {}  |  V{:+.2} A{:+.2} T{:.2} H{:.2}b  RPE {:+.2} (δ{:+.2})",
+                sev.n_gen, sev.token, top_e.to_ascii_uppercase(), sev.state.v_27, sev.state.a_27, sev.turbulence.index, sev.turbulence.entropy_bits, sev.rpe.value, sev.rpe.delta
             );
-            let bw = 390.0_f32.min(inner.width() - 10.0);
+            let bw = 460.0_f32.min(inner.width() - 10.0);
             let bx = (sx + 8.0).min(inner.right() - bw).max(inner.left() + 4.0);
             let br = Rect::from_min_size(Pos2::new(bx, inner.top() + 3.0), Vec2::new(bw, 21.0));
             p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(4, 7, 14, 248));
             p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(1.2_f32, COL_VALENCE), StrokeKind::Inside);
-            p.text(br.center(), Align2::CENTER_CENTER, info, mono_font(10.8), TEXT_HI);
+            p.text(br.center(), Align2::CENTER_CENTER, info, mono_font(10.6), TEXT_HI);
         }
     }
 }
@@ -3324,7 +3522,7 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     for (col, lbl) in [
         (COL_DECK, "GDN (30)"),
         (COL_NULL, "QSA (10)"),
-        (COL_ENTROPY, "LIVE TAP (8)"),
+        (COL_ENTROPY, "LIVE TAP (13)"),
         (COL_AROUSAL, "179-EMO RIDGE"),
     ] {
         p.rect_filled(Rect::from_center_size(Pos2::new(lx + 4.0, ly), Vec2::splat(7.0)), CornerRadius::ZERO, col);
@@ -3349,6 +3547,308 @@ fn draw_3d_cortex_spine(ui: &mut egui::Ui, atlas: &AtlasData, steering: &Steerin
     }
 }
 
+/// Unspoken Inner-Thought Circuitry Panel (Internal L10/L20 vs Surface L39 + Dampeners & Silent Internal)
+fn draw_inner_thought_panel(
+    ui: &mut egui::Ui,
+    latest: Option<&TelemetryEvent>,
+    smoother: &VisualSmoother,
+    pulse: f32,
+    body_h: f32,
+) {
+    let full_w = ui.available_width().floor();
+    let gap = 10.0_f32;
+    let left_w = ((full_w - gap) * 0.48).floor();
+    let right_w = (full_w - gap - left_w).floor();
+
+    let it = latest.map(|e| &e.inner_thought);
+    let in_think = it.map(|x| x.in_think).unwrap_or(false);
+    let top_l20 = latest.and_then(|e| e.state.top3_l20.first()).map(|x| (x.emotion.as_str(), x.score));
+    let top_l39 = latest.and_then(|e| e.state.top3_l39.first()).map(|x| (x.emotion.as_str(), x.score));
+
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+
+        // LEFT: Internal (L10/L20) vs Surface (L39) Live Divergence & Suppression Gauge
+        let (l_rect, _) = ui.allocate_exact_size(Vec2::new(left_w, body_h), Sense::hover());
+        let p = ui.painter_at(l_rect);
+        p.rect_filled(l_rect, CornerRadius::ZERO, BG_WELL);
+        p.rect_stroke(l_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let x0 = l_rect.left() + 10.0;
+        let x1 = l_rect.right() - 10.0;
+        let mut y = l_rect.top() + 8.0;
+
+        // Mode Badge: <THINK> Inner Stream vs Spoken Surface Token
+        let (mode_lbl, mode_col) = if in_think {
+            ("◆ INSIDE <THINK> STREAM", COL_L10)
+        } else {
+            ("▸ SPOKEN SURFACE OUTPUT", COL_LEASE)
+        };
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "INTERNAL vs SURFACE", display_font(13.2), TEXT_HI);
+        let badge_w = 166.0_f32.min((x1 - x0) * 0.55);
+        let br = Rect::from_min_size(Pos2::new(x1 - badge_w, y - 1.0), Vec2::new(badge_w, 18.0));
+        p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(mode_col.r(), mode_col.g(), mode_col.b(), if in_think { (30.0 + pulse * 25.0) as u8 } else { 22 }));
+        p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(0.9_f32, mode_col), StrokeKind::Inside);
+        p.text(br.center(), Align2::CENTER_CENTER, mode_lbl, mono_font(10.5), mode_col);
+        y += 24.0;
+
+        // Side-by-side Internal L20 Card & Surface L39 Card
+        let card_gap = 8.0;
+        let cw = ((x1 - x0 - card_gap) * 0.5).floor();
+        let ch = 64.0_f32;
+        let c_int = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(cw, ch));
+        let c_sur = Rect::from_min_size(Pos2::new(x0 + cw + card_gap, y), Vec2::new(cw, ch));
+
+        let v_int = it.map(|x| x.v_internal).unwrap_or(0.0);
+        let a_int = it.map(|x| x.a_internal).unwrap_or(0.0);
+        let v_sur = it.map(|x| x.v_surface).unwrap_or(0.0);
+        let a_sur = it.map(|x| x.a_surface).unwrap_or(0.0);
+
+        for (cr, hdr, emo_pair, v, a, accent) in [
+            (c_int, "INTERNAL (L10/L20)", top_l20, v_int, a_int, COL_L10),
+            (c_sur, "SURFACE (L39 OUT)", top_l39, v_sur, a_sur, COL_LEASE),
+        ] {
+            p.rect_filled(cr, CornerRadius::ZERO, BG_CTRL);
+            p.rect_stroke(cr, CornerRadius::ZERO, Stroke::new(0.95_f32, accent), StrokeKind::Inside);
+            p.rect_filled(Rect::from_min_max(cr.left_top(), Pos2::new(cr.left() + 3.5, cr.bottom())), CornerRadius::ZERO, accent);
+            p.text(Pos2::new(cr.left() + 9.0, cr.top() + 5.0), Align2::LEFT_TOP, hdr, mono_font(10.5), accent);
+            let emo_txt = emo_pair
+                .map(|(n, s)| format!("{} ({:+.2})", n.to_ascii_uppercase(), s))
+                .unwrap_or_else(|| "--".into());
+            p.text(Pos2::new(cr.left() + 9.0, cr.top() + 22.0), Align2::LEFT_TOP, emo_txt, display_font(13.5), TEXT_HI);
+            p.text(Pos2::new(cr.left() + 9.0, cr.bottom() - 6.0), Align2::LEFT_BOTTOM, format!("V {:+.2}   A {:+.2}", v, a), mono_font(11.0), TEXT_MID);
+        }
+        y += ch + 10.0;
+
+        // Prominent Suppression Gap Meter (||VA_internal - VA_surface||)
+        let gap_val = smoother.supp_gap;
+        let gap_col = if gap_val > 0.45 { COL_TURB } else if gap_val > 0.25 { COL_AROUSAL } else { COL_LEASE };
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, format!("SUPPRESSION GAP  {gap_val:.3}"), display_font(12.6), gap_col);
+        p.text(
+            Pos2::new(x1, y + 1.0),
+            Align2::RIGHT_TOP,
+            format!("ARO DAMP {:+.2}  ·  VAL SHIFT {:+.2}", smoother.aro_damp, smoother.val_shift),
+            mono_font(10.8),
+            TEXT_MID,
+        );
+        y += 18.0;
+
+        let segs = 28usize;
+        let bar_r = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, (y + 14.0).min(l_rect.bottom() - 8.0)));
+        let sw = bar_r.width() / segs as f32;
+        let lit_n = ((gap_val / 0.70).clamp(0.0, 1.0) * segs as f32).round() as usize;
+        for i in 0..segs {
+            let sx0 = bar_r.left() + i as f32 * sw + 0.8;
+            let sx1 = (sx0 + sw - 1.8).max(sx0 + 1.0);
+            let sr = Rect::from_min_max(Pos2::new(sx0, bar_r.top()), Pos2::new(sx1, bar_r.bottom()));
+            let col = if i < lit_n {
+                let f = i as f32 / segs as f32;
+                if f > 0.65 { COL_TURB } else if f > 0.35 { COL_AROUSAL } else { COL_L10 }
+            } else {
+                Color32::from_rgb(16, 25, 40)
+            };
+            p.rect_filled(sr, CornerRadius::ZERO, col);
+        }
+
+        ui.add_space(gap);
+
+        // RIGHT: Verified Homeostatic Dampeners & Silent Internal Neurons
+        let (r_rect, _) = ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
+        let rp = ui.painter_at(r_rect);
+        rp.rect_filled(r_rect, CornerRadius::ZERO, BG_WELL);
+        rp.rect_stroke(r_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let rx0 = r_rect.left() + 10.0;
+        let rx1 = r_rect.right() - 10.0;
+        let mut ry = r_rect.top() + 8.0;
+
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "HOMEOSTATIC DAMPENERS & SILENT INTERNAL CIRCUITRY", display_font(12.8), COL_AROUSAL);
+        ry += 22.0;
+
+        let ch_data = latest.map(|e| &e.champions);
+        let meters: [(&str, &str, usize, f32, Color32); 4] = [
+            ("L13·N321  Dampener #1", "read -0.24 / write +0.29", 12, ch_data.map(|c| c.L13_N321.val).unwrap_or(0.0), COL_AROUSAL),
+            ("L15·N071  QSA Dampener", "dyn -1.89 / write +0.13", 8, ch_data.map(|c| c.L15_N071.val).unwrap_or(0.0), COL_NULL),
+            ("L32·N423  Late Dampener", "dyn +1.05 / write -0.12", 13, ch_data.map(|c| c.L32_N423.val).unwrap_or(0.0), COL_TURB),
+            ("L10·N277  Silent Internal", "dyn -1.92 / write 0.0001", 14, ch_data.map(|c| c.L10_N277.val).unwrap_or(0.0), COL_L10),
+        ];
+
+        let row_step = ((r_rect.bottom() - ry - 8.0) / 4.0).clamp(28.0, 44.0);
+        for (title, note, z_idx, raw_v, accent) in meters {
+            let z = smoother.champ_z[z_idx];
+            rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, title, mono_font(11.4), TEXT_HI);
+            rp.text(Pos2::new(rx1, ry), Align2::RIGHT_TOP, format!("{z:+5.2}σ  ({raw_v:+.3})  ·  {note}"), mono_font(10.5), TEXT_MID);
+            let mr = Rect::from_min_max(Pos2::new(rx0, ry + 16.0), Pos2::new(rx1, ry + 26.0));
+            rp.rect_filled(mr, CornerRadius::ZERO, BG_CTRL);
+            rp.rect_stroke(mr, CornerRadius::ZERO, Stroke::new(0.8_f32, BORDER), StrokeKind::Inside);
+            let mid_x = mr.center().x;
+            rp.line_segment([Pos2::new(mid_x, mr.top()), Pos2::new(mid_x, mr.bottom())], Stroke::new(1.0_f32, BORDER_HI));
+            let frac = (z / 3.0).clamp(-1.0, 1.0) * (mr.width() * 0.48);
+            if frac.abs() > 1.0 {
+                let (bx0, bx1) = if frac >= 0.0 { (mid_x, mid_x + frac) } else { (mid_x + frac, mid_x) };
+                rp.rect_filled(
+                    Rect::from_min_max(Pos2::new(bx0, mr.top() + 1.5), Pos2::new(bx1, mr.bottom() - 1.5)),
+                    CornerRadius::ZERO,
+                    if frac >= 0.0 { accent } else { COL_KILL },
+                );
+            }
+            ry += row_step;
+        }
+    });
+}
+
+/// Global Workspace (4-Stream HC C0..C3 Broadcast Highway & L21 Ignition) + Sparse Dopamine RPE (L18)
+fn draw_global_workspace_panel(
+    ui: &mut egui::Ui,
+    latest: Option<&TelemetryEvent>,
+    smoother: &VisualSmoother,
+    wave: &[TelemetryEvent],
+    pulse: f32,
+    body_h: f32,
+) {
+    let full_w = ui.available_width().floor();
+    let gap = 10.0_f32;
+    let left_w = ((full_w - gap) * 0.54).floor();
+    let right_w = (full_w - gap - left_w).floor();
+
+    let ws = latest.map(|e| &e.workspace);
+    let rpe = latest.map(|e| &e.rpe);
+
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+
+        // LEFT: 4-Stream HC C0..C3 Norms & Live Coherence (L21 Ignition Spike & L39 QSA Global Sync)
+        let (l_rect, _) = ui.allocate_exact_size(Vec2::new(left_w, body_h), Sense::hover());
+        let p = ui.painter_at(l_rect);
+        p.rect_filled(l_rect, CornerRadius::ZERO, BG_WELL);
+        p.rect_stroke(l_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let x0 = l_rect.left() + 10.0;
+        let x1 = l_rect.right() - 10.0;
+        let mut y = l_rect.top() + 8.0;
+
+        let l21_ig = ws.map(|w| w.l21_ignition).unwrap_or(0.0);
+        let ignited = l21_ig > 1.08;
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "GLOBAL WORKSPACE · 4-STREAM HC (C0..C3)", display_font(13.0), COL_VALENCE);
+        let ig_col = if ignited { COL_AROUSAL } else { TEXT_MID };
+        let ig_txt = if ignited { format!("◆ L21 IGNITION ({l21_ig:.2}×)") } else { format!("L21 IGNITION: {l21_ig:.2}×") };
+        let ig_r = Rect::from_min_size(Pos2::new(x1 - 160.0, y - 1.0), Vec2::new(160.0, 18.0));
+        p.rect_filled(ig_r, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(ig_col.r(), ig_col.g(), ig_col.b(), if ignited { (34.0 + pulse * 34.0) as u8 } else { 18 }));
+        p.rect_stroke(ig_r, CornerRadius::ZERO, Stroke::new(0.9_f32, ig_col), StrokeKind::Inside);
+        p.text(ig_r.center(), Align2::CENTER_CENTER, ig_txt, mono_font(10.5), ig_col);
+        y += 24.0;
+
+        let l21_norms = ws.map(|w| w.l21_norms).unwrap_or([0.0; 4]);
+        let l39_norms = ws.map(|w| w.l39_norms).unwrap_or([0.0; 4]);
+        let c1_share = ws.map(|w| w.c1_share_l39).unwrap_or(0.25);
+
+        let col_gap = 12.0;
+        let cw = ((x1 - x0 - col_gap) * 0.5).floor();
+        let stream_cols = [COL_DECK, COL_VALENCE, COL_NULL, COL_LEASE];
+
+        for (col_idx, (hdr, norms, coh, max_n, note)) in [
+            ("L21 (GDN IGNITION)", l21_norms, smoother.l21_coh, 28.0_f32, "base coh 0.232"),
+            ("L39 (QSA GLOBAL SYNC)", l39_norms, smoother.l39_coh, 150.0_f32, &format!("C1 share {:.0}%", c1_share * 100.0)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let cx0 = x0 + col_idx as f32 * (cw + col_gap);
+            let cx1 = cx0 + cw;
+            let mut cy = y;
+            p.text(Pos2::new(cx0, cy), Align2::LEFT_TOP, hdr, mono_font(11.0), if col_idx == 0 { COL_AROUSAL } else { COL_NULL });
+            p.text(Pos2::new(cx1, cy), Align2::RIGHT_TOP, format!("coh {coh:.3}"), mono_font(11.0), TEXT_HI);
+            cy += 17.0;
+
+            let bh = ((l_rect.bottom() - cy - 26.0) / 4.0).clamp(14.0, 24.0);
+            for s in 0..4 {
+                let br = Rect::from_min_size(Pos2::new(cx0 + 28.0, cy), Vec2::new((cw - 76.0).max(40.0), bh - 4.0));
+                p.text(Pos2::new(cx0, br.center().y), Align2::LEFT_CENTER, format!("C{s}"), mono_font(10.8), if s == 1 { COL_VALENCE } else { TEXT_MID });
+                p.rect_filled(br, CornerRadius::ZERO, BG_CTRL);
+                let fw = ((norms[s] / max_n).clamp(0.0, 1.0) * br.width()).max(2.0);
+                p.rect_filled(Rect::from_min_max(br.min, Pos2::new(br.left() + fw, br.bottom())), CornerRadius::ZERO, stream_cols[s]);
+                p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(0.8_f32, BORDER), StrokeKind::Inside);
+                p.text(Pos2::new(cx1, br.center().y), Align2::RIGHT_CENTER, format!("{:5.1}", norms[s]), mono_font(10.6), TEXT_HI);
+                cy += bh;
+            }
+            p.text(Pos2::new(cx0, l_rect.bottom() - 8.0), Align2::LEFT_BOTTOM, note, mono_font(10.5), TEXT_DIM);
+        }
+
+        ui.add_space(gap);
+
+        // RIGHT: Sparse Dopamine / Value RPE Subsystem (arXiv:2602.00986, L18 29/2048 dims)
+        let (r_rect, _) = ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
+        let rp = ui.painter_at(r_rect);
+        rp.rect_filled(r_rect, CornerRadius::ZERO, BG_WELL);
+        rp.rect_stroke(r_rect, CornerRadius::ZERO, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+
+        let rx0 = r_rect.left() + 10.0;
+        let rx1 = r_rect.right() - 10.0;
+        let mut ry = r_rect.top() + 8.0;
+
+        let nnz = rpe.map(|x| x.nnz).unwrap_or(29);
+        let rlayer = rpe.map(|x| x.layer).unwrap_or(18);
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, format!("SPARSE DOPAMINE RPE · L{rlayer} ({nnz}/2048)"), display_font(13.0), COL_RPE);
+        ry += 22.0;
+
+        let val_v = smoother.rpe_val;
+        let del_v = smoother.rpe_delta;
+        let del_col = if del_v > 0.04 { COL_ENTROPY } else if del_v < -0.04 { COL_KILL } else { TEXT_MID };
+
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, format!("VALUE  V_t = {val_v:+.3}"), display_font(14.0), COL_RPE);
+        rp.text(Pos2::new(rx1, ry), Align2::RIGHT_TOP, format!("RPE  δ_t = {del_v:+.3}"), display_font(14.0), del_col);
+        ry += 22.0;
+
+        // Bipolar RPE Impulse Bar
+        let mr = Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, ry + 12.0));
+        rp.rect_filled(mr, CornerRadius::ZERO, BG_CTRL);
+        rp.rect_stroke(mr, CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+        let mid_x = mr.center().x;
+        rp.line_segment([Pos2::new(mid_x, mr.top()), Pos2::new(mid_x, mr.bottom())], Stroke::new(1.1_f32, BORDER_HI));
+        let df = (del_v / 0.45).clamp(-1.0, 1.0) * (mr.width() * 0.48);
+        if df.abs() > 1.0 {
+            let (bx0, bx1) = if df >= 0.0 { (mid_x, mid_x + df) } else { (mid_x + df, mid_x) };
+            rp.rect_filled(Rect::from_min_max(Pos2::new(bx0, mr.top() + 1.5), Pos2::new(bx1, mr.bottom() - 1.5)), CornerRadius::ZERO, del_col);
+        }
+        ry += 18.0;
+
+        // Mini RPE Trace (Value curve + delta stems)
+        let sp_r = Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, (r_rect.bottom() - 22.0).max(ry + 36.0)));
+        rp.rect_filled(sp_r, CornerRadius::ZERO, BG_PANEL);
+        rp.rect_stroke(sp_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+        rp.line_segment([Pos2::new(sp_r.left(), sp_r.center().y), Pos2::new(sp_r.right(), sp_r.center().y)], Stroke::new(0.7_f32, BORDER));
+
+        let tail = &wave[wave.len().saturating_sub(80)..];
+        if tail.len() >= 2 {
+            let tn = tail.len();
+            let mv = tail.iter().map(|e| e.rpe.value.abs()).fold(0.45_f32, f32::max);
+            let md = tail.iter().map(|e| e.rpe.delta.abs()).fold(0.22_f32, f32::max);
+            let mut vpts = Vec::with_capacity(tn);
+            for (i, ev) in tail.iter().enumerate() {
+                let sx = sp_r.left() + 3.0 + (i as f32 / (tn - 1) as f32) * (sp_r.width() - 6.0);
+                let sy = sp_r.center().y - (ev.rpe.value / mv).clamp(-1.0, 1.0) * (sp_r.height() * 0.42);
+                vpts.push(Pos2::new(sx, sy));
+                let dh = (ev.rpe.delta / md).clamp(-1.0, 1.0) * (sp_r.height() * 0.42);
+                let dc = if dh >= 0.0 {
+                    Color32::from_rgba_unmultiplied(COL_ENTROPY.r(), COL_ENTROPY.g(), COL_ENTROPY.b(), 110)
+                } else {
+                    Color32::from_rgba_unmultiplied(COL_KILL.r(), COL_KILL.g(), COL_KILL.b(), 120)
+                };
+                rp.line_segment([Pos2::new(sx, sp_r.center().y), Pos2::new(sx, sp_r.center().y - dh)], Stroke::new(1.5_f32, dc));
+            }
+            rp.add(Shape::line(vpts, Stroke::new(1.8_f32, COL_RPE)));
+        }
+
+        rp.text(
+            Pos2::new(rx0, r_rect.bottom() - 6.0),
+            Align2::LEFT_BOTTOM,
+            "arXiv:2602.00986 · Top dims: 583, 1594, 1182, 1875, 1472",
+            mono_font(10.5),
+            TEXT_DIM,
+        );
+    });
+}
+
 fn draw_champion_rack(
     ui: &mut egui::Ui,
     latest: Option<&TelemetryEvent>,
@@ -3357,135 +3857,167 @@ fn draw_champion_rack(
     rack_h: f32,
 ) {
     let ch = latest.map(|e| &e.champions);
-    let row_h = ((rack_h - 4.0) / 9.0).clamp(21.0, 38.0);
     let spark_tail = &wave[wave.len().saturating_sub(60)..];
 
-    let rows: [(&str, &str, usize, String, Option<(bool, Color32)>, Color32, fn(&TelemetryEvent) -> f32); 9] = [
+    let rows: [(&str, &str, usize, String, Option<(bool, Color32)>, Color32, fn(&TelemetryEvent) -> f32); 15] = [
         (
             "Gratitude Expert", "L21·E190 (#1 +V)", 0,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L21_E190.logit).unwrap_or(0.0), ch.map(|c| c.L21_E190.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L21_E190.in_top8).unwrap_or(false), COL_LEASE)), COL_LEASE, |e| e.champions.L21_E190.z,
         ),
         (
-            "Pos-Valence Expert", "L16·E069 (22.9×)", 1,
+            "Pos-Valence Expert", "L16·E069 (24.4×)", 1,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L16_E069.logit).unwrap_or(0.0), ch.map(|c| c.L16_E069.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L16_E069.in_top8).unwrap_or(false), COL_VALENCE)), COL_VALENCE, |e| e.champions.L16_E069.z,
         ),
         (
-            "Neg-Valence Expert", "L21·E041 (4.7×)", 2,
+            "Neg-Valence Expert", "L21·E041 (5.4×)", 2,
             format!("lg {:+.2} w {:.2}", ch.map(|c| c.L21_E041.logit).unwrap_or(0.0), ch.map(|c| c.L21_E041.weight).unwrap_or(0.0)),
             Some((ch.map(|c| c.L21_E041.in_top8).unwrap_or(false), COL_TURB)), COL_TURB, |e| e.champions.L21_E041.z,
         ),
         (
-            "Warmth SwiGLU #1", "L14·N403 (+V)", 3,
+            "Arousal Hub Expert", "L27·E048 (Top6 A)", 3,
+            format!("lg {:+.2} w {:.2}", ch.map(|c| c.L27_E048.logit).unwrap_or(0.0), ch.map(|c| c.L27_E048.weight).unwrap_or(0.0)),
+            Some((ch.map(|c| c.L27_E048.in_top8).unwrap_or(false), COL_AROUSAL)), COL_AROUSAL, |e| e.champions.L27_E048.z,
+        ),
+        (
+            "QSA +V Enriched", "L27·E101 (29.0×)", 4,
+            format!("lg {:+.2} w {:.2}", ch.map(|c| c.L27_E101.logit).unwrap_or(0.0), ch.map(|c| c.L27_E101.weight).unwrap_or(0.0)),
+            Some((ch.map(|c| c.L27_E101.in_top8).unwrap_or(false), COL_ENTROPY)), COL_ENTROPY, |e| e.champions.L27_E101.z,
+        ),
+        (
+            "Pure -V QSA Router", "L15·E212 (0%/6%)", 5,
+            format!("lg {:+.2} w {:.2}", ch.map(|c| c.L15_E212.logit).unwrap_or(0.0), ch.map(|c| c.L15_E212.weight).unwrap_or(0.0)),
+            Some((ch.map(|c| c.L15_E212.in_top8).unwrap_or(false), COL_KILL)), COL_KILL, |e| e.champions.L15_E212.z,
+        ),
+        (
+            "Warmth SwiGLU #1", "L14·N403 (+V)", 6,
             format!("act {:+.3}", ch.map(|c| c.L14_N403.val).unwrap_or(0.0)), None, COL_VALENCE, |e| e.champions.L14_N403.z,
         ),
         (
-            "Warmth SwiGLU #2", "L14·N490 (+V)", 4,
+            "Warmth SwiGLU #2", "L14·N490 (+V)", 7,
             format!("act {:+.3}", ch.map(|c| c.L14_N490.val).unwrap_or(0.0)), None, COL_L10, |e| e.champions.L14_N490.z,
         ),
         (
-            "QSA Neg-Val Neuron", "L15·N071 (-V)", 5,
+            "QSA Dampener", "L15·N071 (-V/+w)", 8,
             format!("act {:+.3}", ch.map(|c| c.L15_N071.val).unwrap_or(0.0)), None, COL_NULL, |e| e.champions.L15_N071.z,
         ),
         (
-            "Peak Arousal Neuron", "L30·N128 (#1 +A)", 6,
+            "Peak Arousal Shared", "L30·N128 (#1 +A)", 9,
             format!("act {:+.3}", ch.map(|c| c.L30_N128.val).unwrap_or(0.0)), None, COL_AROUSAL, |e| e.champions.L30_N128.z,
         ),
         (
-            "GDN Valence Gate", "L28·H26 β-upd", 7,
+            "GDN Valence Gate", "L28·H26 β-upd", 10,
             format!("gate {:+.3}", ch.map(|c| c.L28_H26.val).unwrap_or(0.0)), None, COL_ENTROPY, |e| e.champions.L28_H26.z,
         ),
         (
-            "GDN Arousal Decay", "L14·H09 α-dec", 8,
+            "GDN Arousal Decay", "L14·H09 α-dec", 11,
             format!("gate {:+.4}", ch.map(|c| c.L14_H09.val).unwrap_or(0.0)), None, COL_DECK, |e| e.champions.L14_H09.z,
+        ),
+        (
+            "Dampener #1", "L13·N321 (-r/+w)", 12,
+            format!("act {:+.3}", ch.map(|c| c.L13_N321.val).unwrap_or(0.0)), None, COL_RPE, |e| e.champions.L13_N321.z,
+        ),
+        (
+            "Late Dampener", "L32·N423 (+r/-w)", 13,
+            format!("act {:+.3}", ch.map(|c| c.L32_N423.val).unwrap_or(0.0)), None, COL_TURB, |e| e.champions.L32_N423.z,
+        ),
+        (
+            "Silent Internal #1", "L10·N277 (0-wr)", 14,
+            format!("act {:+.3}", ch.map(|c| c.L10_N277.val).unwrap_or(0.0)), None, COL_L10, |e| e.champions.L10_N277.z,
         ),
     ];
 
-    for (name, coord, idx, raw_txt, led, accent, extractor) in rows {
-        let z = smoother.champ_z[idx];
-        let pk = smoother.champ_peak[idx];
-        let avail_w = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, row_h), Sense::hover());
-        let p = ui.painter_at(rect);
+    let row_h = ((rack_h - 4.0) / 15.0).clamp(22.0, 32.0);
+    egui::ScrollArea::vertical()
+        .id_salt("champ_rack_v9")
+        .max_height(rack_h)
+        .show(ui, |ui| {
+            for (name, coord, idx, raw_txt, led, accent, extractor) in rows {
+                let z = smoother.champ_z[idx];
+                let pk = smoother.champ_peak[idx];
+                let avail_w = ui.available_width();
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, row_h), Sense::hover());
+                let p = ui.painter_at(rect);
 
-        let mut x = rect.left() + 2.0;
-        if let Some((fired, lcol)) = led {
-            let c = Pos2::new(x + 5.5, rect.center().y);
-            if fired {
-                p.rect_filled(Rect::from_center_size(c, Vec2::splat(11.0)), CornerRadius::ZERO, Color32::from_rgba_unmultiplied(lcol.r(), lcol.g(), lcol.b(), 65));
-                p.rect_filled(Rect::from_center_size(c, Vec2::splat(6.5)), CornerRadius::ZERO, lcol);
-            } else {
-                p.rect_filled(Rect::from_center_size(c, Vec2::splat(6.5)), CornerRadius::ZERO, BG_CTRL);
-                p.rect_stroke(Rect::from_center_size(c, Vec2::splat(6.5)), CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+                let mut x = rect.left() + 2.0;
+                if let Some((fired, lcol)) = led {
+                    let c = Pos2::new(x + 5.5, rect.center().y);
+                    if fired {
+                        p.rect_filled(Rect::from_center_size(c, Vec2::splat(11.0)), CornerRadius::ZERO, Color32::from_rgba_unmultiplied(lcol.r(), lcol.g(), lcol.b(), 65));
+                        p.rect_filled(Rect::from_center_size(c, Vec2::splat(6.5)), CornerRadius::ZERO, lcol);
+                    } else {
+                        p.rect_filled(Rect::from_center_size(c, Vec2::splat(6.5)), CornerRadius::ZERO, BG_CTRL);
+                        p.rect_stroke(Rect::from_center_size(c, Vec2::splat(6.5)), CornerRadius::ZERO, Stroke::new(0.85_f32, BORDER), StrokeKind::Inside);
+                    }
+                }
+                x += 18.0;
+
+                p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, name, mono_font(11.4), TEXT_HI);
+                x += 136.0;
+                p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, coord, mono_font(10.5), TEXT_DIM);
+                x += 120.0;
+
+                let spark_w = (avail_w * 0.14).clamp(62.0, 144.0);
+                let right_txt_w = 158.0;
+                let bar_w = (rect.right() - right_txt_w - spark_w - 16.0 - x).max(60.0);
+
+                let bar_h = (row_h * 0.56).clamp(11.0, 14.5);
+                let bar_r = Rect::from_min_max(Pos2::new(x, rect.center().y - bar_h * 0.5), Pos2::new(x + bar_w, rect.center().y + bar_h * 0.5));
+                p.rect_filled(bar_r, CornerRadius::ZERO, BG_WELL);
+                p.rect_stroke(bar_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+
+                let segs = 24usize;
+                let seg_w = (bar_r.width() - 4.0) / segs as f32;
+                let mid_seg = segs / 2;
+                let active_segs = ((z / 3.0).clamp(-1.0, 1.0) * mid_seg as f32).round() as isize;
+                let peak_seg = (((pk / 3.0).clamp(-1.0, 1.0) * mid_seg as f32).round() as isize + mid_seg as isize).clamp(0, (segs - 1) as isize) as usize;
+
+                for s in 0..segs {
+                    let sx0 = bar_r.left() + 2.0 + s as f32 * seg_w + 0.7;
+                    let sx1 = (sx0 + seg_w - 1.5).max(sx0 + 1.0);
+                    let sr = Rect::from_min_max(Pos2::new(sx0, bar_r.top() + 1.8), Pos2::new(sx1, bar_r.bottom() - 1.8));
+                    let lit = if active_segs >= 0 {
+                        s >= mid_seg && (s - mid_seg) < active_segs as usize
+                    } else {
+                        s < mid_seg && (mid_seg - 1 - s) < (-active_segs) as usize
+                    };
+                    let is_peak = pk.abs() > 0.25 && s == peak_seg;
+                    let scol = if is_peak {
+                        TEXT_HI
+                    } else if lit {
+                        if active_segs >= 0 { accent } else { COL_KILL }
+                    } else {
+                        Color32::from_rgb(15, 24, 40)
+                    };
+                    p.rect_filled(sr, CornerRadius::ZERO, scol);
+                }
+
+                let sp_r = Rect::from_min_max(Pos2::new(bar_r.right() + 8.0, rect.top() + 2.0), Pos2::new(bar_r.right() + 8.0 + spark_w, rect.bottom() - 2.0));
+                p.rect_filled(sp_r, CornerRadius::ZERO, BG_WELL);
+                p.rect_stroke(sp_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
+                p.line_segment([Pos2::new(sp_r.left(), sp_r.center().y), Pos2::new(sp_r.right(), sp_r.center().y)], Stroke::new(0.55_f32, BORDER));
+                if spark_tail.len() >= 2 {
+                    let sn = spark_tail.len();
+                    let spts: Vec<Pos2> = spark_tail
+                        .iter()
+                        .enumerate()
+                        .map(|(i, ev)| {
+                            let sx = sp_r.left() + 2.0 + (i as f32 / (sn - 1) as f32) * (sp_r.width() - 4.0);
+                            let sy = sp_r.center().y - (extractor(ev) / 3.0).clamp(-1.0, 1.0) * (sp_r.height() * 0.44);
+                            Pos2::new(sx, sy)
+                        })
+                        .collect();
+                    p.add(Shape::line(spts, Stroke::new(1.6_f32, accent)));
+                }
+
+                p.text(
+                    Pos2::new(sp_r.right() + 8.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    format!("{:+5.2}σ  {raw_txt}", z),
+                    mono_font(10.8),
+                    if z.abs() > 1.4 { accent } else { TEXT_MID },
+                );
             }
-        }
-        x += 18.0;
-
-        p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, name, mono_font(11.6), TEXT_HI);
-        x += 138.0;
-        p.text(Pos2::new(x, rect.center().y), Align2::LEFT_CENTER, coord, mono_font(10.6), TEXT_DIM);
-        x += 118.0;
-
-        let spark_w = (avail_w * 0.15).clamp(66.0, 148.0);
-        let right_txt_w = 160.0;
-        let bar_w = (rect.right() - right_txt_w - spark_w - 16.0 - x).max(64.0);
-
-        let bar_h = (row_h * 0.56).clamp(11.0, 15.0);
-        let bar_r = Rect::from_min_max(Pos2::new(x, rect.center().y - bar_h * 0.5), Pos2::new(x + bar_w, rect.center().y + bar_h * 0.5));
-        p.rect_filled(bar_r, CornerRadius::ZERO, BG_WELL);
-        p.rect_stroke(bar_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
-
-        let segs = 24usize;
-        let seg_w = (bar_r.width() - 4.0) / segs as f32;
-        let mid_seg = segs / 2;
-        let active_segs = ((z / 3.0).clamp(-1.0, 1.0) * mid_seg as f32).round() as isize;
-        let peak_seg = (((pk / 3.0).clamp(-1.0, 1.0) * mid_seg as f32).round() as isize + mid_seg as isize).clamp(0, (segs - 1) as isize) as usize;
-
-        for s in 0..segs {
-            let sx0 = bar_r.left() + 2.0 + s as f32 * seg_w + 0.7;
-            let sx1 = (sx0 + seg_w - 1.5).max(sx0 + 1.0);
-            let sr = Rect::from_min_max(Pos2::new(sx0, bar_r.top() + 1.8), Pos2::new(sx1, bar_r.bottom() - 1.8));
-            let lit = if active_segs >= 0 {
-                s >= mid_seg && (s - mid_seg) < active_segs as usize
-            } else {
-                s < mid_seg && (mid_seg - 1 - s) < (-active_segs) as usize
-            };
-            let is_peak = pk.abs() > 0.25 && s == peak_seg;
-            let scol = if is_peak {
-                TEXT_HI
-            } else if lit {
-                if active_segs >= 0 { accent } else { COL_KILL }
-            } else {
-                Color32::from_rgb(15, 24, 40)
-            };
-            p.rect_filled(sr, CornerRadius::ZERO, scol);
-        }
-
-        let sp_r = Rect::from_min_max(Pos2::new(bar_r.right() + 8.0, rect.top() + 2.0), Pos2::new(bar_r.right() + 8.0 + spark_w, rect.bottom() - 2.0));
-        p.rect_filled(sp_r, CornerRadius::ZERO, BG_WELL);
-        p.rect_stroke(sp_r, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
-        p.line_segment([Pos2::new(sp_r.left(), sp_r.center().y), Pos2::new(sp_r.right(), sp_r.center().y)], Stroke::new(0.55_f32, BORDER));
-        if spark_tail.len() >= 2 {
-            let sn = spark_tail.len();
-            let spts: Vec<Pos2> = spark_tail
-                .iter()
-                .enumerate()
-                .map(|(i, ev)| {
-                    let sx = sp_r.left() + 2.0 + (i as f32 / (sn - 1) as f32) * (sp_r.width() - 4.0);
-                    let sy = sp_r.center().y - (extractor(ev) / 3.0).clamp(-1.0, 1.0) * (sp_r.height() * 0.44);
-                    Pos2::new(sx, sy)
-                })
-                .collect();
-            p.add(Shape::line(spts, Stroke::new(1.6_f32, accent)));
-        }
-
-        p.text(
-            Pos2::new(sp_r.right() + 8.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            format!("{:+5.2}σ  {raw_txt}", z),
-            mono_font(11.0),
-            if z.abs() > 1.4 { accent } else { TEXT_MID },
-        );
-    }
+        });
 }
