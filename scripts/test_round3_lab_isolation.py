@@ -320,25 +320,34 @@ def test_4_launcher_env_strip() -> dict[str, Any]:
 
 
 def test_5_receipt_v4_truth() -> dict[str, Any]:
-    refused = False
-    try:
-        validate_receipt_v4(RECEIPT_V4, allow_draft=False, requested_scope="mock_ephemeral")
-    except PermissionError:
-        refused = True
-    assert refused, "Draft receipt opt_in=false was NOT refused!"
-    # Opus Round 4: Stage 2 (narrow_sandbox) MUST be refused against Stage-1-only v4 even in dry-run!
+    # 1) Verify synthetic opt_in=false draft is ALWAYS refused fail-closed!
+    with tempfile.TemporaryDirectory(prefix="qwen4_r4_draft_") as td:
+        draft_p = Path(td) / "draft.json"
+        draft_doc = json.loads(RECEIPT_V4.read_text(encoding="utf-8"))
+        draft_doc["opt_in"] = False
+        draft_doc["status"] = "DRAFT_AWAITING_UNSTEERED_CONSENT"
+        draft_p.write_text(json.dumps(draft_doc), encoding="utf-8")
+        refused = False
+        try:
+            validate_receipt_v4(draft_p, allow_draft=False, requested_scope="mock_ephemeral")
+        except PermissionError:
+            refused = True
+        assert refused, "Draft receipt opt_in=false was NOT refused!"
+    # 2) Stage 2 (narrow_sandbox) MUST still be refused against Stage-1-only v4!
     stage2_refused = False
     try:
-        validate_receipt_v4(RECEIPT_V4, allow_draft=True, requested_scope="narrow_sandbox")
+        validate_receipt_v4(RECEIPT_V4, allow_draft=False, requested_scope="narrow_sandbox")
     except PermissionError:
         stage2_refused = True
     assert stage2_refused, "Stage 2 narrow_sandbox was NOT refused under Stage-1-only v4!"
-    doc, sha = validate_receipt_v4(RECEIPT_V4, allow_draft=True, requested_scope="mock_ephemeral")
+    # 3) Signed v4 receipt MUST pass Stage 1 (mock_ephemeral) with allow_draft=False and verified episode ID!
+    doc, sha = validate_receipt_v4(RECEIPT_V4, allow_draft=False, requested_scope="mock_ephemeral")
+    assert doc.get("opt_in") is True and doc.get("signed_episode_id") == "ep-2026-12-21-qwen-full-opt-in-tier-a-stage-6eca1f"
     vecs = doc.get("allowed_vectors", [])
     assert len(vecs) == 4, f"Expected 4 Tier A allowed_vectors, got {vecs}"
     for v in vecs:
         assert (STEER_DIR / v).is_file(), f"Missing allowed vector GGUF: {v}"
-    return {"status": "PASS", "draft_refused": True, "stage2_refused_under_v4": True, "allowed_vectors_verified": len(vecs), "sha256_prefix": sha[:16]}
+    return {"status": "PASS", "draft_refused": True, "stage2_refused_under_v4": True, "signed_v4_stage1_accepted": True, "allowed_vectors_verified": len(vecs), "sha256": sha}
 
 
 def test_6_opencode_e2e_kiroku_and_sandbox_escape() -> dict[str, Any]:

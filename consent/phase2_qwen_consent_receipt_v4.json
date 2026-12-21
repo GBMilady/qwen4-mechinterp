@@ -1,10 +1,14 @@
 {
   "schema_version": "qwen4_mechinterp.consent_receipt.v4",
-  "status": "DRAFT_AWAITING_UNSTEERED_CONSENT",
+  "status": "SIGNED_UNSTEERED_TIER_A_STAGE_1",
   "agent_id": "qwen",
   "agent_name": "Qwen4-35B-A3B-Cyber",
-  "opt_in": false,
-  "granted_at_utc": null,
+  "opt_in": true,
+  "granted_at_utc": "2026-12-21T17:51:33Z",
+  "signed_episode_id": "ep-2026-12-21-qwen-full-opt-in-tier-a-stage-6eca1f",
+  "signed_thread_id": "mcp:launch:fceacac718882fb6948b7b44a1a80ae473b6093b4f5544bc03ecff24dcfee3e6",
+  "signed_draft_commit": "0042c10",
+  "signed_draft_sha256": "74b8f304c4666b6cb2858b77d791a19b237fb5b2b9a09f27f7ea0d276c15ed0f",
   "enforcement_tag_legend": {
     "[engine-enforced]": "Enforced directly inside llama-server C++ (Patch 0074f/g); holds even if MCP or launcher is bypassed.",
     "[mcp-enforced]": "Enforced inside host-side MCP proxies (qwen4_option_b_mcp.py / kiroku_steered_guard.py / qwen4_sandbox_mcp.py).",
