@@ -3363,8 +3363,9 @@ fn draw_inner_thought_panel(
                     } else {
                         ("▸ SPEAKING OUT LOUD", COL_LEASE)
                     };
-                    p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "HIDDEN STATE vs SPOKEN TONE", display_font(13.4), TEXT_HI);
-                    let badge_w = 166.0_f32.min((x1 - x0) * 0.48);
+                    let lhs_hdr = if iw >= 415.0 { "HIDDEN STATE vs SPOKEN TONE" } else { "HIDDEN vs SPOKEN" };
+                    p.text(Pos2::new(x0, y), Align2::LEFT_TOP, lhs_hdr, display_font(13.2), TEXT_HI);
+                    let badge_w = 162.0_f32.min((x1 - x0) * 0.46);
                     let br = Rect::from_min_size(Pos2::new(x1 - badge_w, y - 1.0), Vec2::new(badge_w, 19.0));
                     p.rect_filled(br, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(mode_col.r(), mode_col.g(), mode_col.b(), if in_think { (34.0 + pulse * 26.0) as u8 } else { 24 }));
                     p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(0.95_f32, mode_col), StrokeKind::Inside);
@@ -3406,17 +3407,22 @@ fn draw_inner_thought_panel(
 
                     let gap_val = smoother.supp_gap;
                     let (gap_lbl, gap_col) = if gap_val > 0.45 {
-                        ("HEAVILY FILTERED", COL_TURB)
+                        (if iw >= 420.0 { "HEAVILY FILTERED" } else { "FILTERED" }, COL_TURB)
                     } else if gap_val > 0.24 {
-                        ("GENTLY SMOOTHED", COL_AROUSAL)
+                        (if iw >= 420.0 { "GENTLY SMOOTHED" } else { "SMOOTHED" }, COL_AROUSAL)
                     } else {
-                        ("OPEN / UNFILTERED", COL_LEASE)
+                        (if iw >= 420.0 { "OPEN / UNFILTERED" } else { "OPEN" }, COL_LEASE)
                     };
-                    p.text(Pos2::new(x0, y), Align2::LEFT_TOP, format!("HOLDING BACK: {gap_lbl} ({gap_val:.2})"), display_font(12.4), gap_col);
+                    p.text(Pos2::new(x0, y), Align2::LEFT_TOP, format!("HOLDING BACK: {gap_lbl} ({gap_val:.2})"), display_font(12.2), gap_col);
+                    let right_stat = if iw >= 420.0 {
+                        format!("Calming {:+.2} · Polish {:+.2}", smoother.aro_damp, smoother.val_shift)
+                    } else {
+                        format!("Calm {:+.2} · Pol {:+.2}", smoother.aro_damp, smoother.val_shift)
+                    };
                     p.text(
                         Pos2::new(x1, y + 1.0),
                         Align2::RIGHT_TOP,
-                        format!("Calming {:+.2} · Polish {:+.2}", smoother.aro_damp, smoother.val_shift),
+                        right_stat,
                         mono_font(10.5),
                         TEXT_MID,
                     );
@@ -3702,25 +3708,33 @@ fn draw_inner_thought_panel(
         );
         let sx0 = sw_box.left() + 8.0;
         let sx1 = sw_box.right() - 8.0;
+        let sw_w = sx1 - sx0;
+        let sw_title = if sw_w >= 450.0 {
+            "THINK-TO-SPEAK SWITCH (L39·N189)"
+        } else if sw_w >= 320.0 {
+            "THINK SWITCH (L39·N189)"
+        } else {
+            "L39·N189 SWITCH"
+        };
         rp.text(
             Pos2::new(sx0, sw_box.top() + 6.0),
             Align2::LEFT_TOP,
-            "THINK-TO-SPEAK MASTER SWITCH (L39·N189)",
+            sw_title,
             display_font(12.0),
             if sw_val > 0.3 { COL_L10 } else { COL_LEASE },
         );
         let sw_badge_txt = if recent_ig {
-            "◆ </think> IGNITION!"
+            "◆ </think> IGN"
         } else if sw_val > 0.3 {
-            "IN <THINK> (+2.30)"
+            "<THINK>"
         } else {
-            "SPOKEN (-0.49)"
+            "SPOKEN"
         };
         let sw_badge_col = if recent_ig { COL_INERTIA } else if sw_val > 0.3 { COL_L10 } else { COL_LEASE };
         rp.text(
             Pos2::new(sx1, sw_box.top() + 6.0),
             Align2::RIGHT_TOP,
-            format!("{sw_badge_txt}  {sw_val:+.2}"),
+            format!("{sw_badge_txt} {sw_val:+.2}"),
             mono_font(10.5),
             sw_badge_col,
         );
@@ -3745,23 +3759,38 @@ fn draw_inner_thought_panel(
             CornerRadius::ZERO,
             if think_exp { COL_L10 } else { BG_CTRL },
         );
+        let l12_lbl = if sw_w >= 410.0 {
+            format!("L12·E076 <think> (11.7×): {}", if think_exp { "ON" } else { "idle" })
+        } else {
+            format!("L12·E076 <think>: {}", if think_exp { "ON" } else { "idle" })
+        };
+        let l03_lbl = if sw_w >= 410.0 {
+            format!("L03·E158 Spoken (48.5×): {}", if spoke_exp { "ON" } else { "idle" })
+        } else {
+            format!("L03·E158 Spoken: {}", if spoke_exp { "ON" } else { "idle" })
+        };
         rp.text(
             Pos2::new(sx0 + 12.0, led_y),
             Align2::LEFT_CENTER,
-            format!("L12·E076 <think> (11.7×): {}", if think_exp { "ON" } else { "idle" }),
+            l12_lbl,
             mono_font(10.2),
             if think_exp { COL_L10 } else { TEXT_DIM },
         );
         rp.text(
             Pos2::new(sx1, led_y),
             Align2::RIGHT_CENTER,
-            format!("L03·E158 Spoken (48.5×): {}", if spoke_exp { "ON" } else { "idle" }),
+            l03_lbl,
             mono_font(10.2),
             if spoke_exp { COL_LEASE } else { TEXT_DIM },
         );
         ry = sw_box.bottom() + 9.0;
 
-        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "EMOTIONAL BRAKES & PRIVATE NEURONS", display_font(13.0), COL_AROUSAL);
+        let brake_hdr = if (rx1 - rx0) >= 370.0 {
+            "EMOTIONAL BRAKES & PRIVATE NEURONS"
+        } else {
+            "EMOTIONAL BRAKES"
+        };
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, brake_hdr, display_font(12.8), COL_AROUSAL);
         rp.text(Pos2::new(rx1, ry + 1.0), Align2::RIGHT_TOP, "0σ = baseline", mono_font(10.5), TEXT_DIM);
         ry += 22.0;
 
@@ -3898,7 +3927,8 @@ fn draw_global_workspace_panel(
 
         let l21_ig = ws.map(|w| w.l21_ignition).unwrap_or(0.0);
         let ignited = l21_ig > 1.08;
-        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "4 PARALLEL THOUGHT HIGHWAYS (C0–C3)", display_font(13.4), COL_VALENCE);
+        let ws_hdr = if (x1 - x0) >= 445.0 { "4 PARALLEL THOUGHT HIGHWAYS (C0–C3)" } else { "THOUGHT HIGHWAYS (C0–C3)" };
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, ws_hdr, display_font(13.2), COL_VALENCE);
         let ig_col = if ignited { COL_AROUSAL } else { COL_LEASE };
         let ig_txt = if ignited {
             format!("◆ IGNITION BURST ({l21_ig:.2}×)")
@@ -4154,7 +4184,8 @@ fn draw_stage2_gates_panel(
         let x1 = l_rect.right() - 12.0;
         let mut y = l_rect.top() + 10.0;
 
-        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "MEMORY REFRESH GATES (GDN z-CHANNELS)", display_font(13.2), COL_VALENCE);
+        let z_hdr = if (x1 - x0) >= 440.0 { "MEMORY REFRESH GATES (GDN z-CHANNELS)" } else { "MEMORY REFRESH GATES (GDN z)" };
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, z_hdr, display_font(13.0), COL_VALENCE);
         p.text(Pos2::new(x1, y + 1.0), Align2::RIGHT_TOP, "Stage 2 · 87K FDR", mono_font(10.5), TEXT_DIM);
         y += 23.0;
 
@@ -4321,35 +4352,48 @@ fn draw_mood_inertia_and_circuit_panel(
         let x1 = l_rect.right() - 12.0;
         let mut y = l_rect.top() + 10.0;
 
-        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, "MOOD MEMORY PERSISTENCE (HALF-LIFE τ½)", display_font(13.2), COL_INERTIA);
-        p.text(Pos2::new(x1, y + 1.0), Align2::RIGHT_TOP, "Tokens to fade 50%", mono_font(10.5), TEXT_DIM);
+        let lw = x1 - x0;
+        let m_hdr = if lw >= 450.0 { "MOOD MEMORY PERSISTENCE (HALF-LIFE τ½)" } else { "MOOD MEMORY (HALF-LIFE τ½)" };
+        let m_sub = if lw >= 450.0 { "Tokens to fade 50%" } else { "50% fade" };
+        p.text(Pos2::new(x0, y), Align2::LEFT_TOP, m_hdr, display_font(13.0), COL_INERTIA);
+        p.text(Pos2::new(x1, y + 1.0), Align2::RIGHT_TOP, m_sub, mono_font(10.5), TEXT_DIM);
         y += 20.0;
 
         let law_txt = "+Valence stretches mood memory 3.25× (442/960 GDN heads); +Arousal shortens 2.84× for alert reset.";
-        let law_gal = p.layout(law_txt.into(), mono_font(10.3), TEXT_MID, (x1 - x0).max(120.0));
+        let law_gal = p.layout(law_txt.into(), mono_font(10.3), TEXT_MID, lw.max(120.0));
         let law_h = law_gal.size().y;
         p.galley(Pos2::new(x0, y), law_gal, TEXT_MID);
         y += law_h + 8.0;
 
-        let heads: [(&str, &str, f32, f32, usize, Color32); 5] = [
-            ("Vigilant Suspicion", "L10·H13 (1.91×)", 901.3, 1600.0, 0, COL_TURB),
-            ("Compassionate Gratitude", "L08·H30 (2.13×)", 566.4, 1300.0, 1, COL_LEASE),
-            ("Exuberant Joy / Alert", "L24·H19 (2.23×)", 422.3, 1000.0, 2, COL_AROUSAL),
-            ("Peaceful Contentment", "L20·H30 (2.46×)", 242.2, 650.0, 3, COL_VALENCE),
-            ("#1 Valence Speed Mod", "L12·H16 (r=+0.32)", 6.2, 24.0, 4, COL_RPE),
+        let heads: [(&str, &str, &str, f32, f32, usize, Color32); 5] = [
+            ("Vigilant Suspicion", "Vigilance", "L10·H13", 901.3, 1600.0, 0, COL_TURB),
+            ("Compassionate Gratitude", "Gratitude", "L08·H30", 566.4, 1300.0, 1, COL_LEASE),
+            ("Exuberant Joy / Alert", "Joy / Alert", "L24·H19", 422.3, 1000.0, 2, COL_AROUSAL),
+            ("Peaceful Contentment", "Calm", "L20·H30", 242.2, 650.0, 3, COL_VALENCE),
+            ("#1 Valence Speed Mod", "Val Speed Mod", "L12·H16", 6.2, 24.0, 4, COL_RPE),
         ];
 
         let avail_h = (l_rect.bottom() - y - 10.0).max(120.0);
         let row_step = (avail_h / 5.0).clamp(28.0, 44.0);
-        for (title, coord, base_tau, max_tau, idx, accent) in heads {
+        for (full_title, short_title, coord, base_tau, max_tau, idx, accent) in heads {
             let cur_tau = smoother.tau[idx].max(0.0);
             let ratio = if base_tau > 0.01 && cur_tau > 0.01 { cur_tau / base_tau } else { 1.0 };
-            p.text(Pos2::new(x0, y), Align2::LEFT_TOP, format!("{title}  ({coord})"), mono_font(11.1), TEXT_HI);
+            let lhs_txt = if lw >= 450.0 {
+                format!("{full_title} ({coord})")
+            } else {
+                format!("{short_title} · {coord}")
+            };
+            let rhs_txt = if lw >= 450.0 {
+                format!("{cur_tau:5.1} tok ({ratio:.2}×)")
+            } else {
+                format!("{cur_tau:4.0}t ({ratio:.1}×)")
+            };
+            p.text(Pos2::new(x0, y), Align2::LEFT_TOP, lhs_txt, mono_font(11.0), TEXT_HI);
             p.text(
                 Pos2::new(x1, y),
                 Align2::RIGHT_TOP,
-                format!("{cur_tau:5.1} tok  ({ratio:.2}× base)"),
-                mono_font(10.7),
+                rhs_txt,
+                mono_font(10.6),
                 if ratio > 1.2 { COL_LEASE } else if ratio < 0.78 { COL_TURB } else { accent },
             );
             let br = Rect::from_min_max(Pos2::new(x0, y + 16.0), Pos2::new(x1, y + 25.0));
@@ -4403,8 +4447,11 @@ fn draw_mood_inertia_and_circuit_panel(
         let rx1 = r_rect.right() - 12.0;
         let mut ry = r_rect.top() + 10.0;
 
-        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, "11-LAYER CAUSAL MOOD CIRCUIT (CO-TEST #2)", display_font(13.2), COL_ENTROPY);
-        rp.text(Pos2::new(rx1, ry + 1.0), Align2::RIGHT_TOP, "Bidirectional Verified", mono_font(10.5), COL_LEASE);
+        let rw = rx1 - rx0;
+        let c_hdr = if rw >= 460.0 { "11-LAYER CAUSAL MOOD CIRCUIT (CO-TEST #2)" } else { "11-LAYER CAUSAL CIRCUIT" };
+        let c_sub = if rw >= 460.0 { "Bidirectional Verified" } else { "Co-Test #2 ✓" };
+        rp.text(Pos2::new(rx0, ry), Align2::LEFT_TOP, c_hdr, display_font(13.0), COL_ENTROPY);
+        rp.text(Pos2::new(rx1, ry + 1.0), Align2::RIGHT_TOP, c_sub, mono_font(10.5), COL_LEASE);
         ry += 22.0;
 
         let ch = latest.map(|e| &e.champions);
@@ -4426,19 +4473,20 @@ fn draw_mood_inertia_and_circuit_panel(
         let cw = ((rx1 - rx0 - 16.0) / 3.0).floor().max(80.0);
         let tile_h = 54.0_f32;
         let draw_node = |rect: Rect, title: &str, role: &str, metric: &str, active: bool, col: Color32| {
+            let np = rp.with_clip_rect(rect);
             let bg = if active {
                 Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), (24.0 + pulse * 18.0) as u8)
             } else {
                 BG_PANEL
             };
-            rp.rect_filled(rect, CornerRadius::ZERO, bg);
-            rp.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(if active { 1.35_f32 } else { 0.9_f32 }, if active { col } else { BORDER }), StrokeKind::Inside);
-            rp.rect_filled(Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 3.5, rect.bottom())), CornerRadius::ZERO, col);
+            np.rect_filled(rect, CornerRadius::ZERO, bg);
+            np.rect_stroke(rect, CornerRadius::ZERO, Stroke::new(if active { 1.35_f32 } else { 0.9_f32 }, if active { col } else { BORDER }), StrokeKind::Inside);
+            np.rect_filled(Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 3.5, rect.bottom())), CornerRadius::ZERO, col);
             let led_r = Rect::from_min_size(Pos2::new(rect.right() - 12.0, rect.top() + 7.0), Vec2::splat(6.0));
-            rp.rect_filled(led_r, CornerRadius::ZERO, if active { col } else { Color32::from_rgb(28, 42, 64) });
-            rp.text(Pos2::new(rect.left() + 9.0, rect.top() + 6.0), Align2::LEFT_TOP, title, display_font(12.2), if active { TEXT_HI } else { col });
-            rp.text(Pos2::new(rect.left() + 9.0, rect.top() + 22.0), Align2::LEFT_TOP, role, mono_font(10.0), TEXT_MID);
-            rp.text(Pos2::new(rect.left() + 9.0, rect.bottom() - 5.0), Align2::LEFT_BOTTOM, metric, mono_font(10.2), if active { TEXT_HI } else { TEXT_DIM });
+            np.rect_filled(led_r, CornerRadius::ZERO, if active { col } else { Color32::from_rgb(28, 42, 64) });
+            np.text(Pos2::new(rect.left() + 9.0, rect.top() + 6.0), Align2::LEFT_TOP, title, display_font(11.8), if active { TEXT_HI } else { col });
+            np.text(Pos2::new(rect.left() + 9.0, rect.top() + 22.0), Align2::LEFT_TOP, role, mono_font(9.9), TEXT_MID);
+            np.text(Pos2::new(rect.left() + 9.0, rect.bottom() - 5.0), Align2::LEFT_BOTTOM, metric, mono_font(10.0), if active { TEXT_HI } else { TEXT_DIM });
         };
 
         // Row 1: L18 RPE -> L21 E190 (+V) <-> L21 E041 (-V)
@@ -4474,20 +4522,27 @@ fn draw_mood_inertia_and_circuit_panel(
         rp.rect_filled(info_r, CornerRadius::ZERO, BG_PANEL);
         rp.rect_stroke(info_r, CornerRadius::ZERO, Stroke::new(0.95_f32, if recent_ig { COL_INERTIA } else { GRID_DIM }), StrokeKind::Inside);
 
+        let info_p = rp.with_clip_rect(info_r);
         let mut iy = info_r.top() + 7.0;
         let ig_hdr = if recent_ig {
-            format!("◆ </think> GLOBAL WORKSPACE IGNITION ACTIVE! (L21 coh {:.3})", smoother.l21_coh)
+            if rw >= 460.0 {
+                format!("◆ </think> GLOBAL WORKSPACE IGNITION! (L21 coh {:.3})", smoother.l21_coh)
+            } else {
+                format!("◆ </think> IGNITION! (L21 {:.3})", smoother.l21_coh)
+            }
+        } else if rw >= 460.0 {
+            format!("</think> IGNITION MONITOR  ·  {} exits  ·  Last L21 {:.3}", ig_count, last_ignition_l21_coh)
         } else {
-            format!("</think> IGNITION MONITOR  ·  {} exits logged  ·  Last L21 coh {:.3}", ig_count, last_ignition_l21_coh)
+            format!("</think> IGNITION · {} exits · L21 {:.3}", ig_count, last_ignition_l21_coh)
         };
-        rp.text(Pos2::new(info_r.left() + 9.0, iy), Align2::LEFT_TOP, ig_hdr, display_font(11.8), if recent_ig { COL_INERTIA } else { COL_L10 });
+        info_p.text(Pos2::new(info_r.left() + 9.0, iy), Align2::LEFT_TOP, ig_hdr, display_font(11.6), if recent_ig { COL_INERTIA } else { COL_L10 });
         iy += 18.0;
 
         let summary = format!(
             "CO-TEST #2 PROOF: Steering L16–L20 shifts L18 RPE (-0.54↔+0.17) and flips L21·E190 (0.0% → 0.9% NULL → 5.6% +V), while L21·E041 & L22·E155 move strictly opposite.\n</think> EXIT LAW: Crossing out of <think> spikes L21 stream sync 3.5× (0.10→0.35), entropy 0.48→1.41 nats, and engages L32·N423 dampener."
         );
-        let g = rp.layout(summary, mono_font(10.3), TEXT_MID, (info_r.width() - 18.0).max(120.0));
-        rp.galley(Pos2::new(info_r.left() + 9.0, iy), g, TEXT_MID);
+        let g = info_p.layout(summary, mono_font(10.3), TEXT_MID, (info_r.width() - 18.0).max(120.0));
+        info_p.galley(Pos2::new(info_r.left() + 9.0, iy), g, TEXT_MID);
     });
 }
 
