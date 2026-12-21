@@ -59,7 +59,7 @@ def _assert_no_running_llama_server() -> None:
         raise RuntimeError(f"Fail-closed UMA guard: llama-server already running (PIDs: {pids}). Sleep prod cleanly first!")
 
 
-def validate_receipt_v4(receipt_path: Path, allow_draft: bool = False) -> tuple[dict[str, Any], str]:
+def validate_receipt_v4(receipt_path: Path, allow_draft: bool = False, requested_scope: str | None = None) -> tuple[dict[str, Any], str]:
     if not receipt_path.is_file():
         raise FileNotFoundError(f"Consent receipt missing: {receipt_path}")
     raw = receipt_path.read_bytes()
@@ -67,6 +67,13 @@ def validate_receipt_v4(receipt_path: Path, allow_draft: bool = False) -> tuple[
     doc = json.loads(raw.decode("utf-8"))
     if doc.get("agent_id") != "qwen":
         raise ValueError("Consent receipt must have agent_id == 'qwen'.")
+    if requested_scope:
+        ladder = doc.get("tool_scope_ladder") or {}
+        allowed = ladder.get("allowed_scopes") or []
+        if allowed and requested_scope not in allowed:
+            raise PermissionError(
+                f"Refusing to launch tool_scope='{requested_scope}': receipt {receipt_path.name} only authorizes {allowed}."
+            )
     if not allow_draft and not bool(doc.get("opt_in", False)):
         raise PermissionError(
             f"Refusing to launch steered lab session: {receipt_path.name} has opt_in=false ({doc.get('status')}). "
@@ -185,6 +192,9 @@ def build_lab_opencode_config(
             "plan": {"disabled": True},
             "general": {"disabled": True},
             "explore": {"disabled": True},
+            "title": {"disabled": True},
+            "summary": {"disabled": True},
+            "compaction": {"disabled": True},
         },
         "mcp": {"servers": mcp_servers},
     }
@@ -221,8 +231,11 @@ def _build_clean_engine_env(
 
 
 def _build_isolated_opencode_env(xdg_root: Path) -> dict[str, str]:
-    """Build isolated XDG environment so OpenCode NEVER loads ~/.config/opencode or background service."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_STEERING_", "QWEN4_STEERING_TOKEN"))}
+    """Build isolated XDG environment: strip ALL OPENCODE_*, LLAMA_STEERING_*, and steering token vars (Opus R4 P1)."""
+    env = {
+        k: v for k, v in os.environ.items()
+        if not k.startswith(("LLAMA_STEERING_", "QWEN4_STEERING_TOKEN", "OPENCODE_"))
+    }
     env["XDG_CONFIG_HOME"] = str(xdg_root / "config")
     env["XDG_DATA_HOME"] = str(xdg_root / "data")
     env["XDG_STATE_HOME"] = str(xdg_root / "state")
@@ -253,7 +266,7 @@ def main() -> int:
         raise ValueError("Stage 2 with --enable-sandbox-shell requires a valid --target-dir directory.")
 
     receipt_path = Path(args.receipt)
-    doc, rcpt_sha = validate_receipt_v4(receipt_path, allow_draft=args.dry_run_config)
+    doc, rcpt_sha = validate_receipt_v4(receipt_path, allow_draft=args.dry_run_config, requested_scope=tool_scope)
 
     for req_bin in (LLAMA_BIN, MCP_OPTION_B, MCP_KIROKU_GUARD, MCP_SANDBOX, SHADOW_PROXY, BASIS_PATH):
         if not req_bin.exists():
@@ -267,6 +280,8 @@ def main() -> int:
     marker_file = runtime_dir / "steered_marker.json"
     mcp_state_file = runtime_dir / "mcp_session_state.json"
     xdg_root = runtime_dir / "xdg"
+    empty_cwd = runtime_dir / "empty_cwd"
+    empty_cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
     for sub in ("config/opencode", "data", "state", "cache"):
         (xdg_root / sub).mkdir(parents=True, exist_ok=True)
     oc_cfg_file = xdg_root / "config/opencode/opencode.jsonc"
@@ -381,6 +396,7 @@ def main() -> int:
 
         oc_env = _build_isolated_opencode_env(xdg_root)
         standalone_cmd_preview = (
+            f"cd {empty_cwd} && env -u OPENCODE_CONFIG -u OPENCODE_CONFIG_CONTENT -u OPENCODE_CONFIG_DIR "
             f"XDG_CONFIG_HOME={xdg_root / 'config'} XDG_DATA_HOME={xdg_root / 'data'} "
             f"XDG_STATE_HOME={xdg_root / 'state'} XDG_CACHE_HOME={xdg_root / 'cache'} "
             "opencode --standalone --agent qwen"
@@ -396,6 +412,7 @@ def main() -> int:
             "proxy_url": f"http://127.0.0.1:{args.proxy_port}",
             "archive_dir": archive_dir,
             "opencode_lab_config_path": str(oc_cfg_file),
+            "opencode_empty_cwd": str(empty_cwd),
             "opencode_launch_cmd": standalone_cmd_preview,
             "receipt_sha256": rcpt_sha,
             "note": "Press Ctrl-C (or exit OpenCode) to cleanly disarm, archive, and shut down the isolated lab session.",
@@ -404,12 +421,14 @@ def main() -> int:
         if args.opencode_prompt is not None:
             subprocess.run(
                 ["opencode", "run", "--standalone", "--archived", "--agent", "qwen", args.opencode_prompt],
+                cwd=str(empty_cwd),
                 env=oc_env,
                 check=False,
             )
         elif args.launch_opencode:
             subprocess.run(
                 ["opencode", "--standalone", "--agent", "qwen"],
+                cwd=str(empty_cwd),
                 env=oc_env,
                 check=False,
             )

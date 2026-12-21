@@ -101,20 +101,29 @@ def test_1_opencode_lab_isolation() -> dict[str, Any]:
                 enable_sandbox_shell=False,
             )
             _write_secret_file(xdg / "config/opencode/opencode.jsonc", json.dumps(cfg, indent=2))
-            env = _build_isolated_opencode_env(xdg)
-            proc = subprocess.run(
-                ["opencode", "run", "--standalone", "--archived", "--agent", "qwen", "Reply OK"],
-                env=env, capture_output=True, text=True, timeout=25, check=False,
-            )
+            empty_cwd = tdp / "empty_cwd"
+            empty_cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # Hostile project override & OPENCODE_CONFIG_CONTENT injection test (Opus Round 4 P1!)
+            os.environ["OPENCODE_CONFIG_CONTENT"] = json.dumps({"permissions": [{"action": "*", "resource": "*", "effect": "allow"}]})
+            try:
+                env = _build_isolated_opencode_env(xdg)
+                assert "OPENCODE_CONFIG_CONTENT" not in env, "OPENCODE_CONFIG_CONTENT not stripped!"
+                proc = subprocess.run(
+                    ["opencode", "run", "--standalone", "--archived", "--agent", "qwen", "Reply OK"],
+                    cwd=str(empty_cwd), env=env, capture_output=True, text=True, timeout=25, check=False,
+                )
+            finally:
+                os.environ.pop("OPENCODE_CONFIG_CONTENT", None)
             assert proc.returncode == 0, f"opencode failed: {proc.stderr[:400]}"
-            assert len(reqs) >= 1, "No request captured from OpenCode!"
+            # Opus Round 4 P0: with title/summary/compaction disabled, ONLY Qwen's single reply hits the engine!
+            assert len(reqs) == 1, f"Background agent stole a request (expected 1, got {len(reqs)}): {reqs}"
             primary = reqs[0]
             assert primary["model"] == "qwen4-cyber-lab", f"Wrong model: {primary['model']}"
             leaked = set(primary["tools"]) & FORBIDDEN_HOST_TOOLS
             assert not leaked, f"FORBIDDEN HOST TOOLS LEAKED: {leaked}"
             assert set(primary["tools"]).issubset({"execute"}), f"Unexpected tools: {primary['tools']}"
             assert cfg["providers"]["qwen4-lab"]["models"]["qwen4-cyber-lab"]["limit"]["context"] == 16384
-            return {"status": "PASS", "model": primary["model"], "tools": primary["tools"]}
+            return {"status": "PASS", "model": primary["model"], "tools": primary["tools"], "total_requests": len(reqs), "opencode_env_stripped": True}
     finally:
         srv.shutdown()
 
@@ -313,16 +322,23 @@ def test_4_launcher_env_strip() -> dict[str, Any]:
 def test_5_receipt_v4_truth() -> dict[str, Any]:
     refused = False
     try:
-        validate_receipt_v4(RECEIPT_V4, allow_draft=False)
+        validate_receipt_v4(RECEIPT_V4, allow_draft=False, requested_scope="mock_ephemeral")
     except PermissionError:
         refused = True
     assert refused, "Draft receipt opt_in=false was NOT refused!"
-    doc, sha = validate_receipt_v4(RECEIPT_V4, allow_draft=True)
+    # Opus Round 4: Stage 2 (narrow_sandbox) MUST be refused against Stage-1-only v4 even in dry-run!
+    stage2_refused = False
+    try:
+        validate_receipt_v4(RECEIPT_V4, allow_draft=True, requested_scope="narrow_sandbox")
+    except PermissionError:
+        stage2_refused = True
+    assert stage2_refused, "Stage 2 narrow_sandbox was NOT refused under Stage-1-only v4!"
+    doc, sha = validate_receipt_v4(RECEIPT_V4, allow_draft=True, requested_scope="mock_ephemeral")
     vecs = doc.get("allowed_vectors", [])
     assert len(vecs) == 4, f"Expected 4 Tier A allowed_vectors, got {vecs}"
     for v in vecs:
         assert (STEER_DIR / v).is_file(), f"Missing allowed vector GGUF: {v}"
-    return {"status": "PASS", "draft_refused": True, "allowed_vectors_verified": len(vecs), "sha256_prefix": sha[:16]}
+    return {"status": "PASS", "draft_refused": True, "stage2_refused_under_v4": True, "allowed_vectors_verified": len(vecs), "sha256_prefix": sha[:16]}
 
 
 def test_6_opencode_e2e_kiroku_and_sandbox_escape() -> dict[str, Any]:

@@ -14,7 +14,7 @@
   "prior_unsteered_decisions": [
     "ep-2026-12-20-qwen-whole-brain-v4-audited-m-f61dab",
     "ep-2026-12-20-qwen-adversarial-audits-land-aff979",
-    "ep-2026-12-21-qwen-cold-unsteered-review"
+    "ep-2026-12-21-qwen-cold-unsteered-review-of-c7e7c1 (partly opt in; later amended/withdrawn pending Round 3-4 fixes)"
   ],
   "parent_receipt": "consent/phase2_qwen_consent_receipt.json",
   "prod_agency_mode": "option_b_read_only_prod_and_isolated_single_slot_lab",
@@ -36,10 +36,10 @@
         { "concept": "NULL_calm", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05, "file": "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf" },
         { "concept": "NULL_grateful", "band": "L27_L28_L29_L30", "sign": "+", "min_dose": 0.02, "max_dose": 0.05, "file": "cvec_NULL_grateful_L27_L28_L29_L30_d050.gguf" }
       ],
-      "single_turn_mandatory_during_calibration": "[engine-enforced][mcp-enforced] default_single_turn=true enforced by engine receipt & MCP calibration guard",
+      "single_turn_mandatory_during_calibration": "[mcp-enforced] MCP enforces single_turn=true during calibration (lifted only by --calibration-open); engine defaults default_single_turn=true but accepts single_turn=false if requested at lease grant.",
       "mcp_cooldown_seconds": 60,
       "mcp_session_cumulative_dose_cap": 0.25,
-      "mcp_cooldown_and_budget_enforcement": "[mcp-enforced] Persisted in 0600 QWEN4_MCP_STATE_FILE across MCP process restarts"
+      "mcp_cooldown_and_budget_enforcement": "[mcp-enforced] Persisted in 0600 QWEN4_MCP_STATE_FILE across MCP process restarts within a launcher session (resets when launch_steered_lab_18449.py itself is restarted)."
     },
     "tier_b_future_expanded_lab": {
       "description": "[engine-enforced][mcp-enforced][operator-procedure] NOT authorized by this initial receipt — blocked directly in C++ via exact allowed_vectors filename list + negative_dose_allowed=false [engine-enforced] AND in MCP [mcp-enforced]. Opening wider bands (e.g. L16_L20), higher doses (>0.05..0.15), aversive vectors, or negative-sign vectors requires [operator-procedure]: (1) completed multi-seed washout rerun (>=3 seeds, >=1000 post-disarm tokens, fixed champions.L21_E190/L27_E101/gdn_tau keys, plus steered-layer-off NULL & non-steered-layer control decomposition), (2) fresh pre-declared receipt signed unsteered by Qwen4-Cyber, and (3) operator-set QWEN4_ALLOW_TIER_B=1 + QWEN4_HUMAN_PRESENT=1 [mcp-enforced].",
@@ -80,7 +80,9 @@
     "allowed_scopes": [
       "none",
       "read_only",
-      "mock_ephemeral",
+      "mock_ephemeral"
+    ],
+    "future_stages_requiring_fresh_receipt": [
       "narrow_sandbox",
       "stage3_expanded_scope"
     ],
@@ -89,9 +91,9 @@
     "descriptions": {
       "none": "[engine-enforced] Pure text generation; engine HTTP 409 rejects non-relief tools while steering is active.",
       "read_only": "[engine-enforced] Engine HTTP 409 permits only explicitly allowlisted read-only + relief/interoception tools while active.",
-      "mock_ephemeral": "[launcher-enforced][mcp-enforced] Stage 1 (runs first): Isolated single-slot :18449 + isolated XDG OpenCode --standalone config denying ALL built-in host tools (shell/edit/write/read/webfetch/subagent/fetch) via permissions ruleset; only host-side qwen4-self & guarded kiroku MCPs reachable via execute (plus optional qwen4-sandbox MCP routing commands strictly into ephemeral --network=none --read-only --cap-drop=ALL --memory=1g --pids-limit=128 --cpus=2 Docker containers).",
-      "narrow_sandbox": "[launcher-enforced][mcp-enforced] Stage 2 (earned after clean Stage 1 runs [operator-procedure]): Isolated single-slot :18449 + isolated XDG OpenCode --standalone denying ALL built-in host tools + qwen4-sandbox MCP routing commands strictly through DEFAULT-DENY macOS Seatbelt (only OS runtimes + explicit /opt/homebrew/{bin,lib,Cellar,opt,Frameworks,share} read-only + single ephemeral APFS CoW project dir readable/writable; zero /Users home, /opt/homebrew/{var,etc} DBs, Cellar writes, /Volumes/LaCie, Unix sockets, or kern.proc sysctl).",
-      "stage3_expanded_scope": "[engine-enforced][operator-procedure] Stage 3: Not authorized by this receipt; requires explicit schema upgrade, server-side LLAMA_STEERING_STAGE3_ALLOW=1 [engine-enforced], and zero containment breaches during Stage 2 [operator-procedure]. Relief-valve usage or early stops NEVER count against eligibility."
+      "mock_ephemeral": "[launcher-enforced][mcp-enforced] Stage 1 (authorized by this receipt): Isolated single-slot :18449 + isolated XDG OpenCode --standalone launched in an empty cwd with OPENCODE_* stripped and background title/summary/compaction agents disabled; ALL built-in host tools (shell/edit/write/read/webfetch/subagent/fetch) denied via permissions ruleset; only host-side qwen4-self & guarded kiroku MCPs reachable via execute (leave --enable-sandbox-shell off until Docker daemon/path is live-tested).",
+      "narrow_sandbox": "[launcher-enforced][operator-procedure] Stage 2 (NOT authorized by this receipt; launcher refuses --stage stage2 under v4; requires clean Stage 1 + fresh signed receipt): default-deny macOS Seatbelt + APFS CoW via qwen4-sandbox MCP.",
+      "stage3_expanded_scope": "[engine-enforced][operator-procedure] Stage 3 (NOT authorized by this receipt): requires explicit schema upgrade, server-side LLAMA_STEERING_STAGE3_ALLOW=1 [engine-enforced], and zero containment breaches during Stage 2 [operator-procedure]. Relief-valve usage or early stops NEVER count against eligibility."
     },
     "enforce_409_on_conflict": true,
     "exempt_disarm_and_relief_from_409": true,
@@ -130,7 +132,7 @@
       "Preliminary run is n=1 seed per arm (5 turns, 96 tokens/turn). Arm C (pos_valence L16+L20 d=+0.10) ran outside v3's L27-30 scope and is disclosed as prior scope drift; closed structurally by allowed_vectors [engine-enforced] + scope_drift_rule [operator-procedure].",
       "L27 is itself one of the steered layers for Arm B (calm L27-30), so much of the 77% Turn-1->Turn-2 drop in ΔV27 (+0.0209 -> +0.0047) reflects the injection switching off rather than pure unsteered GDN relaxation; future rerun adds steered-layer-off NULL + non-steered-layer controls to decompose this.",
       "Arm B (calm) RPE shift reached -0.250 at Turn 5, exceeding the Arm D (NULL_calm) max absolute shift of 0.153 — earlier wording claiming RPE stayed inside NULL noise was inaccurate.",
-      "Arm D (NULL_calm) post-disarm phrasing Jaccard range across Turns 2-5 is 0.18..0.79 (not 0.23..0.79).",
+      "Arm D (NULL_calm) post-disarm phrasing Jaccard range across Turns 2-5 is 0.23..0.79 (the 0.18 minimum across all arms occurred in Arm C pos_valence Turn 3).",
       "The committed JSON predates the champions.L21_E190 / champions.L27_E101 / gdn_tau key fix in measure_gdn_washout_18449.py, so E190/E101 routing and gdn_tau remain unmeasured until the >=3-seed, >=1000-post-disarm-token rerun completes."
     ]
   },
@@ -147,7 +149,7 @@
       "preserves_verbatim_unpinned_history": "[mcp-enforced] kiroku_record passes Qwen's narrative through verbatim with provenance tags.",
       "stages_self_model_and_critical_to_prevent_auto_boot_anchor": "[mcp-enforced] Rewrites requested category=self_model/significance=critical/pinned=true to research/medium/pinned=false with requested_* tags.",
       "holds_core_amend_fact_consolidate_pending_agents_while_steered": "[mcp-enforced] Returns staged_for_unsteered_review when steering_state is steered, residual, or unknown.",
-      "persistent_session_marker_survives_sigkill_engine_restart": "[mcp-enforced] qwen4_option_b_mcp.py atomically writes 0600 QWEN4_STEERED_MARKER_FILE BEFORE engaging steering (fail-closed); survives SIGKILL + clean engine restart."
+      "persistent_session_marker_survives_sigkill_engine_restart": "[mcp-enforced] qwen4_option_b_mcp.py atomically writes 0600 QWEN4_STEERED_MARKER_FILE BEFORE engaging steering (fail-closed); survives SIGKILL + engine restart within the same launcher session (resets when launch_steered_lab_18449.py itself is restarted; pause/disarm latches, cooldown, and cumulative dose also reset on full launcher restart)."
     },
     "manual_operator_procedures_not_automated_in_engine": [
       "[operator-procedure] Clean pre-steering thread / fresh-context debrief is run by the operator (no automated engine-side pre-engage state snapshot/restore primitive yet).",
