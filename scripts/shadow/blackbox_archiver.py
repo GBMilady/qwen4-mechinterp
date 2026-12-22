@@ -367,6 +367,8 @@ class BlackBoxSession:
         self._current_turn: _TurnAccumulator | None = None
         self._current_turn_id = "turn-0000"
         self._unassigned_relief: list[dict[str, Any]] = []
+        self._unassigned_mcp_calls: list[dict[str, Any]] = []
+        self._tool_shadow_offset = 0
 
         for fname in ("http_wire.jsonl", "steering_audit.jsonl", "tool_shell_shadow.jsonl"):
             p = self.dir / fname
@@ -423,7 +425,59 @@ class BlackBoxSession:
             except OSError:
                 self._fallback_to_spool_locked()
 
+    def _sync_tool_shadow_locked(self) -> None:
+        """Incrementally ingest in-process and out-of-process MCP/sandbox records from tool_shell_shadow.jsonl."""
+        p = self.dir / "tool_shell_shadow.jsonl"
+        if not p.is_file():
+            return
+        try:
+            st_size = p.stat().st_size
+            if st_size < self._tool_shadow_offset:
+                self._tool_shadow_offset = 0
+            if st_size <= self._tool_shadow_offset:
+                return
+            with p.open("rb") as f:
+                f.seek(self._tool_shadow_offset)
+                chunk = f.read()
+        except OSError:
+            return
+        if not chunk:
+            return
+        last_nl = chunk.rfind(b"\n")
+        if last_nl < 0:
+            return
+        complete = chunk[: last_nl + 1]
+        self._tool_shadow_offset += len(complete)
+        for raw_line in complete.splitlines():
+            s = raw_line.decode("utf-8", errors="replace").strip()
+            if not s:
+                continue
+            try:
+                rec = json.loads(s)
+            except Exception:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            entry: dict[str, Any] = {
+                "ts_utc": rec.get("ts_utc"),
+                "tool": rec.get("tool_name") or rec.get("cmd") or rec.get("layer"),
+                "ok": rec.get("ok"),
+            }
+            args = rec.get("args")
+            if isinstance(args, dict):
+                if args.get("action"):
+                    entry["action"] = args["action"]
+                if args.get("concept"):
+                    entry["concept"] = args["concept"]
+                if args.get("dose") is not None:
+                    entry["dose"] = args["dose"]
+            if self._current_turn is not None:
+                self._current_turn.mcp_calls.append(entry)
+            else:
+                self._unassigned_mcp_calls.append(entry)
+
     def _write_index_and_digest_locked(self) -> None:
+        self._sync_tool_shadow_locked()
         index_doc = {
             "schema_version": "qwen4_mechinterp.telemetry_index.v1",
             "session_id": self.session_id,
@@ -438,7 +492,7 @@ class BlackBoxSession:
 
         steered_turns = sum(1 for t in self._turns if t.steering_active_any)
         relief_count = len(self._unassigned_relief) + sum(len(t.relief_events) for t in self._turns)
-        mcp_count = sum(len(t.mcp_calls) for t in self._turns)
+        mcp_count = len(self._unassigned_mcp_calls) + sum(len(t.mcp_calls) for t in self._turns)
         digest_doc = {
             "schema_version": "qwen4_mechinterp.session_digest.v1",
             "session_id": self.session_id,
@@ -455,12 +509,14 @@ class BlackBoxSession:
                 "mcp_call_count": mcp_count,
             },
             "unassigned_relief_events": self._unassigned_relief[-20:],
+            "unassigned_mcp_calls": self._unassigned_mcp_calls[-50:],
             "turns": [t.to_dict() for t in self._turns],
         }
         self._atomic_write_json_locked("session_digest.json", digest_doc)
 
     def on_turn_start(self, turn_id: str) -> None:
         with self._lock:
+            self._sync_tool_shadow_locked()
             t_mono = time.monotonic() - self.t0_mono
             self._current_turn_id = turn_id
             acc = _TurnAccumulator(turn_id, t_mono)
@@ -587,6 +643,7 @@ class BlackBoxSession:
         self.storage_tier = "local_nvme_spool"
         self.dir = SPOOL_ROOT / self.date_dir / self.session_id
         self.dir.mkdir(parents=True, exist_ok=True)
+        self._tool_shadow_offset = 0
         for fname in ("http_wire.jsonl", "steering_audit.jsonl", "tool_shell_shadow.jsonl", self._current_shard_name()):
             (self.dir / fname).touch(exist_ok=True)
 
@@ -681,13 +738,9 @@ class BlackBoxSession:
         self._append_jsonl("steering_audit.jsonl", event, redact=True)
 
     def log_tool_shell(self, event: dict[str, Any]) -> None:
-        with self._lock:
-            if self._current_turn is not None:
-                self._current_turn.mcp_calls.append({
-                    "tool": event.get("tool_name") or event.get("cmd"),
-                    "ok": event.get("ok"),
-                })
         self._append_jsonl("tool_shell_shadow.jsonl", event, redact=True)
+        with self._lock:
+            self._sync_tool_shadow_locked()
 
     def write_sandbox_manifest(self, manifest: dict[str, Any]) -> Path:
         data = {
