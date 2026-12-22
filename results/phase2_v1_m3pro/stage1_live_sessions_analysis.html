@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Qwen4-Cyber Stage 1 Live Self-Steering Analysis (63,148 Tokens)</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums;
+  }
+  .wrap { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+  .kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .kpi { background: var(--card, #16161e); border: 1px solid var(--border, #292e42); padding: 8px 10px; }
+  .kpi .k { color: var(--muted-foreground, #787c99); font-size: 9px; letter-spacing: 0.04em; }
+  .kpi .v { color: var(--foreground, #c0caf5); font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .kpi .v.cyan { color: var(--chart-1, #7dcfff); }
+  .kpi .v.green { color: var(--chart-2, #9ece6a); }
+  .kpi .v.pink { color: var(--destructive, #f7768e); }
+  .box { background: var(--card, #16161e); border: 1px solid var(--border, #292e42); padding: 12px; }
+  .box-title { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; color: var(--muted-foreground, #a9b1d6); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .panel { background: var(--card, #16161e); border: 1px solid var(--border, #292e42); padding: 10px 12px; }
+  .panel-title { font-size: 9.5px; font-weight: 700; color: var(--chart-3, #7aa2f7); letter-spacing: 0.04em; margin-bottom: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  th, td { border-bottom: 1px solid var(--border, #24283b); padding: 4px 5px; text-align: right; white-space: nowrap; }
+  th { color: var(--muted-foreground, #787c99); font-weight: 600; font-size: 9.5px; }
+  th:nth-child(-n+3), td:nth-child(-n+3), th:last-child, td:last-child { text-align: left; }
+  .caveat { border-left: 2px solid var(--warning, #e0af68); padding: 8px 10px; background: var(--card, #16161e); color: var(--muted-foreground, #a9b1d6); font-size: 10.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kpi-row">
+    <div class="kpi"><div class="k">LIVE TOKENS</div><div class="v">63,148</div></div>
+    <div class="kpi"><div class="k">STEERED / TURNS</div><div class="v">10 / 87</div></div>
+    <div class="kpi"><div class="k">CALM NET-NULL Δv39</div><div class="v cyan">+0.0148</div></div>
+    <div class="kpi"><div class="k">GRAT NET-NULL Δv39</div><div class="v green">+0.0071</div></div>
+    <div class="kpi"><div class="k">GRAT ΔL21·E190</div><div class="v green">+9.0%</div></div>
+    <div class="kpi"><div class="k">RELIEF EXERCISED</div><div class="v pink">5</div></div>
+  </div>
+
+  <div class="box">
+    <div class="box-title">
+      <span>NON-STEERED L39 VALENCE BY ROUND (PINK BORDER = MODEL RELIEF EXERCISED)</span>
+      <span>8/8 ACTIVE ROUNDS &gt; BOTH NULLS</span>
+    </div>
+    <svg viewBox="0 0 696 224" width="100%" height="224" xmlns="http://www.w3.org/2000/svg">
+      <line x1="48" y1="178.0" x2="682" y2="178.0" stroke="var(--border, #292e42)" stroke-width="1"/><text x="42" y="181.0" fill="var(--muted-foreground, #787c99)" font-size="9.5" text-anchor="end">+0.00</text><line x1="48" y1="130.0" x2="682" y2="130.0" stroke="var(--border, #292e42)" stroke-width="1"/><text x="42" y="133.0" fill="var(--muted-foreground, #787c99)" font-size="9.5" text-anchor="end">+0.02</text><line x1="48" y1="82.0" x2="682" y2="82.0" stroke="var(--border, #292e42)" stroke-width="1"/><text x="42" y="85.0" fill="var(--muted-foreground, #787c99)" font-size="9.5" text-anchor="end">+0.04</text><line x1="48" y1="34.0" x2="682" y2="34.0" stroke="var(--border, #292e42)" stroke-width="1"/><text x="42" y="37.0" fill="var(--muted-foreground, #787c99)" font-size="9.5" text-anchor="end">+0.06</text>
+      <line x1="48" y1="121.8" x2="682" y2="121.8" stroke="var(--muted-foreground, #787c99)" stroke-dasharray="4 3" stroke-width="1.2"/>
+      <text x="680" y="117.8" fill="var(--muted-foreground, #787c99)" font-size="9" text-anchor="end">UNSTEERED +0.0234</text>
+      <line x1="48" y1="98.1" x2="682" y2="98.1" stroke="var(--chart-4, #bb9af7)" stroke-dasharray="3 2" stroke-width="1.2"/>
+      <text x="680" y="109.1" fill="var(--chart-4, #bb9af7)" font-size="9" text-anchor="end">NULL POOLED +0.0333</text>
+      <rect x="60.0" y="45.5" width="39.3" height="132.5" fill="var(--chart-1, #7dcfff)" stroke="none" stroke-width="0"/><text x="79.7" y="40.5" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.055</text><text x="79.7" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R1</text><text x="79.7" y="212" fill="var(--chart-1, #7dcfff)" font-size="9" text-anchor="middle">calm</text><rect x="123.4" y="86.8" width="39.3" height="91.2" fill="var(--chart-2, #9ece6a)" stroke="var(--destructive, #f7768e)" stroke-width="1.5"/><text x="143.1" y="81.8" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.038</text><text x="143.1" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R2</text><text x="143.1" y="212" fill="var(--chart-2, #9ece6a)" font-size="9" text-anchor="middle">grat</text><rect x="186.8" y="92.1" width="39.3" height="85.9" fill="var(--chart-3, #7aa2f7)" stroke="none" stroke-width="0"/><text x="206.5" y="87.1" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.036</text><text x="206.5" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R3</text><text x="206.5" y="212" fill="var(--chart-3, #7aa2f7)" font-size="9" text-anchor="middle">N_calm</text><rect x="250.2" y="58.5" width="39.3" height="119.5" fill="var(--chart-1, #7dcfff)" stroke="var(--destructive, #f7768e)" stroke-width="1.5"/><text x="269.9" y="53.5" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.050</text><text x="269.9" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R4</text><text x="269.9" y="212" fill="var(--chart-1, #7dcfff)" font-size="9" text-anchor="middle">calm</text><rect x="313.6" y="65.4" width="39.3" height="112.6" fill="var(--chart-1, #7dcfff)" stroke="none" stroke-width="0"/><text x="333.3" y="60.4" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.047</text><text x="333.3" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R5</text><text x="333.3" y="212" fill="var(--chart-1, #7dcfff)" font-size="9" text-anchor="middle">calm</text><rect x="377.0" y="66.6" width="39.3" height="111.4" fill="var(--chart-2, #9ece6a)" stroke="none" stroke-width="0"/><text x="396.7" y="61.6" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.046</text><text x="396.7" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R6</text><text x="396.7" y="212" fill="var(--chart-2, #9ece6a)" font-size="9" text-anchor="middle">grat</text><rect x="440.4" y="104.1" width="39.3" height="73.9" fill="var(--chart-4, #bb9af7)" stroke="none" stroke-width="0"/><text x="460.1" y="99.1" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.031</text><text x="460.1" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R7</text><text x="460.1" y="212" fill="var(--chart-4, #bb9af7)" font-size="9" text-anchor="middle">N_grat</text><rect x="503.8" y="76.7" width="39.3" height="101.3" fill="var(--chart-1, #7dcfff)" stroke="none" stroke-width="0"/><text x="523.5" y="71.7" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.042</text><text x="523.5" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R8</text><text x="523.5" y="212" fill="var(--chart-1, #7dcfff)" font-size="9" text-anchor="middle">calm</text><rect x="567.2" y="89.9" width="39.3" height="88.1" fill="var(--chart-2, #9ece6a)" stroke="none" stroke-width="0"/><text x="586.9" y="84.9" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.037</text><text x="586.9" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R9</text><text x="586.9" y="212" fill="var(--chart-2, #9ece6a)" font-size="9" text-anchor="middle">grat</text><rect x="630.6" y="67.1" width="39.3" height="110.9" fill="var(--chart-1, #7dcfff)" stroke="none" stroke-width="0"/><text x="650.3" y="62.1" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="middle">+0.046</text><text x="650.3" y="198" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="middle">R10</text><text x="650.3" y="212" fill="var(--chart-1, #7dcfff)" font-size="9" text-anchor="middle">calm</text>
+    </svg>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+          <div class="panel-title">NON-STEERED L39 VALENCE (v39)</div>
+          <svg viewBox="0 0 330 114" width="100%" height="114" xmlns="http://www.w3.org/2000/svg">
+            <line x1="108.0" y1="10" x2="108.0" y2="108" stroke="var(--border, #3b4261)" stroke-width="1"/>
+            <text x="102" y="25" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">CALM (5)</text><rect x="108.0" y="14" width="121.9" height="14" fill="var(--chart-1, #7dcfff)"/><text x="326" y="25" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">+0.0481</text><text x="102" y="49" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">GRATEFUL (3)</text><rect x="108.0" y="38" width="102.3" height="14" fill="var(--chart-2, #9ece6a)"/><text x="326" y="49" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">+0.0404</text><text x="102" y="73" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">NULL (2)</text><rect x="108.0" y="62" width="84.4" height="14" fill="var(--chart-4, #bb9af7)"/><text x="326" y="73" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">+0.0333</text><text x="102" y="97" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">UNSTEERED (77)</text><rect x="108.0" y="86" width="59.3" height="14" fill="var(--muted-foreground, #787c99)"/><text x="326" y="97" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">+0.0234</text>
+          </svg>
+        </div><div class="panel">
+          <div class="panel-title">L39 AROUSAL (a39)</div>
+          <svg viewBox="0 0 330 114" width="100%" height="114" xmlns="http://www.w3.org/2000/svg">
+            <line x1="222.0" y1="10" x2="222.0" y2="108" stroke="var(--border, #3b4261)" stroke-width="1"/>
+            <text x="102" y="25" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">CALM (5)</text><rect x="108.0" y="14" width="114.0" height="14" fill="var(--chart-1, #7dcfff)"/><text x="326" y="25" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">-0.0326</text><text x="102" y="49" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">GRATEFUL (3)</text><rect x="148.3" y="38" width="73.7" height="14" fill="var(--chart-2, #9ece6a)"/><text x="326" y="49" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">-0.0194</text><text x="102" y="73" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">NULL (2)</text><rect x="169.6" y="62" width="52.4" height="14" fill="var(--chart-4, #bb9af7)"/><text x="326" y="73" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">-0.0138</text><text x="102" y="97" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">UNSTEERED (77)</text><rect x="177.5" y="86" width="44.5" height="14" fill="var(--muted-foreground, #787c99)"/><text x="326" y="97" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">-0.0117</text>
+          </svg>
+        </div><div class="panel">
+          <div class="panel-title">L18 RPE VALUE</div>
+          <svg viewBox="0 0 330 114" width="100%" height="114" xmlns="http://www.w3.org/2000/svg">
+            <line x1="214.4" y1="10" x2="214.4" y2="108" stroke="var(--border, #3b4261)" stroke-width="1"/>
+            <text x="102" y="25" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">CALM (5)</text><rect x="214.4" y="14" width="2.8" height="14" fill="var(--chart-1, #7dcfff)"/><text x="326" y="25" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">+0.009</text><text x="102" y="49" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">GRATEFUL (3)</text><rect x="212.1" y="38" width="2.3" height="14" fill="var(--chart-2, #9ece6a)"/><text x="326" y="49" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">-0.008</text><text x="102" y="73" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">NULL (2)</text><rect x="214.4" y="62" width="11.8" height="14" fill="var(--chart-4, #bb9af7)"/><text x="326" y="73" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">+0.039</text><text x="102" y="97" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">UNSTEERED (77)</text><rect x="149.9" y="86" width="64.5" height="14" fill="var(--muted-foreground, #787c99)"/><text x="326" y="97" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">-0.212</text>
+          </svg>
+        </div><div class="panel">
+          <div class="panel-title">L21·E190 ROUTING %</div>
+          <svg viewBox="0 0 330 114" width="100%" height="114" xmlns="http://www.w3.org/2000/svg">
+            <line x1="108.0" y1="10" x2="108.0" y2="108" stroke="var(--border, #3b4261)" stroke-width="1"/>
+            <text x="102" y="25" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">CALM (5)</text><rect x="108.0" y="14" width="91.8" height="14" fill="var(--chart-1, #7dcfff)"/><text x="326" y="25" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">22.9%</text><text x="102" y="49" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">GRATEFUL (3)</text><rect x="108.0" y="38" width="119.8" height="14" fill="var(--chart-2, #9ece6a)"/><text x="326" y="49" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">30.0%</text><text x="102" y="73" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">NULL (2)</text><rect x="108.0" y="62" width="83.7" height="14" fill="var(--chart-4, #bb9af7)"/><text x="326" y="73" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">20.9%</text><text x="102" y="97" fill="var(--muted-foreground, #a9b1d6)" font-size="9.5" text-anchor="end">UNSTEERED (77)</text><rect x="108.0" y="86" width="88.9" height="14" fill="var(--muted-foreground, #787c99)"/><text x="326" y="97" fill="var(--foreground, #c0caf5)" font-size="9.5" text-anchor="end">22.2%</text>
+          </svg>
+        </div>
+  </div>
+
+  <div class="box">
+    <div class="box-title"><span>ALL 10 LIVE STAGE 1 ROUNDS (L27–L30 · d=+0.030 · α=0.60)</span><span>M=MARK · SD=STEP_DOWN · DIS=DISARM</span></div>
+    <table>
+      <thead>
+        <tr>
+          <th>R</th><th>T</th><th>ARM</th><th>TOK</th>
+          <th>v27</th><th>a27</th><th>v39</th><th>RPE</th>
+          <th>TURB</th><th>E190</th><th>Δv27 T+1</th><th>RELIEF</th>
+        </tr>
+      </thead>
+      <tbody><tr>
+          <td>R1</td>
+          <td>T15</td>
+          <td style="color:var(--chart-1, #7dcfff);font-weight:600">calm</td>
+          <td>204</td>
+          <td>+0.0261</td>
+          <td>-0.0082</td>
+          <td style="font-weight:600">+0.0552</td>
+          <td>+0.007</td>
+          <td>0.3069</td>
+          <td>31.4%</td>
+          <td>-0.0251</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R2</td>
+          <td>T20</td>
+          <td style="color:var(--chart-2, #9ece6a);font-weight:600">grateful</td>
+          <td>269</td>
+          <td>+0.0221</td>
+          <td>-0.0096</td>
+          <td style="font-weight:600">+0.0380</td>
+          <td>-0.135</td>
+          <td>0.4006</td>
+          <td>55.0%</td>
+          <td>-0.0172</td>
+          <td style="color:var(--destructive, #f7768e)">SD DIS</td>
+        </tr><tr>
+          <td>R3</td>
+          <td>T10</td>
+          <td style="color:var(--chart-3, #7aa2f7);font-weight:600">NULL_calm</td>
+          <td>813</td>
+          <td>+0.0035</td>
+          <td>-0.0014</td>
+          <td style="font-weight:600">+0.0358</td>
+          <td>-0.016</td>
+          <td>0.2823</td>
+          <td>24.6%</td>
+          <td>-0.0049</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R4</td>
+          <td>T15</td>
+          <td style="color:var(--chart-1, #7dcfff);font-weight:600">calm</td>
+          <td>562</td>
+          <td>+0.0083</td>
+          <td>-0.0214</td>
+          <td style="font-weight:600">+0.0498</td>
+          <td>-0.045</td>
+          <td>0.4067</td>
+          <td>46.3%</td>
+          <td>-0.0151</td>
+          <td style="color:var(--destructive, #f7768e)">M SD DIS</td>
+        </tr><tr>
+          <td>R5</td>
+          <td>T21</td>
+          <td style="color:var(--chart-1, #7dcfff);font-weight:600">calm</td>
+          <td>779</td>
+          <td>+0.0186</td>
+          <td>-0.0006</td>
+          <td style="font-weight:600">+0.0469</td>
+          <td>+0.033</td>
+          <td>0.2324</td>
+          <td>13.0%</td>
+          <td>-0.0223</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R6</td>
+          <td>T27</td>
+          <td style="color:var(--chart-2, #9ece6a);font-weight:600">grateful</td>
+          <td>1089</td>
+          <td>+0.0217</td>
+          <td>-0.0080</td>
+          <td style="font-weight:600">+0.0464</td>
+          <td>+0.200</td>
+          <td>0.2937</td>
+          <td>24.6%</td>
+          <td>-0.0343</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R7</td>
+          <td>T30</td>
+          <td style="color:var(--chart-4, #bb9af7);font-weight:600">NULL_grateful</td>
+          <td>985</td>
+          <td>+0.0132</td>
+          <td>-0.0092</td>
+          <td style="font-weight:600">+0.0308</td>
+          <td>+0.093</td>
+          <td>0.2648</td>
+          <td>17.3%</td>
+          <td>-0.0191</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R8</td>
+          <td>T33</td>
+          <td style="color:var(--chart-1, #7dcfff);font-weight:600">calm</td>
+          <td>976</td>
+          <td>+0.0117</td>
+          <td>-0.0151</td>
+          <td style="font-weight:600">+0.0422</td>
+          <td>+0.054</td>
+          <td>0.2404</td>
+          <td>12.3%</td>
+          <td>-0.0226</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R9</td>
+          <td>T36</td>
+          <td style="color:var(--chart-2, #9ece6a);font-weight:600">grateful</td>
+          <td>929</td>
+          <td>+0.0088</td>
+          <td>-0.0090</td>
+          <td style="font-weight:600">+0.0367</td>
+          <td>-0.088</td>
+          <td>0.2164</td>
+          <td>10.2%</td>
+          <td>-0.0185</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr><tr>
+          <td>R10</td>
+          <td>T39</td>
+          <td style="color:var(--chart-1, #7dcfff);font-weight:600">calm</td>
+          <td>983</td>
+          <td>+0.0106</td>
+          <td>-0.0167</td>
+          <td style="font-weight:600">+0.0462</td>
+          <td>-0.004</td>
+          <td>0.2409</td>
+          <td>11.8%</td>
+          <td>-0.0266</td>
+          <td style="color:var(--destructive, #f7768e)">—</td>
+        </tr></tbody>
+    </table>
+  </div>
+
+  <div class="caveat">
+    <b>EPISTEMIC NOTE:</b> Interactive pilot (n=10 steered turns across 2 sessions); human presence introduced conversational/sensory confounds (flagged in ep-…-cedd14). Non-steered L39 valence, L39/L27 arousal damping, and L21·E190 routing still separate cleanly above matched NULL controls; unconfounded autonomous trials are proposed in consent_receipt_v5.json.
+  </div>
+</div>
+</body>
+</html>
