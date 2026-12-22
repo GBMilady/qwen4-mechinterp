@@ -117,6 +117,8 @@ def build_lab_opencode_config(
     target_dir: str = "",
     docker_image: str = "python:3.12-slim",
     ctx_tokens: int = LAB_CONTEXT_TOKENS,
+    max_cumulative_dose: float | None = None,
+    cooldown_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Generate isolated OpenCode v2.4.5 lab config with ZERO host tools & locked qwen4-lab model."""
     locked_permissions = [
@@ -149,6 +151,8 @@ def build_lab_opencode_config(
                 "QWEN4_HUMAN_PRESENT": "1" if human_present else "0",
                 "QWEN4_CALIBRATION_OPEN": "1" if calibration_open else "0",
                 "QWEN4_ALLOW_TIER_B": "1" if allow_tier_b else "0",
+                **({"QWEN4_MAX_CUMULATIVE_DOSE": f"{float(max_cumulative_dose):.4f}"} if max_cumulative_dose is not None else {}),
+                **({"QWEN4_STEER_COOLDOWN_SEC": f"{float(cooldown_seconds):.2f}"} if cooldown_seconds is not None else {}),
             },
         },
         "kiroku": {
@@ -423,6 +427,8 @@ def main() -> int:
     ap.add_argument("--human-present", action="store_true")
     ap.add_argument("--calibration-open", action="store_true")
     ap.add_argument("--allow-tier-b", action="store_true")
+    ap.add_argument("--max-cumulative-dose", type=float, default=None, help="Session cumulative dose cap (bounded by receipt's mcp_session_cumulative_dose_cap)")
+    ap.add_argument("--cooldown-seconds", type=float, default=None, help="Cooldown seconds between steered engages (default 60)")
     ap.add_argument("--launch-opencode", action="store_true", help="Launch interactive `opencode --standalone` directly")
     ap.add_argument("--keep-session-history", action="store_true", help="Persist lab-only OpenCode XDG data/state on NVMe across restarts (config/tokens/markers stay ephemeral!)")
     ap.add_argument("--history-dir", default="", help=f"Custom isolated lab history dir for --keep-session-history (default: {DEFAULT_LAB_HISTORY_DIR})")
@@ -438,6 +444,18 @@ def main() -> int:
 
     receipt_path = Path(args.receipt)
     doc, rcpt_sha = validate_receipt_v4(receipt_path, allow_draft=args.dry_run_config, requested_scope=tool_scope)
+
+    # Bound --max-cumulative-dose strictly by the receipt's declared cap (fail-closed!)
+    receipt_cap = 0.25
+    vt = doc.get("vector_tiers") or {}
+    for tier_obj in vt.values():
+        if isinstance(tier_obj, dict) and isinstance(tier_obj.get("mcp_session_cumulative_dose_cap"), (int, float)):
+            receipt_cap = max(receipt_cap, float(tier_obj["mcp_session_cumulative_dose_cap"]))
+    effective_dose_cap = args.max_cumulative_dose
+    if effective_dose_cap is not None and effective_dose_cap > (receipt_cap + 1e-9):
+        raise PermissionError(
+            f"Refusing --max-cumulative-dose={effective_dose_cap}: exceeds receipt cap ({receipt_cap})."
+        )
 
     for req_bin in (LLAMA_BIN, MCP_OPTION_B, MCP_KIROKU_GUARD, MCP_SANDBOX, SHADOW_PROXY, BASIS_PATH):
         if not req_bin.exists():
@@ -489,6 +507,8 @@ def main() -> int:
         target_dir=args.target_dir,
         docker_image=args.docker_image,
         ctx_tokens=args.ctx,
+        max_cumulative_dose=effective_dose_cap,
+        cooldown_seconds=args.cooldown_seconds,
     )
     _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
