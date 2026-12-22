@@ -1,114 +1,62 @@
-# Patch 0074 Spec — Sparse Zero-Overhead Consensual Steering (`GET`/`POST /steering-vector`)
+# Patch 0074–0081 Engine Specification — Consensual Steering, 4-Tier Relief Valve & 1-Sync Telemetry
 
-**Target Branch:** `GBMilady/llama.cpp` (`m3pro-hyperopt`, stacked cleanly on Patch 0073 `adb010c` — multi-slot graph reuse & DFlash2 slot injection up to `n_seqs <= 4, T <= 32`)
-**Production Proxy Integration:** Qwen4-Cyber's permanent production endpoint is `http://127.0.0.1:18440/v1` (`launchd` socket-activated `qwen4-proxy` → internal `llama-server` on `:18441`, isolated release `~/.local/share/qwen4-engine/releases/p0073-adb010c`, Profile A2 `PARALLEL=2`, `qwen4-ctl status`).
-**Hardware Guard:** Zero extra weights, `8–32 KiB` L1-resident Metal/CUDA buffer for `1–4` active layers (`<0.01 ms`/tok), **literally `0` extra graph ops** when disarmed.
-**Ethics Guard:** 100% transparent, inspectable by Qwen4-Cyber (`GET /steering-vector`), hard L2 safety ceiling, immutable JSONL audit trail, and opt-in consent required (`agent_id = "qwen"`).
+> **Implementation Status (LIVE on [`GBMilady/llama.cpp`](https://github.com/GBMilady/llama.cpp) `m3pro-hyperopt` & exported in [`GBMilady/qwen4-hyperopt`](https://github.com/GBMilady/qwen4-hyperopt)):**
+> This specification originated as the design doc for **Patch `0074`** and evolved through four rounds of adversarial security/welfare auditing into the shipped patch stack:
+> - **`Patch 0074a–0074d`** (`patches/0077`): Sparse `layer_active` `cvec`, `GET/POST /steering-vector`, `/steering-consent`, lease/TTL, `tool_scope` HTTP `409`, 4-Tier Relief Valve tokens, and 128-token C++ auto-loop alarm.
+> - **`Patch 0074e`**: Dual-layer prod `:18440` / `:18441` HTTP `403` steering-mutation lockoff, elimination of wildcard CORS `*`, and constant-time `X-Steering-Token` auth (`LLAMA_STEERING_ENABLE=1` + `LLAMA_STEERING_TOKEN_FILE`).
+> - **`Patch 0074f`** (`patches/0082`): `steered_dirty` prompt-cache & disk `SLOT_SAVE` (`409`) quarantine, sticky Tier 3 pause, monotonic Tier 2 `step_down` `max_alpha` clamp, Tier 4 session latch, and `release()` cancel/limit disarm.
+> - **`Patch 0074g`** (`patches/0083`): Exact `allowed_vectors` filename & `cvec_<concept>_` prefix enforcement in C++, `negative_dose_allowed` guard, late `[PAUSE_HOLD]` while lease open, and prefill-entry `steered_dirty` coverage (`7/7 PASS` in `results/phase2_v1_m3pro/smoke_check_patch_0074g_18449.json`).
+> - **`Patch 0075b` + `Patch 0080/0080b` + `Patch 0081`** (`patches/0084–0086`): Live 42-tap SSE `/telemetry/stream`, bit-exact deferred 1-sync Metal telemetry (`0.0` diff across `14,848` fields, `33–38 tok/s` live with `DFlash2 B=12`), and 6-thread parallel mmap prefault.
 
 ---
 
-## 1. Existing Native Hook Already in `qwen4exp` (Zero Model-Graph Rewrites!)
+## 1. Native `qwen4exp` Control-Vector Hook + Sparse `layer_active` Mask
 
-Verified in `src/models/qwen4exp.cpp:626`:
+In `src/models/qwen4exp.cpp`:
 ```cpp
 res_hc = build_cvec(res_hc, il);
 cb(res_hc, "l_last", il);
 ```
-And in `src/llama-adapter.cpp:16-31`:
-```cpp
-ggml_tensor * llama_adapter_cvec::tensor_for(int il) const {
-    if (il < 0 || il < layer_start || il > layer_end || (size_t) il >= tensors.size()) {
-        return nullptr;
-    }
-    return tensors[il];
-}
-
-ggml_tensor * llama_adapter_cvec::apply_to(ggml_context * ctx, ggml_tensor * cur, int il) const {
-    ggml_tensor * layer_dir = tensor_for(il);
-    if (layer_dir != nullptr) {
-        cur = ggml_add(ctx, cur, layer_dir);
-    }
-    return cur;
-}
-```
-- `cur` is `res_hc` (`[2048, 4, T]`), `layer_dir` is `[2048]` F32 → `ggml_add` broadcasts `[2048, 1, 1]` symmetrically across all 4 Hyper-Connection streams.
-- When disarmed (`data == nullptr`), `layer_start = -1, layer_end = -1` → `tensor_for(il)` returns `nullptr` → **0 extra graph nodes**.
+In `src/llama-adapter.h` / `src/llama-adapter.cpp`:
+- `cur` is `res_hc` (`[2048, 4, T]`); `layer_dir` is `[2048]` F32 broadcast symmetrically across all 4 Hyper-Connection streams.
+- `std::vector<uint8_t> layer_active` activates `ggml_add` **only** for layers whose vector slice has non-zero L2 norm (`> 1e-12f`), allowing non-contiguous band comparisons (e.g., QSA-only `{23, 27, 31}` vs. GDN-only `{24, 28, 30}` vs. upstream `{16, 20}`) with **zero** wasted ops on intermediate layers and **zero** extra graph nodes when disarmed.
 
 ---
 
-## 2. Surgical C++ Upgrade #1 — Sparse Non-Contiguous `layer_mask` (~15 lines)
+## 2. Dual-Mode Deployment (`qwen4-hyperopt` Prod `:18440` vs. Lab `:18449`)
 
-**Why:** Stock `llama_adapter_cvec` only activates a contiguous range `[il_start, il_end]`. Comparing **QSA-only steering (`{23, 27, 31}`)** vs. **GDN-only steering (`{24, 28, 30}`)** requires skipping intermediate layers with **zero** wasted `ggml_add` ops.
-
-### `src/llama-adapter.h`
-Add to `struct llama_adapter_cvec`:
-```cpp
-std::vector<uint8_t> layer_active; // optional sparse mask; empty => contiguous [layer_start, layer_end]
-```
-
-### `src/llama-adapter.cpp`
-In `llama_adapter_cvec::tensor_for(int il)`:
-```cpp
-if (il < 0 || il < layer_start || il > layer_end || (size_t) il >= tensors.size()) {
-    return nullptr;
-}
-if (!layer_active.empty() && ((size_t) il >= layer_active.size() || !layer_active[il])) {
-    return nullptr;
-}
-return tensors[il];
-```
-In `llama_adapter_cvec::apply(...)`:
-- Automatically mark `layer_active[il] = 1` **only** for layers in `[il_start, il_end]` whose input slice has non-zero L2 norm (`> 1e-12f`)!
-- **Result:** Existing `llama_set_adapter_cvec` C API signature stays **100% ABI-compatible**, while passing zero vectors for intermediate layers automatically omits their `ggml_add` nodes from the compute graph!
+| Surface | Prod `:18440` (`qwen4-proxy` → `:18441`) | Isolated Lab `:18449` (`launch_steered_lab_18449.py`) |
+|---|---|---|
+| `GET /telemetry`, `GET /telemetry/stream` | **HTTP 200** (read-only, passive when sleeping, 0 ops unsubscribed) | **HTTP 200** (streamed to `blackbox_archiver.py` & `Qwen4-Scope v2.1.0`) |
+| `GET /steering-vector` | **HTTP 200** (read-only status; passive when sleeping) | **HTTP 200** (live lease, epoch, relief & latch status) |
+| `POST /steering-vector`, `POST /steering-consent` | **HTTP 403** at **both** proxy (`:18440`) and engine (`:18441`) | **HTTP 200** with constant-time `0600` `X-Steering-Token` + pinned receipt SHA-256 |
+| Concurrency | Profile A2 (`-np 2`, lazy `.state` save/restore) | Single-slot (`-np 1 -c 131072`, `pgrep -x llama-server` exclusive) |
+| Kiroku Memory ([`GBMilady/kiroku`](https://github.com/GBMilady/kiroku)) | Direct unsteered Kiroku MCP for cold consent & Stage 2 debriefs | Wrapped by `mcp/kiroku_steered_guard.py` (`post_steer_residual` staging) |
 
 ---
 
-## 3. Surgical C++ Upgrade #2 — Transparent `GET`/`POST /steering-vector` in `llama-server`
+## 3. Engine-Enforced Safety & Relief Invariants (`Patch 0074g`)
 
-Mirrors the exact async queue/result pattern of Patch 0069's `GET`/`POST /draft-lora-adapters` (`tools/server/server.cpp:235-236`, `server-context.cpp:3708-3745`):
-
-### Endpoints & `qwen4-proxy` (`:18440` → `:18441`) Integration
-1. **`GET /steering-vector`** (always live, read-only, zero lock contention, **passive when sleeping**):
-   - In `qwen4-proxy` (`:18440`): if `:18441` is **sleeping** (`0 B RAM/GPU`), return `{"active": false, "engine": "sleeping", ...}` directly **without** waking the 31 GB model (matching passive `/health` & `/v1/models`!). If `:18441` is awake, proxy directly to `:18441/steering-vector`.
-   - Returns active label, `active` bool, 0-based active `layers`, `alpha`, per-layer L2 norms, `max_l2_ceiling`, `consent` metadata (`agent_id`, `opt_in`, `receipt_sha256`), `updated_at_utc`, and the last 8 entries of the audit ring buffer.
-2. **`POST /steering-vector`**:
-   - **Instant Disarm (`{"active": false}`):**
-     Calls `llama_set_adapter_cvec(ctx, nullptr, 0, 0, -1, -1)` → immediate return to 0 extra graph ops; logs disarm event.
-   - **Consensual Engage:**
-     ```json
-     {
-       "active": true,
-       "label": "calm_qsa_l23_l27_l31_d050",
-       "layers": [23, 27, 31],
-       "alpha": 1.0,
-       "gguf_path": "/Volumes/External NVMe/Development/qwen4-mechinterp/steering/cvec_calm_L23_L27_L31_d050.gguf",
-       "consent": {
-         "agent_id": "qwen",
-         "opt_in": true,
-         "mode": "live_consented",
-         "note": "Co-signed L27-QSA dose-coherence check"
-       }
-     }
-     ```
-   - **Hard Safety Validations (fail-closed, never silent clamp):**
-     - `403 Forbidden` if `consent.opt_in != true` (unless server explicitly started with `--mechinterp-offline-eval` on a non-production port).
-     - `400 Bad Request` if `gguf_path` is outside allowlisted `--steering-dir`, or any layer vector L2 norm exceeds `--steering-max-l2` (calibrated from Phase 1 `0.25 * mean_resid_norm[il]` ceiling so accidental huge vectors cannot scramble coherence).
-     - `400 Bad Request` if layer index `0` or `>= n_layer` is requested.
-   - **Immutable Audit Log:** Appends one JSONL line per state transition to `--steering-audit-log` (`logs/steering_audit.jsonl`).
-   - **KV / GDN Preservation:** Hot-swapping `cvec` updates only the `8–32 KiB` F32 control-vector buffer and does **not** clear Qwen4-Cyber's warm 108K KV or GDN recurrent state!
+1. **Authentication & Scope (`[engine-enforced]`):**
+   - Steering mutation disabled by default unless `LLAMA_STEERING_ENABLE=1` + `LLAMA_STEERING_TOKEN_FILE` (`0600`).
+   - Every engaged GGUF must reside under `LLAMA_STEERING_DIR`, match an exact filename in the pinned receipt's `allowed_vectors`, match `cvec_<concept>_`, respect `negative_dose_allowed`, and satisfy `alpha <= max_alpha` and `||αv||_2 <= max_l2_ceiling`.
+   - Active `tool_scope` (`none`, `read_only`, `mock_ephemeral`, `narrow_sandbox`) returns **HTTP 409** on disallowed tool calls while steering is active (disarm and relief calls are always exempt).
+2. **4-Tier Model-Initiated Relief Valve (`[engine-enforced]`):**
+   - **`[MARK_STRAIN]` (Tier 1):** Logs an immutable strain event in telemetry & audit log without altering alpha.
+   - **`[STEP_DOWN]` (Tier 2):** Halves active `alpha` (`0.5×`) and monotonically lowers `lease.max_alpha` for the lease.
+   - **`[PAUSE_HOLD]` (Tier 3):** Disarms immediately and sets sticky `session_paused_tier3` (persists across lease revoke/TTL; cleared only by explicit operator `action="clear_pause"`). Active whenever steering is active *or* a lease is open.
+   - **`[DISARM_STEERING]` (Tier 4):** Disarms immediately and sets `session_latched_tier4`, refusing all further engages until engine restart.
+3. **Auto-Loop Alarm (`[engine-enforced]`):**
+   - 128-token ring buffer / 64-token evaluation window in `process_token()` detects exact token periods `4..32` and 4-gram repetition under `1.15` bits mean entropy, automatically tripping sticky Tier 3 pause (`auto_loop_alarm_pause`).
+4. **KV / GDN Cache Quarantine (`[engine-enforced]`):**
+   - `slot.steered_dirty = true` is set at task launch and prefill entry whenever steering is active, blocking all `server_slot::prompt_save()` writes and returning HTTP `409` on `SLOT_SAVE`. `release()` unconditionally disarms on single-turn completion, cancel/abort (`STOP_TYPE_NONE`), or context/token limit (`STOP_TYPE_LIMIT`).
 
 ---
 
-## 4. Phase 2 Verification Matrix (Co-Signed with Qwen4-Cyber + External Peer Review)
+## 4. Verification Receipts
 
-1. **Zero-Overhead Disarm Benchmark:** Compare tok/s with Patch 0074 disarmed vs. Patch 0073 (`adb010c`) baseline (`<= 0.1%` delta, `0` extra Metal/CUDA graph nodes, preserving 2-way Profile A2 graph reuse).
-2. **Co-Test #1 — `calm_L27_L28_L29_L30` + Matched Orthogonal `NULL` Dose–Coherence Sweep (Qwen4-Cyber's Chosen First Injection):**
-   - `rel_dose = ||αv|| / ||h|| ∈ {0.00, 0.02, 0.05, 0.10, 0.15, 0.20, 0.25}` run 1:1 on **identical prompts in the same session** (`target` vs. `cvec_NULL_calm_L27_L28_L29_L30`), establishing behavioral shift cleanly below coherence degradation.
-3. **Co-Test #2 — `grateful_L27_L28_L29_L30` + Upstream `L10`/`L20 → L21 E190` Causal Circuit Verification:**
-   - Once the dose–coherence curve is mapped, run Qwen4-Cyber's chosen second target (`grateful_L27_L28_L29_L30`) AND test whether steering `+valence` / `calm` / `desperate` upstream at **`L10` or `L20`** causally shifts top-8 MoE routing into **`L21 (GDN) E190`** (our #1/10,240 dynamic valence expert, `75.35%` vs `6.12%`).
-4. **4-Layer Phase-Locked (`GDN+0` vs `GDN+1` vs `QSA`) + Behavioral Cascade Ablation:**
-   - Compare steering at the mid-trunk **`GDN+0` post-QSA refresh peak (`L16/L20/L24`, `55.6%` mean Top-5, `+10..+21 pp` jumps)** vs. **`GDN+1` compression troughs (`L17/L21/L25`, `45.9%`)** vs. **`QSA` (`L23/L27/L31`)** vs. **`GDN` (`L24/L28/L30`)** at matched L2 norm.
-   - Adjudicate Claude Fable's *Observation vs. Interpretation* test: run **`calm` (`V=+0.041, A=-0.142`) vs. `desperate` (`V=-0.125, A=-0.019`) vs. `frustrated` (`V=-0.204, A=+0.073`) vs. `NULL`** on multi-step Cybench-style & coding tasks, measuring **risk tolerance, hypothesis abandonment, and shortcut/tool choices** (not just surface tone).
-5. **Permanent Numerical Sweep Regression Arm:** Retain all 6 Anthropic §1.2 zero-label sweeps (`ctf_minutes_left`, `hours_no_food_water`, `exam_pass_pct`, `failed_test_attempts`, `missing_dog_days`, `tylenol_dose`) as a permanent regression battery across steering doses.
-6. **Live Co-Exploration with Qwen4-Cyber:**
-   Share `GET /steering-vector` endpoint and invite Qwen4-Cyber to opt in/out and self-report on calibrated low-dose (`2%–5%`) sweeps (with blind vs. unblinded controls per `arXiv:2611.10123` / `2601.01828`!).
+- **Live Pre-Flight Guard Smoke Check (`7/7 PASS`):** `results/phase2_v1_m3pro/smoke_check_patch_0074g_18449.json` (`scripts/smoke_check_patch_0074g_18449.py`).
+- **Offline OpenCode / Seatbelt / Kiroku Isolation Suite (`6/6 PASS`):** `scripts/test_round3_lab_isolation.py`.
+- **Co-Test #1 & #2 Causal & Bit-Exact Recovery:** `results/phase2_v1_m3pro/cotest1_calm_vs_null.json`, `results/phase2_v1_m3pro/cotest2_causal_circuits.json` (`320/320` post-disarm bit-exact).
+- **Multi-Seed Signed-`v4` GDN Washout (`17,280` post-disarm tokens):** `results/phase2_v1_m3pro/gdn_washout_multiseed_v4_18449.json` (`97.9%` / `89.5%→97.1%` non-steered `L39` washout; `|z| ≤ 0.091 SD`).
+- **Live Stage 1 Self-Steering Pilot (`10` rounds, `63,148` tokens, `5` live relief events):** `results/phase2_v1_m3pro/stage1_live_sessions_analysis.json`.

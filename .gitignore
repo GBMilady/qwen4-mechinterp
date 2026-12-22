@@ -17,7 +17,8 @@ activations/
 build/
 tools/qwen4-scope/target/
 
-# Runtime logs & OS noise
+# Runtime logs, local agent scratchpads & OS noise
 logs/
+.remember/
 .DS_Store
 ._*
