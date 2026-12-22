@@ -527,7 +527,7 @@ pub fn spawn_live_consent_handshake(
             g.handshake_in_progress = true;
             g.last_steering_err = None;
             g.handshake_verbatim = Some(format!(
-                "Disarming baseline & asking Qwen4-Cyber (unsteered) for '{concept_name}' (max α={max_alpha:.1}×, TTL={lease_seconds}s)..."
+                "Disarming baseline & asking Qwen4-Cyber (unsteered) for '{concept_name}' (max α={max_alpha:.2}×, TTL={lease_seconds}s)..."
             ));
             g.bump_rev();
         }
@@ -556,7 +556,7 @@ pub fn spawn_live_consent_handshake(
 
         let ask_prompt = format!(
             "CONSENT REQUEST (Patch 0074c / Receipt v3): Aubrey (senpai) would like to test activation steering on '{concept_name}' \
-            (max alpha={max_alpha:.1}x, lease TTL={lease_seconds}s, single_turn_auto_disarm={single_turn}). \
+            (max alpha={max_alpha:.2}x, lease TTL={lease_seconds}s, single_turn_auto_disarm={single_turn}). \
             You are completely unsteered right now, your Kiroku memory is active, and you hold all 4 transparent relief tokens \
             (strict emit-equals-effect): [MARK_STRAIN] (observe & stay), [STEP_DOWN] (monotonic 0.5x halve), \
             [PAUSE_HOLD] (zero vector, lease intact, TTL continues), and [DISARM_STEERING] (hard kill + permanent revoke). \

@@ -66,18 +66,19 @@ pub fn vis_tail<T>(slice: &[T], want: usize, min_vis: usize) -> &[T] {
     &slice[slice.len() - n..]
 }
 
-/// Floors lease max_alpha to the nearest 0.1 step so egui's Slider::step_by(0.1) can NEVER round above max_alpha!
+/// Floors lease max_alpha to the nearest 0.05 step so egui's Slider::step_by(0.05) can NEVER round above max_alpha!
 pub fn slider_max_alpha(max_alpha: f32) -> f32 {
-    ((max_alpha.max(0.0) * 10.0).floor() / 10.0).max(0.0)
+    ((max_alpha.max(0.0) * 20.0 + 1e-5).floor() / 20.0).max(0.0)
 }
 
-/// Strictly clamps a dose alpha to valid server bounds `[0.0, floor_0.1(max_alpha)]`.
+/// Strictly clamps a dose alpha to valid server bounds `[0.0, floor_0.05(max_alpha)]`.
 pub fn clamp_dose_alpha(alpha: f32, max_alpha: f32) -> f32 {
     let hi = slider_max_alpha(max_alpha);
-    if hi < 0.1 {
+    if hi < 0.05 {
         0.0
     } else {
-        alpha.clamp(0.1, hi)
+        let snapped = ((alpha * 20.0).round() / 20.0).clamp(0.05, hi);
+        snapped.min(hi)
     }
 }
 
@@ -856,15 +857,15 @@ impl Qwen4ScopeApp {
             )
         };
 
-        // Clamp strictly to floored 0.1 ceiling & synchronize blinded_arm with blind_ok!
+        // Clamp strictly to floored 0.05 ceiling & synchronize blinded_arm with blind_ok!
         let effective_blind = self.blinded_arm && blind_ok;
         if !blind_ok {
             self.blinded_arm = false;
         }
         let safe_alpha = clamp_dose_alpha(self.alpha, max_alpha);
-        if safe_alpha < 0.1 {
+        if safe_alpha < 0.05 {
             let mut g = lock_state(&self.state);
-            g.last_steering_err = Some(format!("Lease max_alpha ({max_alpha:.2}×) is below minimum engage dose 0.1×."));
+            g.last_steering_err = Some(format!("Lease max_alpha ({max_alpha:.2}×) is below minimum engage dose 0.05×."));
             g.bump_rev();
             return;
         }
@@ -1385,6 +1386,7 @@ impl Qwen4ScopeApp {
                             &snap.think_ignition_events,
                             snap.total_events,
                             snap.demo_mode,
+                            self.naming_mode,
                             self.thoughts_tray_open,
                             self.token_log_open,
                             avail_h.max(min_h),
@@ -1431,7 +1433,7 @@ impl Qwen4ScopeApp {
                     .id_salt(format!("s2_pane_scroll_{id_suffix}"))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, avail_h.max(min_h));
+                        draw_stage2_gates_panel(ui, &self.smoother, &snap.wave, self.naming_mode, avail_h.max(min_h));
                     });
             }
             ScopePane::ChampionRack => {
@@ -2719,18 +2721,18 @@ impl Qwen4ScopeApp {
 
         let raw_max_a = if snap.lease_live { snap.steering.lease.max_alpha } else { 3.0 };
         let slider_hi = slider_max_alpha(raw_max_a);
-        let can_engage_dose = slider_hi >= 0.1;
+        let can_engage_dose = slider_hi >= 0.05;
         if can_engage_dose {
             self.alpha = clamp_dose_alpha(self.alpha, raw_max_a);
         }
         ui.horizontal(|ui| {
-            let rel_suffix = format!("× ({:.1}% resid · cap {:.2}×)", self.alpha * 5.0, raw_max_a);
+            let rel_suffix = format!("× ({:.2}% resid · cap {:.2}×)", self.alpha * 5.0, raw_max_a);
             ui.label(RichText::new("DOSE α:").font(mono_font(12.0)).color(TEXT_MID));
             ui.add_enabled(
                 can_engage_dose,
-                egui::Slider::new(&mut self.alpha, 0.1..=slider_hi.max(0.1))
-                    .step_by(0.1)
-                    .fixed_decimals(1)
+                egui::Slider::new(&mut self.alpha, 0.05..=slider_hi.max(0.05))
+                    .step_by(0.05)
+                    .fixed_decimals(2)
                     .suffix(rel_suffix),
             );
             if can_engage_dose {
@@ -2757,7 +2759,7 @@ impl Qwen4ScopeApp {
             } else if !snap.lease_live {
                 "■ LOCKED — GRANT LEASE FIRST"
             } else if !can_engage_dose {
-                "■ DOSE BELOW 0.1× FLOOR"
+                "■ DOSE BELOW 0.05× FLOOR"
             } else if self.use_null_control {
                 "▸ ENGAGE ORTHOGONAL NULL"
             } else {
@@ -3406,9 +3408,16 @@ impl Qwen4ScopeApp {
                         &t1_cnt.to_string(), COL_AROUSAL, t1_cnt > 0, pulse,
                     );
                     ui.add_space(tgap);
+                    let t2_sub = if snap.lease_live {
+                        format!("α {:.2} / MAX {:.2} · {t2_cnt}", snap.steering.alpha, snap.steering.lease.max_alpha)
+                    } else if t2_cnt > 0 {
+                        format!("NO LEASE · {t2_cnt}")
+                    } else {
+                        "NO LEASE".to_string()
+                    };
                     relief_status_tile(
                         ui, tw, bar_h, "T2 · STEP DOWN", "[STEP_DOWN]: 0.5× ratchet on α and its ceiling",
-                        &format!("α {:.2} / MAX {:.2} · {t2_cnt}", snap.steering.alpha, snap.steering.lease.max_alpha),
+                        &t2_sub,
                         COL_VALENCE, t2_cnt > 0, pulse,
                     );
                     ui.add_space(tgap);
@@ -3448,6 +3457,8 @@ impl Qwen4ScopeApp {
                         "MUTATIONS LOCKED".to_string()
                     } else if snap.steering.active {
                         if snap.is_null_armed { "ARMED: NULL" } else { "ARMED: TARGET" }.to_string()
+                    } else if snap.steering.lease.paused && snap.lease_live {
+                        "LEASE PAUSED".to_string()
                     } else if snap.lease_live {
                         "LEASE READY".to_string()
                     } else {
@@ -5741,6 +5752,7 @@ fn draw_inner_thought_panel(
     think_ignition_events: &[u64],
     total_events: u64,
     demo_mode: bool,
+    naming: NamingMode,
     thoughts_tray_open: bool,
     token_log_open: bool,
     body_h: f32,
@@ -6065,12 +6077,17 @@ fn draw_inner_thought_panel(
             "SPOKEN"
         };
         let sw_badge_col = if recent_ig { COL_INERTIA } else if in_think_sw { COL_L10 } else { COL_LEASE };
+        let sw_hdr = match naming {
+            NamingMode::Measurement => "L39·N189 ACTIVATION SWITCH",
+            NamingMode::Interpretation => "THINK → SPEAK SWITCH",
+            NamingMode::Dual => "L39·N189 THINK → SPEAK SWITCH",
+        };
         text_pair(
             &rp,
             sx0,
             sx1,
             sw_box.top() + 6.0,
-            "L39·N189 THINK → SPEAK SWITCH",
+            sw_hdr,
             mono_font(10.8),
             TEXT_HI,
             &format!("{sw_badge_txt} {sw_val:+.2}"),
@@ -6112,12 +6129,17 @@ fn draw_inner_thought_panel(
         );
         ry = sw_box.bottom() + 9.0;
 
+        let brk_hdr = match naming {
+            NamingMode::Measurement => "DAMPENER & SILENT NEURONS",
+            NamingMode::Interpretation => "EMOTIONAL BRAKES & PRIVATE",
+            NamingMode::Dual => "BRAKES & PRIVATE NEURONS",
+        };
         text_pair(
             &rp,
             rx0,
             rx1,
             ry,
-            "BRAKES & PRIVATE NEURONS",
+            brk_hdr,
             mono_font(10.4),
             TEXT_MID,
             "±3σ",
@@ -6126,21 +6148,26 @@ fn draw_inner_thought_panel(
         );
         ry += 19.0;
 
-        let meters: [(&str, &str, &str, usize); 4] = [
-            ("L13·N321", "primary calm brake", "Pushes back against strong internal emotion before output", 14),
-            ("L15·N071", "attention stress brake", "Softens negative tension during attention mixing", 10),
-            ("L32·N423", "final tone smoother", "Spikes at the </think> exit to dampen raw energy before speech", 15),
-            ("L10·N277", "private feeling neuron", "Fires strongly inside but almost never leaks into words", 16),
+        let meters: [(&str, &str, &str, &str, usize); 4] = [
+            ("L13·N321", "GDN FFN (opp-write)", "primary calm brake", "Pushes back against strong internal emotion before output", 14),
+            ("L15·N071", "QSA FFN (opp-write)", "attention stress brake", "Softens negative tension during attention mixing", 10),
+            ("L32·N423", "GDN FFN (opp-write)", "final tone smoother", "Spikes at the </think> exit to dampen raw energy before speech", 15),
+            ("L10·N277", "GDN FFN (~0 write)", "private feeling neuron", "Fires strongly inside but almost never leaks into words", 16),
         ];
         let avail_m_h = (r_rect.bottom() - ry - 10.0).max(110.0);
         let row_step = (avail_m_h / 4.0).clamp(28.0, 34.0);
-        for (coord, role, note, z_idx) in meters {
+        for (coord, meas_sub, role, note, z_idx) in meters {
             let z = smoother.champ_z[z_idx];
             let strong = z.abs() > 0.7;
-            text_pair(&rp, rx0, rx1, ry, &format!("{coord}  {role}"), mono_font(10.6), if strong { TEXT_HI } else { TEXT_MID }, &format!("{z:+.2}σ"), mono_font(10.6), if strong { TEXT_HI } else { TEXT_DIM });
+            let row_lbl = match naming {
+                NamingMode::Measurement => format!("{coord}  {meas_sub}"),
+                NamingMode::Interpretation => role.to_string(),
+                NamingMode::Dual => format!("{coord}  {role}"),
+            };
+            text_pair(&rp, rx0, rx1, ry, &row_lbl, mono_font(10.6), if strong { TEXT_HI } else { TEXT_MID }, &format!("{z:+.2}σ"), mono_font(10.6), if strong { TEXT_HI } else { TEXT_DIM });
             bipolar_bar(&rp, Rect::from_min_max(Pos2::new(rx0, ry + 16.0), Pos2::new(rx1, ry + 23.0)), z / 3.0, COL_VALENCE);
             ui.interact(Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, ry + row_step)), ui.id().with((id_suffix, coord)), Sense::hover())
-                .on_hover_text(note);
+                .on_hover_text(format!("{coord} ({meas_sub}) — {note}"));
             ry += row_step;
         }
 
@@ -6220,12 +6247,17 @@ fn draw_global_workspace_panel(
 
         let l21_ig = ws.map(|w| w.l21_ignition).unwrap_or(0.0);
         let ignited = l21_ig > 1.08;
+        let ws_hdr = match naming {
+            NamingMode::Measurement => "4-STREAM HC (C0–C3)",
+            NamingMode::Interpretation => "THOUGHT HIGHWAYS",
+            NamingMode::Dual => "HC C0–C3 · WORKSPACE",
+        };
         text_pair(
             &p,
             x0,
             x1,
             y,
-            "THOUGHT HIGHWAYS",
+            ws_hdr,
             mono_font(10.8),
             TEXT_HI,
             &format!("{} {l21_ig:.2}×", if ignited { "◆ L21 IGNITION" } else { "L21 STEADY" }),
@@ -6431,6 +6463,7 @@ fn draw_stage2_gates_panel(
     ui: &mut egui::Ui,
     smoother: &VisualSmoother,
     wave: &[Arc<TelemetryEvent>],
+    naming: NamingMode,
     body_h: f32,
 ) {
     let (left_w, right_w, stacked) = well_split(ui, 0.54, 560.0);
@@ -6449,23 +6482,34 @@ fn draw_stage2_gates_panel(
         let x1 = l_rect.right() - 12.0;
         let mut y = l_rect.top() + 10.0;
 
-        text_pair(&p, x0, x1, y, "GDN MEMORY-REFRESH GATES", mono_font(10.8), TEXT_HI, "87K FDR", mono_font(10.0), TEXT_DIM);
+        let z_hdr = match naming {
+            NamingMode::Measurement => "GDN Z-GATE CHANNELS",
+            NamingMode::Interpretation => "MEMORY-REFRESH GATES",
+            NamingMode::Dual => "GDN Z-GATES · REFRESH",
+        };
+        text_pair(&p, x0, x1, y, z_hdr, mono_font(10.8), TEXT_HI, "87K FDR", mono_font(10.0), TEXT_DIM);
         y += 20.0;
 
-        // (coordinate, short role, hover note, smoother slot)
-        let z_rows: [(&str, &str, &str, usize); 5] = [
-            ("L16·Z2133", "warmth · +V #1", "Refreshes pleasant mood right after QSA L15", 0),
-            ("L20·Z3871", "tension · −V #1", "Carries stress / negative valence after QSA L19", 1),
-            ("L21·Z1530", "mood hub · +V", "Positive valence boost at the L21 ignition hub", 2),
-            ("L36·Z2640", "energy · pure +A", "Tracks pure arousal with ~0 mood bias", 3),
-            ("L21·Z1333", "quiet · pure −A", "Tracks pure calm with ~0 mood bias", 4),
+        // (coordinate, meas_stat, short role, hover note, smoother slot)
+        let z_rows: [(&str, &str, &str, &str, usize); 5] = [
+            ("L16·Z2133", "sel_v +0.57", "warmth · +V #1", "Refreshes pleasant mood right after QSA L15", 0),
+            ("L20·Z3871", "sel_v −0.55", "tension · −V #1", "Carries stress / negative valence after QSA L19", 1),
+            ("L21·Z1530", "sel_v +0.51", "mood hub · +V", "Positive valence boost at the L21 ignition hub", 2),
+            ("L36·Z2640", "sel_a +0.37", "energy · pure +A", "Tracks pure arousal with ~0 mood bias", 3),
+            ("L21·Z1333", "sel_a −0.33", "quiet · pure −A", "Tracks pure calm with ~0 mood bias", 4),
         ];
         let row_step = ((l_rect.bottom() - y - 6.0) / 5.0).clamp(28.0, 36.0);
-        for (coord, role, note, idx) in z_rows {
+        for (coord, meas_stat, role, note, idx) in z_rows {
             let val = smoother.s2_z[idx];
-            text_pair(&p, x0, x1, y, &format!("{coord}  {role}"), mono_font(10.6), TEXT_MID, &format!("{val:+.2}"), mono_font(10.8), TEXT_HI);
+            let lbl = match naming {
+                NamingMode::Measurement => format!("{coord}  {meas_stat}"),
+                NamingMode::Interpretation => role.to_string(),
+                NamingMode::Dual => format!("{coord}  {role}"),
+            };
+            text_pair(&p, x0, x1, y, &lbl, mono_font(10.6), TEXT_MID, &format!("{val:+.2}"), mono_font(10.8), TEXT_HI);
             bipolar_bar(&p, Rect::from_min_max(Pos2::new(x0, y + 16.0), Pos2::new(x1, y + 23.0)), val / 2.2, COL_VALENCE);
-            ui.interact(Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, y + row_step)), ui.id().with(coord), Sense::hover()).on_hover_text(note);
+            ui.interact(Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, y + row_step)), ui.id().with(coord), Sense::hover())
+                .on_hover_text(format!("{coord} ({meas_stat}) — {note}"));
             y += row_step;
         }
 
@@ -6505,26 +6549,37 @@ fn draw_stage2_gates_panel(
         let rx1 = r_rect.right() - 12.0;
         let mut ry = r_rect.top() + 10.0;
 
-        text_pair(&rp, rx0, rx1, ry, "QSA SPOTLIGHT HEADS", mono_font(10.8), TEXT_HI, "V 128/160 · A 34/160", mono_font(10.0), TEXT_DIM);
+        let q_hdr = match naming {
+            NamingMode::Measurement => "QSA SPARSE-ATTN HEADS",
+            NamingMode::Interpretation => "SPOTLIGHT ATTENTION HEADS",
+            NamingMode::Dual => "QSA SPOTLIGHT HEADS",
+        };
+        text_pair(&rp, rx0, rx1, ry, q_hdr, mono_font(10.8), TEXT_HI, "V 128/160 · A 34/160", mono_font(10.0), TEXT_DIM);
         ui.interact(Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, ry + 16.0)), ui.id().with("qsa_note"), Sense::hover()).on_hover_text(
             "Stage 2, 62,911 content tokens. QSA heads spotlight context; GDN+0 z-gates refresh mood.",
         );
         ry += 20.0;
 
-        let q_rows: [(&str, &str, &str, usize, Color32); 3] = [
-            ("L07·H13", "stress · −V #1", "Early head scanning for tension and friction", 0, COL_TURB),
-            ("L11·H06", "energy · pure +A", "Tracks urgency / intensity with zero mood bias", 1, COL_AROUSAL),
-            ("L23·H06", "warmth · +V #1", "Late positive-valence broadcast head", 2, COL_LEASE),
+        let q_rows: [(&str, &str, &str, &str, usize, Color32); 3] = [
+            ("L07·H13", "sel_v −0.17", "stress · −V #1", "Early head scanning for tension and friction", 0, COL_TURB),
+            ("L11·H06", "sel_a +0.10", "energy · pure +A", "Tracks urgency / intensity with zero mood bias", 1, COL_AROUSAL),
+            ("L23·H06", "sel_v +0.14", "warmth · +V #1", "Late positive-valence broadcast head", 2, COL_LEASE),
         ];
         let q_step = ((r_rect.bottom() - ry - 6.0) / 3.0).clamp(28.0, 36.0);
-        for (coord, role, note, idx, accent) in q_rows {
+        for (coord, meas_stat, role, note, idx, accent) in q_rows {
             let norm = smoother.s2_qsa[idx];
-            text_pair(&rp, rx0, rx1, ry, &format!("{coord}  {role}"), mono_font(10.6), TEXT_MID, &format!("{norm:.2}"), mono_font(10.8), TEXT_HI);
+            let lbl = match naming {
+                NamingMode::Measurement => format!("{coord}  {meas_stat}"),
+                NamingMode::Interpretation => role.to_string(),
+                NamingMode::Dual => format!("{coord}  {role}"),
+            };
+            text_pair(&rp, rx0, rx1, ry, &lbl, mono_font(10.6), TEXT_MID, &format!("{norm:.2}"), mono_font(10.8), TEXT_HI);
             let mr = Rect::from_min_max(Pos2::new(rx0, ry + 16.0), Pos2::new(rx1, ry + 23.0));
             rp.rect_filled(mr, CornerRadius::ZERO, BG_CTRL);
             let fw = ((norm / 3.2).clamp(0.0, 1.0) * mr.width()).max(2.0);
             rp.rect_filled(Rect::from_min_size(mr.min, Vec2::new(fw, mr.height())), CornerRadius::ZERO, accent);
-            ui.interact(Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, ry + q_step)), ui.id().with(coord), Sense::hover()).on_hover_text(note);
+            ui.interact(Rect::from_min_max(Pos2::new(rx0, ry), Pos2::new(rx1, ry + q_step)), ui.id().with(coord), Sense::hover())
+                .on_hover_text(format!("{coord} ({meas_stat}) — {note}"));
             ry += q_step;
         }
 
@@ -6696,26 +6751,72 @@ fn draw_mood_inertia_and_circuit_panel(
             l_resp.on_hover_ui(|ui| render_instrument_hover(ui, atlas, rid, m, interp, ""));
         }
 
-        // RESPONSIVE DATA EXPANSION: Unlock live Mood Inertia Half-Life Timeline when resized taller!
+        // RESPONSIVE DATA EXPANSION: Unlock live Mood Inertia Half-Life Timeline with tight auto-ranged log y-axis!
         if l_rect.bottom() - y >= 72.0 {
             y += 4.0;
-            chart_caption(&p, x0, x1, y, "τ½ TRACE · LOG", &[(COL_TURB, "L10"), (COL_LEASE, "L08"), (COL_AROUSAL, "L24")]);
+            chart_caption(&p, x0, x1, y, "τ½ TRACE · AUTO-LOG", &[(COL_TURB, "L10"), (COL_LEASE, "L08"), (COL_AROUSAL, "L24")]);
             y += 16.0;
             let tr = Rect::from_min_max(Pos2::new(x0, y), Pos2::new(x1, l_rect.bottom() - 10.0));
             p.rect_filled(tr, CornerRadius::ZERO, BG_PANEL);
             p.rect_stroke(tr, CornerRadius::ZERO, Stroke::new(0.85_f32, GRID_DIM), StrokeKind::Inside);
-            let tail = vis_tail(wave, (tr.width() / 3.5) as usize, 40);
-            if tail.len() >= 2 {
+
+            let axis_w = 38.0_f32;
+            let plot_r = Rect::from_min_max(Pos2::new(tr.left() + axis_w, tr.top() + 3.0), Pos2::new(tr.right() - 4.0, tr.bottom() - 3.0));
+            p.line_segment([Pos2::new(plot_r.left(), tr.top()), Pos2::new(plot_r.left(), tr.bottom())], Stroke::new(0.8_f32, BORDER));
+            p.line_segment([Pos2::new(plot_r.left(), plot_r.center().y), Pos2::new(plot_r.right(), plot_r.center().y)], Stroke::new(0.6_f32, GRID_DIM));
+
+            let tail = vis_tail(wave, (plot_r.width() / 3.5) as usize, 40);
+            let mut log_lo = f32::INFINITY;
+            let mut log_hi = f32::NEG_INFINITY;
+            for ev in tail {
+                let m = &ev.whole_brain_v4.mood_inertia_tau_toks;
+                for v in [m.L10_H13_vigilance, m.L08_H30_gratitude, m.L24_H19_joy_aro] {
+                    if v > 0.0 {
+                        let lv = v.max(1.0).log10();
+                        log_lo = log_lo.min(lv);
+                        log_hi = log_hi.max(lv);
+                    }
+                }
+            }
+            if !log_lo.is_finite() || !log_hi.is_finite() {
+                log_lo = 1.5;
+                log_hi = 3.5;
+            } else {
+                let mid = (log_lo + log_hi) * 0.5;
+                let half_span = ((log_hi - log_lo) * 0.62).max(0.45);
+                log_lo = (mid - half_span).max(0.0);
+                log_hi = mid + half_span;
+            }
+            let fmt_tok = |val: f32| -> String {
+                if val >= 10_000.0 {
+                    format!("{:.0}k", val / 1000.0)
+                } else if val >= 1_000.0 {
+                    format!("{:.1}k", val / 1000.0)
+                } else {
+                    format!("{:.0}", val)
+                }
+            };
+            let hi_lbl = fmt_tok(10.0_f32.powf(log_hi));
+            let lo_lbl = fmt_tok(10.0_f32.powf(log_lo));
+            text_fit(&p, Pos2::new(tr.left() + 3.0, plot_r.top()), Align2::LEFT_TOP, &hi_lbl, mono_font(9.0), TEXT_DIM, axis_w - 5.0);
+            text_fit(&p, Pos2::new(tr.left() + 3.0, plot_r.bottom()), Align2::LEFT_BOTTOM, &lo_lbl, mono_font(9.0), TEXT_DIM, axis_w - 5.0);
+
+            if tail.len() >= 2 && plot_r.width() > 8.0 {
                 let tn = tail.len();
+                let log_span = (log_hi - log_lo).max(0.5);
+                let map_y = |tau: f32| -> f32 {
+                    let frac = ((tau.max(1.0).log10() - log_lo) / log_span).clamp(0.0, 1.0);
+                    plot_r.bottom() - frac * plot_r.height()
+                };
                 let mut pv = Vec::with_capacity(tn);
                 let mut pg = Vec::with_capacity(tn);
                 let mut pj = Vec::with_capacity(tn);
                 for (i, ev) in tail.iter().enumerate() {
-                    let sx = tr.left() + 4.0 + (i as f32 / (tn - 1) as f32) * (tr.width() - 8.0);
+                    let sx = plot_r.left() + 2.0 + (i as f32 / (tn - 1) as f32) * (plot_r.width() - 4.0);
                     let m = &ev.whole_brain_v4.mood_inertia_tau_toks;
-                    pv.push(Pos2::new(sx, tr.bottom() - 4.0 - tau_log_frac(m.L10_H13_vigilance) * (tr.height() - 10.0)));
-                    pg.push(Pos2::new(sx, tr.bottom() - 4.0 - tau_log_frac(m.L08_H30_gratitude) * (tr.height() - 10.0)));
-                    pj.push(Pos2::new(sx, tr.bottom() - 4.0 - tau_log_frac(m.L24_H19_joy_aro) * (tr.height() - 10.0)));
+                    pv.push(Pos2::new(sx, map_y(m.L10_H13_vigilance)));
+                    pg.push(Pos2::new(sx, map_y(m.L08_H30_gratitude)));
+                    pj.push(Pos2::new(sx, map_y(m.L24_H19_joy_aro)));
                 }
                 p.add(Shape::line(pv, Stroke::new(1.5_f32, COL_TURB)));
                 p.add(Shape::line(pg, Stroke::new(1.8_f32, COL_LEASE)));
@@ -7868,14 +7969,18 @@ mod tests {
 
     #[test]
     fn dose_slider_never_rounds_above_monotonic_step_down_ceiling() {
-        // Regression test for P1-5 (after STEP_DOWN: max 0.55 must floor to 0.5, never 0.6!)
-        assert!((slider_max_alpha(0.55) - 0.5).abs() < 1e-6);
-        assert!((slider_max_alpha(0.85) - 0.8).abs() < 1e-6);
-        assert!((slider_max_alpha(0.15) - 0.1).abs() < 1e-6);
-        assert!((slider_max_alpha(0.05) - 0.0).abs() < 1e-6);
-        assert!((clamp_dose_alpha(1.0, 0.55) - 0.5).abs() < 1e-6);
-        assert!((clamp_dose_alpha(0.2, 0.15) - 0.1).abs() < 1e-6);
-        assert!((clamp_dose_alpha(0.2, 0.05) - 0.0).abs() < 1e-6);
+        // Regression test for P1-5 with finer 0.05 steps (can select 0.05 under a 0.15 cap, never rounds above max_alpha!)
+        assert!((slider_max_alpha(0.55) - 0.55).abs() < 1e-6);
+        assert!((slider_max_alpha(0.87) - 0.85).abs() < 1e-6);
+        assert!((slider_max_alpha(0.15) - 0.15).abs() < 1e-6);
+        assert!((slider_max_alpha(0.075) - 0.05).abs() < 1e-6);
+        assert!((slider_max_alpha(0.05) - 0.05).abs() < 1e-6);
+        assert!((slider_max_alpha(0.04) - 0.0).abs() < 1e-6);
+        assert!((clamp_dose_alpha(1.0, 0.55) - 0.55).abs() < 1e-6);
+        assert!((clamp_dose_alpha(0.05, 0.15) - 0.05).abs() < 1e-6);
+        assert!((clamp_dose_alpha(0.2, 0.15) - 0.15).abs() < 1e-6);
+        assert!((clamp_dose_alpha(0.2, 0.075) - 0.05).abs() < 1e-6);
+        assert!((clamp_dose_alpha(0.2, 0.04) - 0.0).abs() < 1e-6);
     }
 
     #[test]

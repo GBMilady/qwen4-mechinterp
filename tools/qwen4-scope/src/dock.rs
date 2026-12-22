@@ -48,7 +48,7 @@ impl ScopePane {
             Self::Manifold3D => "01 · 3D MANIFOLD",
             Self::Oscilloscope => "02 · OSCILLOSCOPE",
             Self::SteeringTelemetry => "03 · SELF-STEERING",
-            Self::CortexSpine3D => "04A · 3D SPINE",
+            Self::CortexSpine3D => "04A · LAYER PROFILE",
             Self::InnerThought => "04B · INNER THOUGHTS",
             Self::WorkspaceRpe => "04C · WORKSPACE & RPE",
             Self::ChampionRack => "04D · 15+2 CHAMPIONS",
@@ -70,7 +70,7 @@ impl ScopePane {
             Self::Manifold3D => "QWEN4-SCOPE // 01 · 3D Holographic Emotion Manifold (L27)",
             Self::Oscilloscope => "QWEN4-SCOPE // 02 · Precision Neural Oscilloscope",
             Self::SteeringTelemetry => "QWEN4-SCOPE // 03 · Self-Steering & 4-Tier Relief Telemetry",
-            Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 40-Layer Cortex Architecture Profiler",
+            Self::CortexSpine3D => "QWEN4-SCOPE // 04A · 40-Layer Cortex Architecture Profile",
             Self::InnerThought => "QWEN4-SCOPE // 04B · Inner Thoughts, <think> Switch & Emotional Brakes",
             Self::WorkspaceRpe => "QWEN4-SCOPE // 04C · Thought Broadcast Channels & Dopamine / Reward Monitor",
             Self::ChampionRack => "QWEN4-SCOPE // 04D · 17 Verified Telemetry Instruments",
@@ -164,8 +164,9 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
     };
     match preset {
         WorkspacePreset::CoreLab => {
-            // Left: 3D Manifold (top) / Cortex Tabs (bottom)
-            // Right: Oscilloscope (top) / Self-Steering (mid) / Live Stream + Shadow Stream (+ Consent Deck in lab mode)
+            // Split the 04 group cleanly across 2 balanced tab stacks (<= 4 tabs per bar, zero overflow at 1660px!):
+            // Left: 01 3D Manifold (top) / 04A Layer Profile + 04B Inner Thoughts + 04C Workspace & RPE (bottom)
+            // Right: 02 Oscilloscope (top) / 03 Self-Steering + 04F Mood Inertia + 04E Z-Gates + 04D Champions (mid) / 05A Live Stream + 06 Shadow (+ 05B Deck) (bottom)
             let mut dock = DockState::new(vec![ScopePane::Manifold3D]);
             let surface = dock.main_surface_mut();
             let [left, right] = surface.split_right(NodeIndex::root(), 0.52, vec![ScopePane::Oscilloscope]);
@@ -175,13 +176,19 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
                 vec![
                     ScopePane::CortexSpine3D,
                     ScopePane::InnerThought,
-                    ScopePane::MoodInertia,
                     ScopePane::WorkspaceRpe,
+                ],
+            );
+            let [_scope, right_lower] = surface.split_below(
+                right,
+                0.35,
+                vec![
+                    ScopePane::SteeringTelemetry,
+                    ScopePane::MoodInertia,
                     ScopePane::Stage2Gates,
                     ScopePane::ChampionRack,
                 ],
             );
-            let [_scope, right_lower] = surface.split_below(right, 0.35, vec![ScopePane::SteeringTelemetry]);
             let [_steer, _session] = surface.split_below(
                 right_lower,
                 0.40,
