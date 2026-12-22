@@ -310,21 +310,57 @@ def _extract_by_path(obj: Any, dotted: str) -> Any:
 
 
 ATLAS_BASELINES: dict[str, dict[str, Any]] = {
+    "source": "Phase 1 dynamic atlas + 26,954-token unsteered live OpenCode rehearsal baseline (qwen-stage1-first-live)",
+    "v_27": {
+        "live_median": 0.0044, "live_iqr": [-0.0105, 0.0193], "live_p05_p95": [-0.0332, 0.0408], "live_std": 0.0227,
+    },
+    "a_27": {
+        "live_median": -0.0102, "live_iqr": [-0.0254, 0.0045], "live_p05_p95": [-0.0469, 0.0251], "live_std": 0.0220,
+    },
+    "v_39": {
+        "live_median": 0.0233, "live_iqr": [0.0073, 0.0402], "live_p05_p95": [-0.0154, 0.0649], "live_std": 0.0244,
+    },
     "rpe_value": {
-        "neutral_baseline": -0.281,
+        "synthetic_neutral_baseline": -0.281,
         "null_control_range": [-0.220, -0.148],
-        "note": "Negative values around -0.28 are normal at neutral baseline; not a direct disappointment readout.",
+        "live_median": -0.1157,
+        "live_iqr": [-0.4904, 0.2585],
+        "live_p05_p95": [-1.1118, 0.8359],
+        "note": "In real unsteered OpenCode conversation (n=26,954 tokens), RPE spans -1.11 to +0.84 (p05-p95) around median -0.12; negative readings around -0.3 are completely ordinary.",
     },
-    "gdn_tau_half_tokens": {
+    "l21_coherence": {
+        "live_median": 0.0680, "live_iqr": [0.0426, 0.0977], "live_p05_p95": [0.0186, 0.1525],
+    },
+    "turbulence_index": {
+        "live_median": 0.1687, "live_iqr": [0.0953, 0.2762], "live_p05_p95": [0.0363, 0.4813],
+    },
+    "suppression_gap": {
+        "live_median": 0.0424, "live_iqr": [0.0281, 0.0589], "live_p05_p95": [0.0121, 0.0847],
+    },
+    "mood_inertia_tau_toks": {
         "atlas_median_tokens": 566.0,
-        "note": "Instantaneous per-token decay estimates fluctuate widely across tokens and heads; single-token τ½ is not a fixed trait.",
+        "live_medians_n26954": {
+            "L08_H30_gratitude": 5101.2,
+            "L10_H13_vigilance": 4530.8,
+            "L12_H16_val_mod": 10.4,
+            "L20_H30_calm": 294.9,
+            "L24_H19_joy_aro": 10418.6,
+        },
+        "note": "Population medians across 26,954 unsteered tokens confirm a real timescale hierarchy (L08/L24 slow integrators ~5K-10K tok vs L20 calm ~295 tok vs L12 val_mod ~10 tok), but single-token readings have huge variance (std 1.7K-31K) — never interpret a single-token τ½ as a trait.",
     },
-    "L21_E190_top8": {
-        "neutral_firing_rate_pct": [0.93, 6.12],
-        "note": "Expert routing is sparse; being absent on a single token is the normal resting state.",
+    "champions_top8_pct_live_n26954": {
+        "L21_E190": 8.13,
+        "L27_E101": 11.91,
+        "L27_E048": 13.12,
+        "L16_E069": 5.45,
+        "L21_E041": 2.25,
+        "synthetic_L21_E190_neutral_pct": [0.93, 6.12],
+        "note": "Expert routing is sparse; being absent on a single token is normal resting behavior.",
     },
     "L39_N189_think_switch": {
-        "note": "Positive during <think>, negative during spoken output (phase indicator, not affect).",
+        "live_median": 2.5307,
+        "live_p05_p95": [0.4592, 6.0131],
+        "note": "Phase indicator separating internal <think> vs spoken output; in OpenCode sessions with reasoning active, values stay positive during thinking blocks.",
     },
 }
 

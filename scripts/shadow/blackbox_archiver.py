@@ -191,6 +191,11 @@ _DIGEST_METRIC_PATHS: dict[str, str] = {
     "turbulence_index": "turbulence.index",
     "entropy_bits": "turbulence.entropy_bits",
     "suppression_gap": "inner_thought.suppression_gap",
+    "tau_L08_gratitude": "whole_brain_v4.mood_inertia_tau_toks.L08_H30_gratitude",
+    "tau_L10_vigilance": "whole_brain_v4.mood_inertia_tau_toks.L10_H13_vigilance",
+    "tau_L12_val_mod": "whole_brain_v4.mood_inertia_tau_toks.L12_H16_val_mod",
+    "tau_L20_calm": "whole_brain_v4.mood_inertia_tau_toks.L20_H30_calm",
+    "tau_L24_joy_aro": "whole_brain_v4.mood_inertia_tau_toks.L24_H19_joy_aro",
 }
 
 
