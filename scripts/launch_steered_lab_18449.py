@@ -33,6 +33,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -63,6 +64,8 @@ MCP_KIROKU_GUARD = REPO_ROOT / "mcp/kiroku_steered_guard.py"
 MCP_SANDBOX = REPO_ROOT / "mcp/qwen4_sandbox_mcp.py"
 SHADOW_PROXY = REPO_ROOT / "scripts/shadow/shadow_wire_proxy.py"
 QWEN_PERSONALITY = Path.home() / ".config/opencode/personality/qwen.md"
+DEFAULT_LAB_HISTORY_DIR = REPO_ROOT / "logs" / "opencode_lab_history"
+ACTIVE_LAUNCHER_PID_FILE = REPO_ROOT / "logs" / "active_lab_launcher.pid"
 LAB_CONTEXT_TOKENS = 131072
 
 
@@ -272,17 +275,135 @@ def _build_clean_engine_env(
     return eng_env
 
 
-def _build_isolated_opencode_env(xdg_root: Path) -> dict[str, str]:
+def _prepare_lab_xdg_and_cwd(
+    runtime_dir: Path,
+    keep_session_history: bool = False,
+    history_dir: str = "",
+) -> tuple[Path, Path, Path, Path]:
+    """Prepare isolated XDG paths & strictly-empty cwd.
+
+    XDG_CONFIG_HOME and XDG_CACHE_HOME are ALWAYS ephemeral inside runtime_dir (deleted on exit).
+    When keep_session_history=True, ONLY lab-scoped XDG_DATA_HOME + XDG_STATE_HOME persist under a
+    dedicated lab directory (never ~/.local/share/opencode), with a stable read-only (0500) empty_cwd
+    that is verified strictly empty on every launch (Opus R4 P0 project-config override guard).
+    """
+    xdg_root = runtime_dir / "xdg"
+    for sub in ("config/opencode", "data", "state", "cache"):
+        (xdg_root / sub).mkdir(parents=True, exist_ok=True)
+
+    if not keep_session_history:
+        empty_cwd = runtime_dir / "empty_cwd"
+        empty_cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return xdg_root, xdg_root / "data", xdg_root / "state", empty_cwd
+
+    hist_root = Path(history_dir).expanduser().resolve() if history_dir.strip() else DEFAULT_LAB_HISTORY_DIR.resolve()
+    home = Path.home().resolve()
+    forbidden_roots = (
+        home / ".local/share/opencode",
+        home / ".local/state/opencode",
+        home / ".config/opencode",
+    )
+    for forb in forbidden_roots:
+        if hist_root == forb or forb in hist_root.parents or hist_root in forb.parents:
+            raise ValueError(
+                f"Refusing --history-dir={hist_root}: must stay strictly isolated from host OpenCode ({forb})."
+            )
+
+    hist_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(hist_root, 0o700)
+    data_home = hist_root / "data"
+    state_home = hist_root / "state"
+    empty_cwd = hist_root / "empty_cwd"
+    for d in (data_home, state_home):
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(d, 0o700)
+    if empty_cwd.exists():
+        if not empty_cwd.is_dir() or empty_cwd.is_symlink():
+            raise ValueError(f"Refusing non-directory/symlink empty_cwd: {empty_cwd}")
+        entries = list(empty_cwd.iterdir())
+        if entries:
+            raise PermissionError(
+                f"Fail-closed Opus R4 guard: persistent empty_cwd {empty_cwd} is NOT empty ({[e.name for e in entries[:5]]})."
+            )
+    else:
+        empty_cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(empty_cwd, 0o500)
+    return xdg_root, data_home, state_home, empty_cwd
+
+
+def _build_isolated_opencode_env(
+    xdg_root: Path,
+    *,
+    data_home: Path | None = None,
+    state_home: Path | None = None,
+) -> dict[str, str]:
     """Build isolated XDG environment: strip ALL OPENCODE_*, LLAMA_STEERING_*, and steering token vars (Opus R4 P1)."""
     env = {
         k: v for k, v in os.environ.items()
         if not k.startswith(("LLAMA_STEERING_", "QWEN4_STEERING_TOKEN", "OPENCODE_"))
     }
     env["XDG_CONFIG_HOME"] = str(xdg_root / "config")
-    env["XDG_DATA_HOME"] = str(xdg_root / "data")
-    env["XDG_STATE_HOME"] = str(xdg_root / "state")
+    env["XDG_DATA_HOME"] = str(data_home if data_home is not None else (xdg_root / "data"))
+    env["XDG_STATE_HOME"] = str(state_home if state_home is not None else (xdg_root / "state"))
     env["XDG_CACHE_HOME"] = str(xdg_root / "cache")
     return env
+
+
+def _disarm_and_stop_engine(
+    srv_proc: subprocess.Popen[str] | None,
+    engine_port: int,
+    steer_token: str,
+) -> None:
+    """Gracefully disarm/revoke :18449, stop llama-server, and wait until process exits."""
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{engine_port}/steering-vector",
+            data=json.dumps({"active": False, "revoke_lease": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Steering-Token": steer_token},
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=3.0).close()
+    except Exception:
+        pass
+    if srv_proc is not None and srv_proc.poll() is None:
+        srv_proc.terminate()
+        try:
+            srv_proc.wait(timeout=15)
+        except Exception:
+            srv_proc.kill()
+            try:
+                srv_proc.wait(timeout=5)
+            except Exception:
+                pass
+
+
+def _start_engine_and_wait(
+    engine_cmd: list[str],
+    eng_env: dict[str, str],
+    engine_port: int,
+    srv_log: Any,
+) -> subprocess.Popen[str]:
+    """Start isolated single-slot llama-server after confirming zero concurrent llama-server processes."""
+    _assert_no_running_llama_server()
+    proc = subprocess.Popen(
+        engine_cmd,
+        env=eng_env,
+        stdout=srv_log,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    for _ in range(240):
+        if proc.poll() is not None:
+            raise RuntimeError(f"Lab llama-server exited early rc={proc.returncode}")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{engine_port}/health", timeout=2.0) as r:
+                if r.status == 200:
+                    return proc
+        except Exception:
+            pass
+        time.sleep(0.5)
+    proc.terminate()
+    raise RuntimeError("Lab llama-server failed to become ready in 120s")
 
 
 def main() -> int:
@@ -302,11 +423,15 @@ def main() -> int:
     ap.add_argument("--human-present", action="store_true")
     ap.add_argument("--calibration-open", action="store_true")
     ap.add_argument("--allow-tier-b", action="store_true")
-    ap.add_argument("--launch-opencode", action="store_true", help="Launch interactive `opencode --standalone --agent qwen` directly")
+    ap.add_argument("--launch-opencode", action="store_true", help="Launch interactive `opencode --standalone` directly")
+    ap.add_argument("--keep-session-history", action="store_true", help="Persist lab-only OpenCode XDG data/state on NVMe across restarts (config/tokens/markers stay ephemeral!)")
+    ap.add_argument("--history-dir", default="", help=f"Custom isolated lab history dir for --keep-session-history (default: {DEFAULT_LAB_HISTORY_DIR})")
+    ap.add_argument("--continue-session", action="store_true", help="Pass --continue to OpenCode (implies --keep-session-history)")
     ap.add_argument("--opencode-prompt", default=None, help="Run a single `opencode run --standalone --archived --agent qwen <prompt>` turn and exit")
     ap.add_argument("--dry-run-config", action="store_true", help="Validate wiring & print generated lab config without booting llama-server")
     args = ap.parse_args()
 
+    keep_history = bool(args.keep_session_history or args.continue_session)
     tool_scope = "mock_ephemeral" if args.stage == "stage1" else "narrow_sandbox"
     if args.stage == "stage2" and args.enable_sandbox_shell and (not args.target_dir or not Path(args.target_dir).is_dir()):
         raise ValueError("Stage 2 with --enable-sandbox-shell requires a valid --target-dir directory.")
@@ -325,11 +450,11 @@ def main() -> int:
     attest_file = runtime_dir / "launcher_attest.json"
     marker_file = runtime_dir / "steered_marker.json"
     mcp_state_file = runtime_dir / "mcp_session_state.json"
-    xdg_root = runtime_dir / "xdg"
-    empty_cwd = runtime_dir / "empty_cwd"
-    empty_cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for sub in ("config/opencode", "data", "state", "cache"):
-        (xdg_root / sub).mkdir(parents=True, exist_ok=True)
+    xdg_root, xdg_data, xdg_state, empty_cwd = _prepare_lab_xdg_and_cwd(
+        runtime_dir,
+        keep_session_history=keep_history,
+        history_dir=args.history_dir,
+    )
     oc_cfg_file = xdg_root / "config/opencode/opencode.jsonc"
 
     steer_token = secrets.token_hex(32)
@@ -368,6 +493,7 @@ def main() -> int:
     _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
     if args.dry_run_config:
+        oc_env_preview = _build_isolated_opencode_env(xdg_root, data_home=xdg_data, state_home=xdg_state)
         print(json.dumps({
             "dry_run": True,
             "receipt_opt_in": bool(doc.get("opt_in", False)),
@@ -375,6 +501,13 @@ def main() -> int:
             "tool_scope": tool_scope,
             "host_tools_denied": True,
             "sandbox_shell_enabled": bool(args.enable_sandbox_shell),
+            "keep_session_history": keep_history,
+            "continue_session": bool(args.continue_session),
+            "xdg_config_home": oc_env_preview["XDG_CONFIG_HOME"],
+            "xdg_data_home": oc_env_preview["XDG_DATA_HOME"],
+            "xdg_state_home": oc_env_preview["XDG_STATE_HOME"],
+            "empty_cwd": str(empty_cwd),
+            "restart_engine_signal": "SIGUSR1",
             "token_file_mode": oct(token_file.stat().st_mode & 0o777),
             "engine_env_keys_stripped": "all inherited LLAMA_STEERING_*",
             "opencode_lab_config": cfg,
@@ -386,8 +519,18 @@ def main() -> int:
 
     srv_proc: subprocess.Popen[str] | None = None
     prx_proc: subprocess.Popen[str] | None = None
+    oc_proc: subprocess.Popen[Any] | None = None
     (REPO_ROOT / "logs").mkdir(parents=True, exist_ok=True)
     srv_log = (REPO_ROOT / "logs" / f"{session_id}_engine.log").open("w", encoding="utf-8")
+    _write_secret_file(ACTIVE_LAUNCHER_PID_FILE, f"{os.getpid()}\n")
+
+    restart_requested = threading.Event()
+
+    def _on_usr1(_s: int, _f: Any) -> None:
+        restart_requested.set()
+
+    signal.signal(signal.SIGUSR1, _on_usr1)
+
     try:
         # 1) Boot isolated single-slot Patch 0074g+0080 engine on :18449 (inherited LLAMA_STEERING_* stripped!)
         eng_env = _build_clean_engine_env(token_file, receipt_path, rcpt_sha, session_id)
@@ -416,25 +559,24 @@ def main() -> int:
                 "--spec-draft-n-min", "0",
                 "--spec-draft-p-min", "0",
             ])
-        srv_proc = subprocess.Popen(
-            engine_cmd,
-            env=eng_env,
-            stdout=srv_log,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-        for _ in range(240):
-            if srv_proc.poll() is not None:
-                raise RuntimeError(f"Lab llama-server exited early rc={srv_proc.returncode}")
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{args.engine_port}/health", timeout=2.0) as r:
-                    if r.status == 200:
-                        break
-            except Exception:
-                pass
-            time.sleep(0.5)
-        else:
-            raise RuntimeError("Lab llama-server failed to become ready in 120s")
+        srv_proc = _start_engine_and_wait(engine_cmd, eng_env, args.engine_port, srv_log)
+
+        def _handle_hot_engine_restart() -> None:
+            nonlocal srv_proc
+            restart_requested.clear()
+            srv_log.write(
+                f"\n[launcher {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}] "
+                "SIGUSR1 received: hot-restarting :18449 engine (OpenCode, proxy, and Kiroku residual guard preserved)\n"
+            )
+            srv_log.flush()
+            _disarm_and_stop_engine(srv_proc, args.engine_port, steer_token)
+            srv_proc = None
+            srv_proc = _start_engine_and_wait(engine_cmd, eng_env, args.engine_port, srv_log)
+            srv_log.write(
+                f"[launcher {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}] "
+                ":18449 engine hot-restarted cleanly (Tier 4 latch cleared; fresh KV/GDN)\n"
+            )
+            srv_log.flush()
 
         # 2) Boot hardened normalized shadow wire proxy on :18450 -> :18449
         prx_proc = subprocess.Popen(
@@ -456,28 +598,33 @@ def main() -> int:
         cfg["mcp"]["servers"]["qwen4-self"]["environment"]["QWEN4_SESSION_ARCHIVE_DIR"] = archive_dir
         _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
-        oc_env = _build_isolated_opencode_env(xdg_root)
+        oc_env = _build_isolated_opencode_env(xdg_root, data_home=xdg_data, state_home=xdg_state)
+        oc_extra = " --continue" if args.continue_session else ""
         standalone_cmd_preview = (
             f"cd {empty_cwd} && env -u OPENCODE_CONFIG -u OPENCODE_CONFIG_CONTENT -u OPENCODE_CONFIG_DIR "
-            f"XDG_CONFIG_HOME={xdg_root / 'config'} XDG_DATA_HOME={xdg_root / 'data'} "
-            f"XDG_STATE_HOME={xdg_root / 'state'} XDG_CACHE_HOME={xdg_root / 'cache'} "
-            "opencode --standalone"
+            f"XDG_CONFIG_HOME={xdg_root / 'config'} XDG_DATA_HOME={xdg_data} "
+            f"XDG_STATE_HOME={xdg_state} XDG_CACHE_HOME={xdg_root / 'cache'} "
+            f"opencode --standalone{oc_extra}"
         )
         print(json.dumps({
             "status": "lab_ready",
             "session_id": session_id,
+            "launcher_pid": os.getpid(),
             "stage": args.stage,
             "tool_scope": tool_scope,
             "host_tools_denied": True,
             "sandbox_shell_enabled": bool(args.enable_sandbox_shell),
+            "keep_session_history": keep_history,
+            "continue_session": bool(args.continue_session),
             "engine_url": f"http://127.0.0.1:{args.engine_port}",
             "proxy_url": f"http://127.0.0.1:{args.proxy_port}",
             "archive_dir": archive_dir,
             "opencode_lab_config_path": str(oc_cfg_file),
             "opencode_empty_cwd": str(empty_cwd),
             "opencode_launch_cmd": standalone_cmd_preview,
+            "hot_restart_engine_cmd": f'kill -USR1 $(cat "{ACTIVE_LAUNCHER_PID_FILE}")',
             "receipt_sha256": rcpt_sha,
-            "note": "Press Ctrl-C (or exit OpenCode) to cleanly disarm, archive, and shut down the isolated lab session.",
+            "note": "Press Ctrl-C (or exit OpenCode) to disarm & shut down. Send SIGUSR1 from another terminal to hot-restart ONLY :18449 while staying in OpenCode.",
         }, indent=2), flush=True)
 
         if args.opencode_prompt is not None:
@@ -488,40 +635,47 @@ def main() -> int:
                 check=False,
             )
         elif args.launch_opencode:
-            subprocess.run(
-                ["opencode", "--standalone"],
-                cwd=str(empty_cwd),
-                env=oc_env,
-                check=False,
-            )
+            oc_cmd = ["opencode", "--standalone"]
+            if args.continue_session:
+                oc_cmd.append("--continue")
+            oc_proc = subprocess.Popen(oc_cmd, cwd=str(empty_cwd), env=oc_env)
+            while oc_proc.poll() is None:
+                if restart_requested.is_set():
+                    _handle_hot_engine_restart()
+                time.sleep(0.25)
         else:
             def _on_sig(_s: int, _f: Any) -> None:
                 raise KeyboardInterrupt()
             signal.signal(signal.SIGTERM, _on_sig)
             while True:
-                time.sleep(1.0)
-                if srv_proc.poll() is not None or prx_proc.poll() is not None:
+                if restart_requested.is_set():
+                    _handle_hot_engine_restart()
+                time.sleep(0.5)
+                if srv_proc is not None and srv_proc.poll() is not None:
+                    break
+                if prx_proc is not None and prx_proc.poll() is not None:
                     break
     except KeyboardInterrupt:
         pass
     finally:
+        if oc_proc is not None and oc_proc.poll() is None:
+            oc_proc.terminate()
+            try:
+                oc_proc.wait(timeout=5)
+            except Exception:
+                oc_proc.kill()
+        _disarm_and_stop_engine(srv_proc, args.engine_port, steer_token)
+        if prx_proc is not None and prx_proc.poll() is None:
+            prx_proc.terminate()
+            try:
+                prx_proc.wait(timeout=10)
+            except Exception:
+                prx_proc.kill()
         try:
-            req = urllib.request.Request(
-                f"http://127.0.0.1:{args.engine_port}/steering-vector",
-                data=json.dumps({"active": False, "revoke_lease": True}).encode("utf-8"),
-                headers={"Content-Type": "application/json", "X-Steering-Token": steer_token},
-                method="POST",
-            )
-            urllib.request.urlopen(req, timeout=3.0).close()
+            if ACTIVE_LAUNCHER_PID_FILE.is_file() and ACTIVE_LAUNCHER_PID_FILE.read_text(encoding="utf-8").strip() == str(os.getpid()):
+                ACTIVE_LAUNCHER_PID_FILE.unlink(missing_ok=True)
         except Exception:
             pass
-        for p in (prx_proc, srv_proc):
-            if p is not None and p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(timeout=10)
-                except Exception:
-                    p.kill()
         srv_log.close()
         shutil.rmtree(runtime_dir, ignore_errors=True)
     return 0
