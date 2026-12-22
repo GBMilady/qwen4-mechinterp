@@ -87,33 +87,11 @@ impl ScopePane {
         }
     }
 
-    pub fn accent(self) -> Color32 {
-        match self {
-            Self::Manifold3D => Color32::from_rgb(0, 232, 255),
-            Self::Oscilloscope => Color32::from_rgb(255, 92, 58),
-            Self::SteeringTelemetry => Color32::from_rgb(76, 154, 255),
-            Self::CortexSpine3D => Color32::from_rgb(255, 192, 24),
-            Self::InnerThought => Color32::from_rgb(136, 178, 255),
-            Self::WorkspaceRpe => Color32::from_rgb(255, 104, 200),
-            Self::MoodInertia => Color32::from_rgb(48, 224, 208),
-            Self::Stage2Gates => Color32::from_rgb(208, 120, 255),
-            Self::ChampionRack => Color32::from_rgb(64, 248, 142),
-            Self::LiveStream => Color32::from_rgb(0, 220, 168),
-            Self::SteeringDeck => Color32::from_rgb(255, 148, 72),
-            Self::ShadowStream => Color32::from_rgb(240, 232, 120),
-            Self::ShadowShell => Color32::from_rgb(0, 220, 168),
-            Self::ShadowHttp => Color32::from_rgb(0, 232, 255),
-            Self::ShadowAudit => Color32::from_rgb(255, 148, 72),
-            Self::ShadowManifest => Color32::from_rgb(208, 120, 255),
-            Self::ReplayTimeline => Color32::from_rgb(0, 212, 255),
-        }
-    }
-
     pub fn default_window_size(self) -> [f32; 2] {
         match self {
             Self::Manifold3D => [960.0, 680.0],
             Self::Oscilloscope => [980.0, 440.0],
-            Self::SteeringTelemetry => [800.0, 360.0],
+            Self::SteeringTelemetry => [800.0, 300.0],
             Self::CortexSpine3D => [1020.0, 440.0],
             Self::InnerThought => [980.0, 520.0],
             Self::WorkspaceRpe => [960.0, 480.0],
@@ -203,10 +181,10 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
                     ScopePane::ChampionRack,
                 ],
             );
-            let [_scope, right_lower] = surface.split_below(right, 0.34, vec![ScopePane::SteeringTelemetry]);
+            let [_scope, right_lower] = surface.split_below(right, 0.35, vec![ScopePane::SteeringTelemetry]);
             let [_steer, _session] = surface.split_below(
                 right_lower,
-                0.38,
+                0.40,
                 session_tabs,
             );
             dock
@@ -234,7 +212,7 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
             // Bottom 2x2 Quad: ALL 4 discrete shadow streams render simultaneously (each pop-outable!)
             let mut dock = DockState::new(vec![ScopePane::Oscilloscope]);
             let surface = dock.main_surface_mut();
-            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.30, vec![ScopePane::ShadowShell]);
+            let [_top, bot] = surface.split_below(NodeIndex::root(), 0.36, vec![ScopePane::ShadowShell]);
             let [bot_l, bot_r] = surface.split_right(bot, 0.50, vec![ScopePane::ShadowAudit]);
             let [_shell, _http] = surface.split_below(bot_l, 0.50, vec![ScopePane::ShadowHttp]);
             let [_audit, _manifest] = surface.split_below(
@@ -255,7 +233,7 @@ pub fn build_preset_dock(preset: WorkspacePreset, read_only: bool) -> DockState<
                 ScopePane::Oscilloscope,
             ]);
             let surface = dock.main_surface_mut();
-            let [top, _bot] = surface.split_below(NodeIndex::root(), 0.56, vec![ScopePane::ReplayTimeline]);
+            let [top, _bot] = surface.split_below(NodeIndex::root(), 0.49, vec![ScopePane::ReplayTimeline]);
             let [_tl, _tr] = surface.split_right(
                 top,
                 0.50,
@@ -331,9 +309,6 @@ pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
     style.tab.focused.bg_fill = BG_TAB_ACT;
     style.tab.focused.outline_color = COL_CYAN;
     style.tab.focused.text_color = TEXT_HI;
-    style.tab.hovered.bg_fill = Color32::from_rgb(22, 36, 62);
-    style.tab.hovered.outline_color = COL_CYAN;
-    style.tab.hovered.text_color = TEXT_HI;
 
     style.tab.hline_below_active_tab_name = false;
     style.tab.tab_body.corner_radius = CornerRadius::ZERO;
@@ -343,16 +318,16 @@ pub fn build_cyber_dock_style(ctx: &egui::Context) -> Style {
 
     // Tab bar buttons (+ add pane, × close)
     style.buttons.add_tab_align = TabAddAlign::Right;
-    style.buttons.add_tab_color = COL_CYAN;
-    style.buttons.add_tab_active_color = TEXT_HI;
+    style.buttons.add_tab_color = TEXT_MUTED;
+    style.buttons.add_tab_active_color = COL_CYAN;
     style.buttons.add_tab_bg_fill = BG_TAB_IDLE;
     style.buttons.add_tab_border_color = BORDER;
-    style.buttons.close_tab_color = TEXT_DIM;
-    style.buttons.close_tab_active_color = Color32::from_rgb(255, 42, 96);
+    style.buttons.close_tab_color = TEXT_MUTED;
+    style.buttons.close_tab_active_color = Color32::from_rgb(255, 51, 102);
     style.buttons.close_tab_bg_fill = BG_TAB_ACT;
 
     style.overlay.overlay_type = OverlayType::HighlightedAreas;
-    style.overlay.selection_color = Color32::from_rgba_unmultiplied(0, 232, 255, 42);
+    style.overlay.selection_color = COL_CYAN.gamma_multiply_u8(42);
     style.overlay.selection_stroke_width = 1.5;
 
     style
