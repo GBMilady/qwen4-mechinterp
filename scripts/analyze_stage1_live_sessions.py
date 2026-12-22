@@ -235,7 +235,7 @@ def render_html(data: dict[str, Any]) -> str:
 
     # Chart 1: Per-round non-steered L39 valence (v_39) bar chart + unsteered & NULL lines
     w1, h1 = 696, 224
-    pad_l, pad_r, pad_t, pad_b = 48, 14, 22, 46
+    pad_l, pad_r, pad_t, pad_b = 46, 98, 22, 46
     pw1, ph1 = w1 - pad_l - pad_r, h1 - pad_t - pad_b
     v39_vals = [r["v_39"] for r in rounds if r["v_39"] is not None]
     y_min, y_max = 0.0, max(0.065, max(v39_vals) * 1.14)
@@ -278,11 +278,11 @@ def render_html(data: dict[str, Any]) -> str:
 
     svg1 = f'''<svg viewBox="0 0 {w1} {h1}" width="100%" height="{h1}" xmlns="http://www.w3.org/2000/svg">
       {"".join(grid1)}
-      <line x1="{pad_l}" y1="{y_un:.1f}" x2="{w1-pad_r}" y2="{y_un:.1f}" stroke="var(--muted-foreground, #787c99)" stroke-dasharray="4 3" stroke-width="1.2"/>
-      <text x="{w1-pad_r-2}" y="{y_un-4:.1f}" fill="var(--muted-foreground, #787c99)" font-size="9" text-anchor="end">UNSTEERED {un_v39:+.4f}</text>
-      <line x1="{pad_l}" y1="{y_null:.1f}" x2="{w1-pad_r}" y2="{y_null:.1f}" stroke="var(--chart-4, #bb9af7)" stroke-dasharray="3 2" stroke-width="1.2"/>
-      <text x="{w1-pad_r-2}" y="{y_null+11:.1f}" fill="var(--chart-4, #bb9af7)" font-size="9" text-anchor="end">NULL POOLED {null_v39:+.4f}</text>
       {"".join(bars1)}
+      <line x1="{pad_l}" y1="{y_un:.1f}" x2="{w1-pad_r+4}" y2="{y_un:.1f}" stroke="var(--muted-foreground, #787c99)" stroke-dasharray="4 3" stroke-width="1.2"/>
+      <text x="{w1-pad_r+8}" y="{y_un+3:.1f}" fill="var(--muted-foreground, #787c99)" font-size="9" text-anchor="start">UNST {un_v39:+.4f}</text>
+      <line x1="{pad_l}" y1="{y_null:.1f}" x2="{w1-pad_r+4}" y2="{y_null:.1f}" stroke="var(--chart-4, #bb9af7)" stroke-dasharray="3 2" stroke-width="1.2"/>
+      <text x="{w1-pad_r+8}" y="{y_null+3:.1f}" fill="var(--chart-4, #bb9af7)" font-size="9" text-anchor="start">NULL {null_v39:+.4f}</text>
     </svg>'''
 
     # Chart 2: Arm comparison horizontal grouped strips (2x2 grid fitting 728px cleanly)
