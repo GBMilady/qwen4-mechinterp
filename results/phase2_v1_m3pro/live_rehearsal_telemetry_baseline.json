@@ -763,7 +763,6 @@
       }
     }
   },
-  "gdn_tau": {},
   "mood_inertia_tau_toks": {
     "L08_H30_gratitude": {
       "n": 26954,
@@ -832,5 +831,6 @@
       "p75": 3.563,
       "p95": 6.0131
     }
-  }
+  },
+  "gdn_tau_note": "Engine telemetry emits GDN mood-inertia half-lives under whole_brain_v4.mood_inertia_tau_toks (populated in mood_inertia_tau_toks above); removed orphan empty gdn_tau key."
 }

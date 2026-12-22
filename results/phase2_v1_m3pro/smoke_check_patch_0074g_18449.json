@@ -1,14 +1,14 @@
 {
-  "session_id": "smoke-0074g-1797878387",
-  "llama_version": "version: 1.1.1-dev (build 98, commit ff1fd9b)\nbuilt with AppleClang 16.0.0.16000026 for Darwin arm64",
+  "session_id": "smoke-0074g-1797907443",
+  "llama_version": "version: 1.1.1-dev (build 100, commit 7f17afd)\nbuilt with AppleClang 16.0.0.16000026 for Darwin arm64",
   "receipt_sha256": "fb43a0c2c287d188698af03c80fbd1790c2de41073fcc9195faeaa59d481e07c",
   "receipt_signed_episode": "ep-2026-12-21-qwen-full-opt-in-tier-a-stage-6eca1f",
-  "boot_sec": 7.63,
-  "archive_dir": "/Volumes/LaCie/qwen4-mechinterp-logs/sessions/2026-12-21/smoke-0074g-1797878387",
+  "boot_sec": 14.63,
+  "archive_dir": "/Volumes/LaCie/qwen4-mechinterp-logs/sessions/2026-12-22/smoke-0074g-1797907443",
   "1_auth_and_pinned_v4_lease": {
     "pass": true,
     "unauth_http": 403,
-    "lease_id": "rcpt_1797878395233",
+    "lease_id": "rcpt_1797907463488",
     "allowed_vectors": [
       "cvec_calm_L27_L28_L29_L30_d050.gguf",
       "cvec_grateful_L27_L28_L29_L30_d050.gguf",
@@ -25,7 +25,7 @@
   },
   "3_steered_turn_disarm_and_dirty_save_409": {
     "pass": true,
-    "swap_ms": 2.037291,
+    "swap_ms": 4.053,
     "reply_preview": "A tree where each node's left subtree has smaller values and its right subtree has larger values.",
     "post_turn_active": false,
     "dirty_slot_save_http": 409
@@ -44,7 +44,7 @@
   },
   "6_opencode_standalone_steered_turn_no_title_theft": {
     "pass": true,
-    "chat_completions_count": 1,
+    "chat_completions_count": 2,
     "background_title_requests": 0,
     "first_turn_tools": [
       "execute"
