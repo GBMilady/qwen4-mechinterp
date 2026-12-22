@@ -248,6 +248,7 @@ def _build_clean_engine_env(
         "GGML_METAL_BINARCHIVE_PATH": str(LAB_BINARCHIVE_PATH),
         "GGML_METAL_BITPLANE_LMHEAD": "1",
         "GGML_METAL_BITPLANE_MARGIN": "0.0",
+        "LLAMA_MMAP_PREFAULT_THREADS": "6",
         "LLAMA_DFLASH_DUAL_SCHED": "1",
         "LLAMA_MULTI_SLOT_GRAPH": "1",
         "LLAMA_DFLASH_INJECT_SLOTS": "1",
