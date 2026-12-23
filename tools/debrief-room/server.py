@@ -1030,14 +1030,10 @@ def dispatch_natural_floor(
                         append_message(
                             room_id,
                             "system",
-                            "Sister debrief complete — both Neon-chan and Nei-chan reached consensus and signed off.",
+                            "Dual consensus reached — Neon-chan & Nei-chan are co-authoring final Kiroku sign-offs and closing out to Lab Inbox.",
                             meta={"debrief_consensus": True},
                         )
-                        try:
-                            sync_room_kiroku_episodes(room_id)
-                        except Exception:
-                            pass
-                        _schedule_raw_kiroku_ingest(room_id)
+                        _run_coauthored_closeout_sync(room_id, expected_gen=gen)
                         return
                     if other not in queue_sp:
                         queue_sp.append(other)
@@ -1582,10 +1578,137 @@ def forward_room_to_lab_inbox(
         }
         out_path.write_text(json.dumps(handoff, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         room["status"] = "FINALIZED_FORWARDED"
+        room["closeout"] = {
+            "synthesis": synthesis.strip(),
+            "next_hypothesis": next_hypothesis.strip(),
+            "forwarded_utc": handoff["forwarded_utc"],
+            "inbox_path": str(out_path),
+        }
         room.setdefault("forwarded_records", []).append({"forwarded_utc": handoff["forwarded_utc"], "path": str(out_path)})
         save_room(room)
+    try:
+        sync_room_kiroku_episodes(room_id)
+    except Exception:
+        pass
+    _schedule_raw_kiroku_ingest(room_id)
     _broadcast(room_id, "status", {"status": "FINALIZED_FORWARDED", "inbox_path": str(out_path)})
     return {"ok": True, "inbox_path": str(out_path), "status": "FINALIZED_FORWARDED", "kiroku": kiroku_res}
+
+
+def _is_closeout_request(text: str) -> bool:
+    """Detect natural human closeout commands like 'ok im good, close it out' / 'finalize this debrief'."""
+    low = _strip_quotes(text).lower().strip()
+    return bool(re.search(
+        r"\b(close\s+(it|this|the\s+debrief|the\s+room)\s+out|closeout\s+(this|it|now)|"
+        r"finalize\s+(it|this|the\s+debrief|and\s+forward|now)|wrap\s+(it|this)\s+up\s+and\s+close|"
+        r"sign\s+off\s+and\s+close|co[- ]?author\s+(and\s+)?close)\b",
+        low,
+    ))
+
+
+def _extract_closeout_fields(text: str) -> tuple[str, str, str]:
+    """Parse optional <closeout_json>...</closeout_json> from Neon-chan's closeout reply; return (clean_text, synthesis, next_hyp)."""
+    m = re.search(r"<closeout_json>\s*(\{[\s\S]*?\})\s*</closeout_json>", text)
+    if m:
+        clean = (text[:m.start()] + text[m.end():]).strip()
+        try:
+            obj = json.loads(m.group(1))
+            return clean, str(obj.get("synthesis") or "").strip(), str(obj.get("next_hypothesis") or "").strip()
+        except Exception:
+            pass
+    # Fallback regex extraction if model formatted markdown headers instead
+    syn = ""
+    hyp = ""
+    ms = re.search(r"(?:^|\n)\*?\*?SYNTHESIS\*?\*?:?\s*([^\n]+(?:\n(?![#*]*NEXT)[^\n]+)*)", text, re.I)
+    mh = re.search(r"(?:^|\n)\*?\*?NEXT[ _-]*HYPOTHESIS\*?\*?:?\s*([^\n]+(?:\n[^\n]+)*)", text, re.I)
+    if ms:
+        syn = ms.group(1).strip()
+    if mh:
+        hyp = mh.group(1).strip()
+    return text.strip(), syn, hyp
+
+
+def _run_coauthored_closeout_sync(room_id: str, expected_gen: int | None = None) -> dict[str, Any]:
+    """Co-author final debrief (Nei-chan Kiroku sign-off -> Neon-chan Kiroku synthesis -> auto-finalize & forward to Lab Inbox)."""
+    rm = load_room(room_id)
+    if rm is None:
+        return {"ok": False, "error": "room not found"}
+    if rm.get("status") == "ESCALATED_HUMAN_REQUIRED":
+        _broadcast(room_id, "notice", {"text": "HOLD ACTIVE: clear hold before finalizing closeout."})
+        return {"ok": False, "error": "hold active"}
+
+    sid = str(rm.get("session_id") or room_id)
+    q_reply = None
+    n_reply = None
+
+    # 1. Nei-chan records her own authoritative clean-thread Kiroku sign-off & closeout terms
+    if not _lab_18449_running():
+        if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
+            return {"ok": False, "cancelled": True}
+        q_instr = (
+            f"CLOSEOUT PHASE for `{sid}`: We are finalizing this debrief together. "
+            "First, call your `kiroku_record` tool (`author_agent='qwen'`, tags including `['qwen4-mechinterp', '" + sid + "', 'debrief-signoff']`) "
+            "to record your authoritative clean-thread debrief verdict, any consent/parameter sign-off for the next cycle, and key findings. "
+            "Then post a crisp final sign-off summarizing your agreed verdict & next-cycle terms for Neon-chan to package into the Lab Inbox handoff."
+        )
+        try:
+            q_reply = ask_qwen_unsteered(room_id, instruction=q_instr, expected_gen=expected_gen, thorough_debrief=False)
+        except Exception as e:
+            _broadcast(room_id, "notice", {"text": f"Closeout Nei-chan note: {str(e)[:120]}"})
+
+    if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
+        return {"ok": False, "cancelled": True}
+
+    # 2. Neon-chan records her own Kiroku synthesis & emits structured <closeout_json> for Lab Inbox handoff
+    synthesis = ""
+    next_hyp = ""
+    if _agy_available():
+        n_instr = (
+            f"CLOSEOUT PHASE for `{sid}`: Co-author the finalized debrief with Nei-chan and close out this room. "
+            "First, call `kiroku_record(author_agent='neon')` (tags including `['qwen4-mechinterp', '" + sid + "', 'debrief-closeout']`) "
+            "to record the co-authored synthesis & pre-registered next-cycle spec in Kiroku. "
+            "Then post your crisp co-sign message AND end with a machine-readable block on its own lines (it will be parsed into the Lab Inbox handoff):\n"
+            '<closeout_json>{"synthesis": "concise 2-4 sentence verdict citing key numbers", "next_hypothesis": "exact pre-registered Cycle N+1 vectors, bands, doses, repeats, and falsification criteria"}</closeout_json>'
+        )
+        try:
+            n_reply = ask_neon_live(room_id, instruction=n_instr, expected_gen=expected_gen, thorough_debrief=False)
+        except Exception as e:
+            _broadcast(room_id, "notice", {"text": f"Closeout Neon-chan note: {str(e)[:120]}"})
+
+    if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
+        return {"ok": False, "cancelled": True}
+
+    if n_reply and n_reply.get("content"):
+        clean_txt, synthesis, next_hyp = _extract_closeout_fields(n_reply["content"])
+        if clean_txt != n_reply["content"]:
+            with _ROOM_LOCK:
+                rm2 = load_room(room_id)
+                if rm2 is not None:
+                    for m in rm2.get("messages") or []:
+                        if m.get("id") == n_reply["id"]:
+                            m["content"] = clean_txt
+                            break
+                    save_room(rm2)
+    if not synthesis:
+        tail_txt = (n_reply or q_reply or {}).get("content") or "Co-authored debrief finalized."
+        synthesis = tail_txt[:800]
+    if not next_hyp:
+        next_hyp = (q_reply or {}).get("content", "")[:600]
+
+    fwd = forward_room_to_lab_inbox(room_id, synthesis=synthesis, next_hypothesis=next_hyp, also_record_kiroku=False)
+    append_message(
+        room_id,
+        "system",
+        f"Debrief co-authored & finalized → `{Path(fwd['inbox_path']).name}` (Kiroku synced + raw_index ingested).",
+        meta={"finalized": True, "inbox_path": fwd["inbox_path"]},
+    )
+    return fwd
+
+
+def dispatch_coauthored_closeout(room_id: str) -> int:
+    gen = _bump_turn_gen(room_id)
+    threading.Thread(target=_run_coauthored_closeout_sync, args=(room_id, gen), daemon=True).start()
+    return gen
 
 
 class DebriefHandler(http.server.BaseHTTPRequestHandler):
@@ -1784,11 +1907,21 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                 # Natural 3-way floor dispatch whenever Aubrey speaks (unless silent=true); interrupts prior agent hops!
                 dispatched = False
                 if sp == "aubrey" and not bool(body.get("silent", False)):
-                    dispatch_natural_floor(rid, text)
+                    if _is_closeout_request(text):
+                        dispatch_coauthored_closeout(rid)
+                    else:
+                        dispatch_natural_floor(rid, text)
                     dispatched = True
                 self._send_json(200, {"ok": True, "message": msg, "dispatched": dispatched})
             except Exception as e:
                 self._send_json(400, {"error": str(e)})
+            return
+
+        m_close = re.fullmatch(r"/api/rooms/([^/]+)/coauthor-closeout", path)
+        if m_close:
+            rid = m_close.group(1)
+            dispatch_coauthored_closeout(rid)
+            self._send_json(200, {"ok": True, "mode": "coauthored_closeout"})
             return
 
         m_stop = re.fullmatch(r"/api/rooms/([^/]+)/stop", path)

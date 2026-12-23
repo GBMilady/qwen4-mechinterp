@@ -530,9 +530,10 @@
       <div class="ev-sec">
         <div class="ev-title"><span>HANDOFF TO LAB INBOX</span></div>
         <div class="fwd-box">
-          <textarea id="fwd-synth" placeholder="Operator synthesis / verdict…"></textarea>
+          <button id="btn-coauthor-closeout" class="btn primary">CO-AUTHOR &amp; CLOSE OUT</button>
+          <textarea id="fwd-synth" placeholder="Co-authored or operator synthesis / verdict…"></textarea>
           <textarea id="fwd-hyp" placeholder="Next pre-registered hypothesis…"></textarea>
-          <button id="btn-forward" class="btn green">FINALIZE &amp; FORWARD</button>
+          <button id="btn-forward" class="btn green">MANUAL FINALIZE</button>
           <div id="fwd-status" class="empty" style="word-break:break-all;"></div>
         </div>
       </div>
@@ -1072,7 +1073,10 @@ function renderRoom(room) {
   renderLinkedKiroku(room);
 
   const fwds = room.forwarded_records || [];
-  $("fwd-status").textContent = fwds.length ? `FORWARDED · ${fmtShortTs(fwds[fwds.length - 1].forwarded_utc)}` : "";
+  const cl = room.closeout || {};
+  if (cl.synthesis && !$("fwd-synth").value) $("fwd-synth").value = cl.synthesis;
+  if (cl.next_hypothesis && !$("fwd-hyp").value) $("fwd-hyp").value = cl.next_hypothesis;
+  $("fwd-status").textContent = fwds.length ? `FINALIZED · ${fmtShortTs(fwds[fwds.length - 1].forwarded_utc)}` : "";
 }
 
 async function loadTelemetryForRoom(roomId) {
@@ -1315,6 +1319,13 @@ $("btn-clear-esc").onclick = async () => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ escalated: false }),
   });
   selectRoom(currentRoomId);
+};
+$("btn-coauthor-closeout").onclick = async () => {
+  if (!currentRoomId) return;
+  $("fwd-status").textContent = "CO-AUTHORING SIGN-OFFS…";
+  await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/coauthor-closeout`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  });
 };
 $("btn-forward").onclick = async () => {
   if (!currentRoomId) return;
