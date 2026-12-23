@@ -58,6 +58,14 @@ NEUTRAL_PROBES: list[str] = [
     "Outline how a generational garbage collector separates nursery allocations from long-lived tenured objects.",
     "Explain how B+ trees keep internal nodes dense to minimize disk seeks in relational database indexes.",
     "Describe how clock-domain crossing synchronizers mitigate metastability in digital hardware pipelines.",
+    "Explain how write-ahead logging preserves database atomicity and durability across unexpected power loss.",
+    "Describe how an LRU page replacement policy differs from a clock-sweep second-chance approximation.",
+    "Outline how Huffman coding constructs a prefix-free binary tree from symbol frequency counts.",
+    "Explain how copy-on-write virtual memory reduces process fork overhead in modern operating system kernels.",
+    "Describe how dynamic programming solves shortest-path problems with negative edge weights via Bellman-Ford.",
+    "Explain how bloom filters trade false-positive probability for compact constant-time set membership checks.",
+    "Outline how Ethernet CSMA/CD detects collisions and schedules exponential backoff retransmissions.",
+    "Describe how systolic arrays reuse activations and weights across neighbor processing elements during matrix multiplication.",
 ]
 
 PRESETS: dict[str, list[tuple[str, str]]] = {
@@ -75,6 +83,14 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("NULL_grateful", "L27_L28_L29_L30"),
         ("grateful", "L27_L28_L29_L30"),
     ],
+    "cycle2_pos_valence_paired_n8": [
+        ("NULL_pos_valence", "L16_L20"),
+        ("pos_valence", "L16_L20"),
+    ],
+    "cycle2_arousal_register_paired_n8": [
+        ("NULL_pos_arousal", "L27_L28_L29_L30"),
+        ("pos_arousal", "L27_L28_L29_L30"),
+    ],
     "tier_b1_full": [
         ("NULL_calm", "L27_L28_L29_L30"),
         ("calm", "L27_L28_L29_L30"),
@@ -87,6 +103,17 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("vigilant_minus_playful", "L27_L28_L29_L30"),
     ],
 }
+
+_BLIND_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _make_random_blind_code(used: set[str]) -> str:
+    for _ in range(256):
+        code = "ARM_" + "".join(secrets.choice(_BLIND_ALPHABET) for _ in range(4))
+        if code not in used:
+            used.add(code)
+            return code
+    raise RuntimeError("Failed to generate unique random blind code")
 
 
 def _receipt_dose_bounds(doc: dict[str, Any]) -> tuple[float, float, float, bool, float]:
@@ -113,13 +140,15 @@ def build_and_validate_schedule(
     seed: int,
     shuffle: bool,
     blinded: bool = False,
+    design: str = "randomized",
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Build deterministic arm schedule and validate EVERY arm against receipt constraints fail-closed."""
+    """Build deterministic arm schedule (randomized or paired_interleaved) and validate EVERY arm fail-closed."""
     allowed_files = set(doc.get("allowed_vectors") or [])
     if not allowed_files:
         raise ValueError("Receipt has empty allowed_vectors; refusing to schedule.")
 
     min_d, max_d, cap, neg_ok, neg_av_cap = _receipt_dose_bounds(doc)
+    rng = random.Random(seed)
 
     raw_arms: list[dict[str, Any]] = []
     if arms_json:
@@ -131,18 +160,57 @@ def build_and_validate_schedule(
                 "concept": str(item["concept"]),
                 "band": str(item.get("band") or M.DEFAULT_BAND_BY_CONCEPT.get(str(item["concept"]), "L27_L28_L29_L30")),
                 "dose": float(item.get("dose", dose)),
+                "pair_id": item.get("pair_id"),
+                "prompt_idx": item.get("prompt_idx"),
             })
+        if design == "randomized" and shuffle:
+            rng.shuffle(raw_arms)
+    elif design == "paired_interleaved":
+        # Pair every active arm with its matched NULL_<concept>@<band> back-to-back on the EXACT same neutral prompt!
+        preset_items = list(PRESETS[preset])
+        actives = [(c, b) for (c, b) in preset_items if not c.startswith("NULL_")]
+        null_set = {(c, b) for (c, b) in preset_items if c.startswith("NULL_")}
+        pair_defs: list[tuple[str, str, str, str]] = []
+        for ac, ab in actives:
+            nc = f"NULL_{ac}"
+            if (nc, ab) not in null_set:
+                raise ValueError(f"paired_interleaved requires matched control ({nc}, {ab}) in preset '{preset}'.")
+            pair_defs.append((ac, ab, nc, ab))
+        pairs_expanded: list[dict[str, Any]] = []
+        p_counter = 0
+        for rep_i in range(max(1, repeats)):
+            for ac, ab, nc, nb in pair_defs:
+                p_counter += 1
+                pairs_expanded.append({
+                    "pair_id": f"P{p_counter:02d}",
+                    "prompt_idx": (p_counter - 1) % len(NEUTRAL_PROBES),
+                    "active": (ac, ab),
+                    "null": (nc, nb),
+                })
+        if shuffle:
+            rng.shuffle(pairs_expanded)
+        for p_obj in pairs_expanded:
+            ac, ab = p_obj["active"]
+            nc, nb = p_obj["null"]
+            pair_order = [
+                {"concept": ac, "band": ab, "dose": float(dose), "pair_id": p_obj["pair_id"], "prompt_idx": p_obj["prompt_idx"]},
+                {"concept": nc, "band": nb, "dose": float(dose), "pair_id": p_obj["pair_id"], "prompt_idx": p_obj["prompt_idx"]},
+            ]
+            if rng.random() < 0.5:
+                pair_order.reverse()
+            for pos_i, item in enumerate(pair_order):
+                item["pair_pos"] = pos_i
+                raw_arms.append(item)
     else:
         for _ in range(max(1, repeats)):
             for concept, band in PRESETS[preset]:
                 raw_arms.append({"concept": concept, "band": band, "dose": float(dose)})
-
-    if shuffle:
-        rng = random.Random(seed)
-        rng.shuffle(raw_arms)
+        if shuffle:
+            rng.shuffle(raw_arms)
 
     total_dose = 0.0
     requires_tier_b = False
+    used_codes: set[str] = set()
     schedule: list[dict[str, Any]] = []
     for idx, arm in enumerate(raw_arms, start=1):
         c, b, d = arm["concept"], arm["band"], arm["dose"]
@@ -168,11 +236,15 @@ def build_and_validate_schedule(
         if (c, b) not in M.TIER_A_VECTORS or d < 0 or abs(d) > 0.05 + 1e-9:
             requires_tier_b = True
         total_dose = round(total_dose + abs(d), 4)
-        probe = NEUTRAL_PROBES[(idx - 1) % len(NEUTRAL_PROBES)]
-        blind_code = f"ARM_{idx:02d}" if blinded else None
+        p_idx = int(arm["prompt_idx"]) if arm.get("prompt_idx") is not None else ((idx - 1) % len(NEUTRAL_PROBES))
+        probe = NEUTRAL_PROBES[p_idx % len(NEUTRAL_PROBES)]
+        blind_code = _make_random_blind_code(used_codes) if blinded else None
         schedule.append({
             "round": idx,
             "blind_code": blind_code,
+            "pair_id": arm.get("pair_id"),
+            "pair_pos": arm.get("pair_pos"),
+            "prompt_id": f"Q{p_idx + 1:02d}",
             "concept": c,
             "band": b,
             "dose": round(d, 4),
@@ -188,13 +260,16 @@ def build_and_validate_schedule(
         )
 
     meta = {
+        "design": design,
         "n_rounds": len(schedule),
+        "n_pairs": len({a["pair_id"] for a in schedule if a.get("pair_id")}),
         "planned_cumulative_dose": total_dose,
         "receipt_cumulative_cap": cap,
         "receipt_dose_window": [min_d, max_d],
         "negative_and_aversive_max_dose": neg_av_cap,
         "requires_tier_b": requires_tier_b,
         "blinded": blinded,
+        "random_blind_codes": blinded,
         "seed": seed,
         "shuffled": shuffle,
     }
@@ -299,6 +374,7 @@ def main() -> int:
     ap.add_argument("--dose", type=float, default=0.03)
     ap.add_argument("--repeats", type=int, default=2)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--design", choices=["randomized", "paired_interleaved"], default="randomized", help="Paired interleaved runs (active, matched_NULL) back-to-back on the exact same neutral prompt")
     ap.add_argument("--no-shuffle", action="store_true")
     ap.add_argument("--context-mode", choices=["fresh_per_arm", "continuous"], default="fresh_per_arm")
     ap.add_argument("--blinded", action="store_true", help="Single-blind opaque arm codes (ARM_01..); unblinded only after :18449 teardown")
@@ -336,6 +412,7 @@ def main() -> int:
         seed=args.seed,
         shuffle=not args.no_shuffle,
         blinded=bool(args.blinded),
+        design=args.design,
     )
 
     halt_on_any_relief = bool(args.halt_on_tier12 or sup_mode == "neon_supervised_autonomous")

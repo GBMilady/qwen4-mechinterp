@@ -180,16 +180,31 @@ class _RunningStat:
         }
 
 
+FIXED_SPAN_K = 64
+
 _DIGEST_METRIC_PATHS: dict[str, str] = {
+    "v_10": "state.v_10",
+    "a_10": "state.a_10",
+    "v_18": "state.v_18",
+    "a_18": "state.a_18",
+    "v_20": "state.v_20",
+    "a_20": "state.a_20",
+    "v_21": "state.v_21",
+    "a_21": "state.a_21",
     "v_27": "state.v_27",
     "a_27": "state.a_27",
+    "v_31": "state.v_31",
+    "a_31": "state.a_31",
     "v_39": "state.v_39",
     "a_39": "state.a_39",
     "rpe_value": "rpe.value",
     "rpe_delta": "rpe.delta",
     "l21_coherence": "workspace.l21_coherence",
     "turbulence_index": "turbulence.index",
+    "turb_va_entropy": "turbulence.turb_va_entropy",
+    "vel_va": "turbulence.vel_va",
     "entropy_bits": "turbulence.entropy_bits",
+    "e190_flip_rate": "turbulence.e190_flip_rate",
     "suppression_gap": "inner_thought.suppression_gap",
     "tau_L08_gratitude": "whole_brain_v4.mood_inertia_tau_toks.L08_H30_gratitude",
     "tau_L10_vigilance": "whole_brain_v4.mood_inertia_tau_toks.L10_H13_vigilance",
@@ -199,8 +214,25 @@ _DIGEST_METRIC_PATHS: dict[str, str] = {
 }
 
 
+def _snapshot_single_event(data: dict[str, Any]) -> dict[str, Any]:
+    snap: dict[str, Any] = {}
+    for k, path in _DIGEST_METRIC_PATHS.items():
+        v = _extract_dotted(data, path)
+        if isinstance(v, (int, float)) and math.isfinite(v):
+            snap[k] = round(float(v), 4)
+    if "turb_va_entropy" not in snap and "vel_va" in snap and "entropy_bits" in snap:
+        snap["turb_va_entropy"] = round(min(5.0, snap["vel_va"] * 4.0 + snap["entropy_bits"] * 0.12), 4)
+    champs = data.get("champions")
+    if isinstance(champs, dict):
+        for ck in ("L21_E190", "L27_E101", "L27_E048"):
+            ce = champs.get(ck)
+            if isinstance(ce, dict):
+                snap[f"{ck}_in_top8"] = bool(ce.get("in_top8"))
+    return snap
+
+
 class _TurnAccumulator:
-    """O(1)-RAM per-turn telemetry + steering + behavioral summary accumulator."""
+    """O(1)-RAM per-turn telemetry + steering + fixed-span + behavioral summary accumulator."""
 
     def __init__(self, turn_id: str, t_mono: float) -> None:
         self.turn_id = turn_id
@@ -218,6 +250,12 @@ class _TurnAccumulator:
         self.shards: list[str] = []
         self.stats: dict[str, _RunningStat] = {k: _RunningStat() for k in _DIGEST_METRIC_PATHS}
         self.champ_hits: dict[str, int] = {"L21_E190": 0, "L27_E101": 0, "L27_E048": 0}
+        # Fixed-span readouts (kill autoregressive length confound!)
+        self.prefill_last: dict[str, Any] | None = None
+        self.token_0: dict[str, Any] | None = None
+        self.n_fixed_64 = 0
+        self.stats_first_64: dict[str, _RunningStat] = {k: _RunningStat() for k in _DIGEST_METRIC_PATHS}
+        self.champ_hits_first_64: dict[str, int] = {"L21_E190": 0, "L27_E101": 0, "L27_E048": 0}
         self.relief_events: list[dict[str, Any]] = []
         self.mcp_calls: list[dict[str, Any]] = []
         self.response_chars = 0
@@ -226,12 +264,32 @@ class _TurnAccumulator:
         self.response_preview = ""
 
     def add_token(self, data: dict[str, Any], shard_name: str, t_mono: float) -> None:
-        self.n_tokens += 1
         self.t_mono_end = round(t_mono, 4)
         if shard_name not in self.shards:
             self.shards.append(shard_name)
+
+        # Capture pure single-forward-pass prefill_last snapshot if engine emits it (n_gen == 0)
+        if data.get("phase") == "prefill_last" or data.get("n_gen") == 0:
+            self.prefill_last = _snapshot_single_event(data)
+            return
+
+        self.n_tokens += 1
+        in_fixed = self.n_tokens <= FIXED_SPAN_K
+        if in_fixed:
+            self.n_fixed_64 += 1
+        if self.n_tokens == 1:
+            self.token_0 = _snapshot_single_event(data)
+
+        vel_v = _extract_dotted(data, "turbulence.vel_va")
+        ent_v = _extract_dotted(data, "turbulence.entropy_bits")
         for k, path in _DIGEST_METRIC_PATHS.items():
-            self.stats[k].add(_extract_dotted(data, path))
+            val = _extract_dotted(data, path)
+            if val is None and k == "turb_va_entropy" and isinstance(vel_v, (int, float)) and isinstance(ent_v, (int, float)):
+                val = min(5.0, float(vel_v) * 4.0 + float(ent_v) * 0.12)
+            self.stats[k].add(val)
+            if in_fixed:
+                self.stats_first_64[k].add(val)
+
         sw = _extract_dotted(data, "whole_brain_v4.L39_N189_think_switch")
         if isinstance(sw, (int, float)) and math.isfinite(sw):
             if sw > 0:
@@ -244,6 +302,8 @@ class _TurnAccumulator:
                 ce = champs.get(ck)
                 if isinstance(ce, dict) and ce.get("in_top8"):
                     self.champ_hits[ck] += 1
+                    if in_fixed:
+                        self.champ_hits_first_64[ck] += 1
         st = data.get("steering")
         if isinstance(st, dict) and st.get("active"):
             self.steering_active_any = True
@@ -264,6 +324,15 @@ class _TurnAccumulator:
             f"{k}_top8_pct": round(100.0 * v / self.n_tokens, 2) if self.n_tokens > 0 else 0.0
             for k, v in self.champ_hits.items()
         }
+        metrics_f64 = {}
+        for k, rs in self.stats_first_64.items():
+            d = rs.to_dict()
+            if d is not None:
+                metrics_f64[k] = d
+        champ_f64 = {
+            f"{k}_top8_pct": round(100.0 * v / self.n_fixed_64, 2) if self.n_fixed_64 > 0 else 0.0
+            for k, v in self.champ_hits_first_64.items()
+        }
         return {
             "turn_id": self.turn_id,
             "t_mono_start": self.t_mono_start,
@@ -280,6 +349,14 @@ class _TurnAccumulator:
             "shards": self.shards,
             "metrics": metrics,
             "champions": champ_pct,
+            "fixed_span": {
+                "k": FIXED_SPAN_K,
+                "n_tokens": self.n_fixed_64,
+                "prefill_last": self.prefill_last,
+                "token_0": self.token_0,
+                "metrics_first_64": metrics_f64,
+                "champions_first_64": champ_f64,
+            },
             "relief_events": self.relief_events,
             "mcp_calls": self.mcp_calls,
             "response_chars": self.response_chars,

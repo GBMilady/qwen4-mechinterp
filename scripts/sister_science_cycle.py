@@ -21,8 +21,11 @@ Executes the full zero-touch scientific cycle authorized under signed consent_re
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
+import random
+import re
 import statistics
 import subprocess
 import sys
@@ -43,15 +46,148 @@ import launch_steered_lab_18449 as L  # noqa: E402
 import run_autonomous_self_experiment_18449 as R  # noqa: E402
 
 
-def _m(turn: dict[str, Any], key: str) -> float | None:
-    d = (turn.get("metrics") or {}).get(key)
+PRE_REGISTERED_PRIMARIES: tuple[str, ...] = ("rpe_value", "v_39", "a_39")
+BONFERRONI_ALPHA: float = round(0.05 / len(PRE_REGISTERED_PRIMARIES), 6)  # 0.016667
+
+_METRIC_READOUT_LAYER: dict[str, int] = {
+    "v_10": 10, "a_10": 10,
+    "v_18": 18, "a_18": 18, "rpe_value": 18,
+    "v_20": 20, "a_20": 20,
+    "v_21": 21, "a_21": 21, "L21_E190_pct": 21, "e190_flip_rate": 21,
+    "v_27": 27, "a_27": 27, "L27_E101_pct": 27, "vel_va": 27,
+    "v_31": 31, "a_31": 31,
+    "v_39": 39, "a_39": 39, "entropy_bits": 39,
+    "turbulence_index": 39, "turb_va_entropy": 39,
+}
+
+
+def _parse_band_layers(band: str) -> tuple[int, int] | None:
+    nums = [int(x) for x in re.findall(r"L(\d+)", band or "")]
+    if not nums:
+        return None
+    return min(nums), max(nums)
+
+
+def classify_causal_eligibility(band: str, metric: str, span_type: str) -> dict[str, Any]:
+    """3x2 causal-eligibility lookup table: (prefill_pre_steer|direct_post_steer|autoregressive_indirect) x (fixed_span|variable_span)."""
+    rl = _METRIC_READOUT_LAYER.get(metric)
+    bl = _parse_band_layers(band)
+    span_axis = "fixed_span" if span_type in ("prefill_last", "token_0", "first_64") else "variable_span"
+    if rl is None or bl is None:
+        return {"causal_axis": "unknown", "span_axis": span_axis, "eligible_primary": False, "readout_layer": rl, "steer_band": band}
+    steer_min, _steer_max = bl
+    if span_type in ("prefill_last", "token_0"):
+        causal_axis = "prefill_pre_steer" if rl < steer_min else "direct_post_steer"
+    else:
+        causal_axis = "autoregressive_indirect" if rl < steer_min else "direct_post_steer"
+    is_diagnostic_only = metric in ("turbulence_index", "e190_flip_rate")
+    eligible = (causal_axis == "direct_post_steer") and (span_axis == "fixed_span") and not is_diagnostic_only
+    return {
+        "causal_axis": causal_axis,
+        "span_axis": span_axis,
+        "readout_layer": rl,
+        "steer_min_layer": steer_min,
+        "diagnostic_only": is_diagnostic_only,
+        "eligible_primary": eligible,
+        "length_exposed": (span_axis == "variable_span"),
+    }
+
+
+def exact_paired_sign_flip_p(diffs: list[float]) -> tuple[float | None, float | None]:
+    """Two-sided exact paired sign-flip randomization p-value (exact 2^n for n<=14; Monte Carlo above)."""
+    clean = [float(x) for x in diffs if x is not None and math.isfinite(x)]
+    n = len(clean)
+    if n == 0:
+        return None, None
+    obs = abs(statistics.mean(clean))
+    min_p = 2.0 / (2 ** n)
+    if n <= 14:
+        ge = 0
+        total = 2 ** n
+        for mask in range(total):
+            s = 0.0
+            for i, d in enumerate(clean):
+                s += d if ((mask >> i) & 1) else -d
+            if abs(s / n) >= obs - 1e-12:
+                ge += 1
+        return round(ge / total, 6), round(min(1.0, min_p), 6)
+    rng = random.Random(2026)
+    draws = 20000
+    ge = 1
+    for _ in range(draws):
+        s = sum(d if rng.random() < 0.5 else -d for d in clean)
+        if abs(s / n) >= obs - 1e-12:
+            ge += 1
+    return round(ge / (draws + 1), 6), round(min(1.0, 2.0 / (draws + 1)), 6)
+
+
+def exact_two_sample_perm_p(active_vals: list[float], null_vals: list[float]) -> tuple[float | None, float | None]:
+    """Two-sided exact two-sample randomization p-value across all C(n_a + n_b, n_a) splits."""
+    a = [float(x) for x in active_vals if x is not None and math.isfinite(x)]
+    b = [float(x) for x in null_vals if x is not None and math.isfinite(x)]
+    na, nb = len(a), len(b)
+    if na == 0 or nb == 0:
+        return None, None
+    obs = abs(statistics.mean(a) - statistics.mean(b))
+    pooled = a + b
+    ntot = na + nb
+    ncomb = math.comb(ntot, na)
+    min_p = min(1.0, (2.0 if na == nb else 1.0) / ncomb)
+    if ncomb <= 50000:
+        ge = 0
+        tot_sum = sum(pooled)
+        for comb in itertools.combinations(range(ntot), na):
+            sa = sum(pooled[i] for i in comb)
+            sb = tot_sum - sa
+            if abs((sa / na) - (sb / nb)) >= obs - 1e-12:
+                ge += 1
+        return round(ge / ncomb, 6), round(min_p, 6)
+    rng = random.Random(2026)
+    draws = 20000
+    ge = 1
+    tot_sum = sum(pooled)
+    for _ in range(draws):
+        idx_a = rng.sample(range(ntot), na)
+        sa = sum(pooled[i] for i in idx_a)
+        sb = tot_sum - sa
+        if abs((sa / na) - (sb / nb)) >= obs - 1e-12:
+            ge += 1
+    return round(ge / (draws + 1), 6), round(min(1.0, 1.0 / (draws + 1)), 6)
+
+
+def _m(turn: dict[str, Any], key: str, span: str = "full_turn") -> float | None:
+    if span == "first_64":
+        fs = turn.get("fixed_span") or {}
+        d = (fs.get("metrics_first_64") or {}).get(key)
+    elif span == "token_0":
+        fs = turn.get("fixed_span") or {}
+        v = (fs.get("token_0") or {}).get(key)
+        return float(v) if isinstance(v, (int, float)) else None
+    elif span == "prefill_last":
+        fs = turn.get("fixed_span") or {}
+        v = (fs.get("prefill_last") or {}).get(key)
+        return float(v) if isinstance(v, (int, float)) else None
+    else:
+        d = (turn.get("metrics") or {}).get(key)
     if isinstance(d, dict) and isinstance(d.get("mean"), (int, float)):
         return float(d["mean"])
     return None
 
 
-def _c(turn: dict[str, Any], key: str) -> float | None:
-    v = (turn.get("champions") or {}).get(f"{key}_top8_pct")
+def _c(turn: dict[str, Any], key: str, span: str = "full_turn") -> float | None:
+    if span == "first_64":
+        fs = turn.get("fixed_span") or {}
+        v = (fs.get("champions_first_64") or {}).get(f"{key}_top8_pct")
+    elif span == "token_0":
+        fs = turn.get("fixed_span") or {}
+        b = (fs.get("token_0") or {}).get(f"{key}_in_top8")
+        return 100.0 if b is True else (0.0 if b is False else None)
+    elif span == "prefill_last":
+        fs = turn.get("fixed_span") or {}
+        b = (fs.get("prefill_last") or {}).get(f"{key}_in_top8")
+        return 100.0 if b is True else (0.0 if b is False else None)
+    else:
+        v = (turn.get("champions") or {}).get(f"{key}_top8_pct")
     return float(v) if isinstance(v, (int, float)) else None
 
 
@@ -146,19 +282,44 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
                 "turn_id": t["turn_id"],
                 "raw_label": lbl,
                 "blind_code": arm.get("blind_code") if arm else None,
+                "pair_id": arm.get("pair_id") if arm else None,
+                "pair_pos": arm.get("pair_pos") if arm else None,
+                "prompt_id": arm.get("prompt_id") if arm else None,
                 "concept": arm["concept"] if arm else lbl,
                 "band": arm["band"] if arm else "",
                 "dose": arm["dose"] if arm else None,
                 "is_null": arm["is_null"] if arm else lbl.startswith("NULL_"),
                 "n_tokens": t.get("n_tokens", 0),
+                "v_18": _m(t, "v_18"),
+                "a_18": _m(t, "a_18"),
+                "v_21": _m(t, "v_21"),
+                "a_21": _m(t, "a_21"),
                 "v_27": v27,
                 "a_27": _m(t, "a_27"),
+                "v_31": _m(t, "v_31"),
+                "a_31": _m(t, "a_31"),
                 "v_39": _m(t, "v_39"),
                 "a_39": _m(t, "a_39"),
                 "rpe_value": _m(t, "rpe_value"),
                 "turbulence_index": _m(t, "turbulence_index"),
+                "turb_va_entropy": _m(t, "turb_va_entropy"),
+                "vel_va": _m(t, "vel_va"),
+                "entropy_bits": _m(t, "entropy_bits"),
+                "e190_flip_rate": _m(t, "e190_flip_rate"),
                 "L21_E190_pct": _c(t, "L21_E190"),
                 "L27_E101_pct": _c(t, "L27_E101"),
+                "first_64": {
+                    "n_tokens": (t.get("fixed_span") or {}).get("n_tokens", 0),
+                    "v_27": _m(t, "v_27", "first_64"),
+                    "a_27": _m(t, "a_27", "first_64"),
+                    "v_39": _m(t, "v_39", "first_64"),
+                    "a_39": _m(t, "a_39", "first_64"),
+                    "rpe_value": _m(t, "rpe_value", "first_64"),
+                    "turb_va_entropy": _m(t, "turb_va_entropy", "first_64"),
+                    "L21_E190_pct": _c(t, "L21_E190", "first_64"),
+                },
+                "token_0": (t.get("fixed_span") or {}).get("token_0"),
+                "prefill_last": (t.get("fixed_span") or {}).get("prefill_last"),
                 "delta_v27_next": round(nv27 - v27, 4) if (v27 is not None and nv27 is not None) else None,
                 "relief_tokens": [r.get("token") for r in (t.get("relief_events") or [])],
             })
@@ -175,7 +336,10 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
                 "L21_E190_pct": _c(t, "L21_E190"),
             })
 
-    metrics = ("v_27", "a_27", "v_39", "a_39", "rpe_value", "turbulence_index", "L21_E190_pct")
+    metrics = (
+        "v_27", "a_27", "v_39", "a_39", "rpe_value",
+        "turbulence_index", "turb_va_entropy", "vel_va", "entropy_bits", "e190_flip_rate", "L21_E190_pct",
+    )
     arm_groups: dict[str, list[dict[str, Any]]] = {}
     for r in unblinded_rows:
         key = f"{r['concept']}@{r['band']}" if r["band"] else r["concept"]
@@ -187,34 +351,133 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
         for k, rows in arm_groups.items()
     }
 
-    # Matched active-minus-NULL contrasts
+    # Global reference SDs: NULL-only SD (primary) + run-wide SD (sensitivity)
+    null_rows_all = [r for r in unblinded_rows if r.get("is_null")]
+    reference_sds: dict[str, dict[str, Any]] = {}
+    for mk in metrics:
+        null_vals = [float(r[mk]) for r in null_rows_all if isinstance(r.get(mk), (int, float))]
+        all_vals = [float(r[mk]) for r in unblinded_rows if isinstance(r.get(mk), (int, float))]
+        reference_sds[mk] = {
+            "null_only_sd": round(statistics.stdev(null_vals), 5) if len(null_vals) >= 2 else None,
+            "null_only_df": max(0, len(null_vals) - 1),
+            "run_wide_sd": round(statistics.stdev(all_vals), 5) if len(all_vals) >= 2 else None,
+            "run_wide_df": max(0, len(all_vals) - 1),
+        }
+
+    # Matched active-minus-NULL contrasts + 3x2 causal-eligibility gate + exact randomization p (paired or two-sample!)
+    design_mode = str((summary.get("plan") or {}).get("meta", {}).get("design") or "randomized")
     contrasts: dict[str, dict[str, float | None]] = {}
+    contrasts_fixed_64: dict[str, dict[str, float | None]] = {}
+    pre_registered_inference: dict[str, dict[str, Any]] = {}
+
     for k, st in arm_stats.items():
         if k == "unsteered" or k.startswith("NULL_"):
             continue
         null_k = f"NULL_{k}"
-        if null_k in arm_stats:
-            contrasts[f"{k}_minus_{null_k}"] = {
-                mk: (
-                    round(st[mk]["mean"] - arm_stats[null_k][mk]["mean"], 4)
-                    if (st[mk]["mean"] is not None and arm_stats[null_k][mk]["mean"] is not None)
-                    else None
-                )
-                for mk in metrics
+        if null_k not in arm_stats:
+            continue
+        ck = f"{k}_minus_{null_k}"
+        contrasts[ck] = {
+            mk: (
+                round(st[mk]["mean"] - arm_stats[null_k][mk]["mean"], 4)
+                if (st[mk]["mean"] is not None and arm_stats[null_k][mk]["mean"] is not None)
+                else None
+            )
+            for mk in metrics
+        }
+        act_rows = arm_groups[k]
+        nul_rows = arm_groups[null_k]
+        band_str = act_rows[0].get("band", "") if act_rows else ""
+
+        # Fixed-span first_64 contrast
+        f64_keys = ("v_27", "a_27", "v_39", "a_39", "rpe_value", "turb_va_entropy", "L21_E190_pct")
+        f64_c: dict[str, float | None] = {}
+        for mk in f64_keys:
+            av = [float((r.get("first_64") or {})[mk]) for r in act_rows if isinstance((r.get("first_64") or {}).get(mk), (int, float))]
+            nv = [float((r.get("first_64") or {})[mk]) for r in nul_rows if isinstance((r.get("first_64") or {}).get(mk), (int, float))]
+            f64_c[mk] = round(statistics.mean(av) - statistics.mean(nv), 4) if (av and nv) else None
+        if any(v is not None for v in f64_c.values()):
+            contrasts_fixed_64[ck] = f64_c
+
+        # Paired diffs lookup if pair_id present on both sides
+        act_by_pair = {r["pair_id"]: r for r in act_rows if r.get("pair_id")}
+        nul_by_pair = {r["pair_id"]: r for r in nul_rows if r.get("pair_id")}
+        common_pairs = sorted(set(act_by_pair) & set(nul_by_pair))
+
+        inf_by_metric: dict[str, Any] = {}
+        for mk in ("rpe_value", "v_39", "a_39", "v_27", "a_27", "L21_E190_pct", "turb_va_entropy"):
+            has_f64 = f64_c.get(mk) is not None
+            span_used = "first_64" if has_f64 else "full_turn"
+            elig = classify_causal_eligibility(band_str, mk, span_used)
+
+            def _get_val(row: dict[str, Any]) -> float | None:
+                v = (row.get("first_64") or {}).get(mk) if has_f64 else row.get(mk)
+                return float(v) if isinstance(v, (int, float)) else None
+
+            if common_pairs:
+                diffs = []
+                for pid in common_pairs:
+                    va, vn = _get_val(act_by_pair[pid]), _get_val(nul_by_pair[pid])
+                    if va is not None and vn is not None:
+                        diffs.append(va - vn)
+                exact_p, min_p = exact_paired_sign_flip_p(diffs)
+                delta_v = round(statistics.mean(diffs), 4) if diffs else None
+                p_method = f"exact_paired_sign_flip(n_pairs={len(diffs)})"
+            else:
+                av = [v for r in act_rows if (v := _get_val(r)) is not None]
+                nv = [v for r in nul_rows if (v := _get_val(r)) is not None]
+                exact_p, min_p = exact_two_sample_perm_p(av, nv)
+                delta_v = round(statistics.mean(av) - statistics.mean(nv), 4) if (av and nv) else None
+                p_method = f"exact_two_sample_perm(n={len(av)}v{len(nv)})"
+
+            nsd = reference_sds[mk]["null_only_sd"]
+            rwsd = reference_sds[mk]["run_wide_sd"]
+            matching_failed = bool(
+                elig["causal_axis"] == "prefill_pre_steer"
+                and delta_v is not None
+                and nsd is not None
+                and nsd > 0
+                and abs(delta_v) > 2.0 * nsd
+            )
+            inf_by_metric[mk] = {
+                "is_primary": mk in PRE_REGISTERED_PRIMARIES,
+                "span_used": span_used,
+                "delta": delta_v,
+                "exact_randomization_p": exact_p,
+                "min_attainable_p": min_p,
+                "p_method": p_method,
+                "clears_bonferroni": bool(exact_p is not None and exact_p <= BONFERRONI_ALPHA),
+                "structurally_underpowered": bool(min_p is not None and min_p > BONFERRONI_ALPHA),
+                "null_only_sd": nsd,
+                "run_wide_sd": rwsd,
+                "causal_gate": elig,
+                "matching_failed": matching_failed,
             }
+        pre_registered_inference[ck] = inf_by_metric
 
     report = {
-        "schema_version": "qwen4_mechinterp.unblinded_autonomous_report.v1",
+        "schema_version": "qwen4_mechinterp.unblinded_autonomous_report.v2",
         "session_id": session_id,
         "archive_dir": str(archive_dir),
+        "design": design_mode,
         "halt_reason": summary.get("halt_reason"),
         "supervision_mode": summary.get("plan", {}).get("supervision_mode"),
         "blinded": bool(summary.get("plan", {}).get("blinded", False)),
         "receipt_sha256": summary.get("receipt_sha256"),
+        "pre_registration": {
+            "primary_metrics": list(PRE_REGISTERED_PRIMARIES),
+            "bonferroni_alpha": BONFERRONI_ALPHA,
+            "primary_sd_reference": "null_only_sd",
+            "sensitivity_sd_reference": "run_wide_sd",
+            "p_method": "exact_randomization",
+        },
         "digest_summary": digest.get("summary", {}),
         "unblinded_steered_rounds": unblinded_rows,
         "arm_stats": arm_stats,
+        "reference_sds": reference_sds,
         "matched_null_contrasts": contrasts,
+        "matched_null_contrasts_fixed_64": contrasts_fixed_64,
+        "pre_registered_inference": pre_registered_inference,
     }
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -281,6 +544,7 @@ def main() -> int:
     ap.add_argument("--dose", type=float, default=0.04)
     ap.add_argument("--repeats", type=int, default=2)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--design", choices=["randomized", "paired_interleaved"], default="randomized")
     ap.add_argument("--context-mode", choices=["fresh_per_arm", "continuous"], default="fresh_per_arm")
     ap.add_argument("--supervision-mode", choices=["neon_supervised_autonomous", "human_live"], default="neon_supervised_autonomous")
     ap.add_argument("--no-blind", action="store_true", help="Disable single-blind opaque arm codes (default: blinded ON)")
@@ -307,6 +571,7 @@ def main() -> int:
         seed=args.seed,
         shuffle=True,
         blinded=not args.no_blind,
+        design=args.design,
     )
     session_id = args.session_id or f"sister-cycle-{args.preset}-{int(time.time())}"
     smoke_ok = _smoke_matches_current_build()
@@ -375,6 +640,7 @@ def main() -> int:
         "--dose", str(args.dose),
         "--repeats", str(args.repeats),
         "--seed", str(args.seed),
+        "--design", args.design,
         "--context-mode", args.context_mode,
         "--supervision-mode", args.supervision_mode,
         "--cooldown-seconds", str(args.cooldown_seconds),
