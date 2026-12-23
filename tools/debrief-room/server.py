@@ -2605,7 +2605,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Standalone 3-Way Lab Debrief Room (Kiroku Chronicle Design)")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=18455)
-    ap.add_argument("--require-token", action="store_true", help="Require bearer/cookie token even on loopback (always enforced on non-loopback)")
+    ap.add_argument("--require-token", action="store_true", help="Require bearer/cookie token even on loopback (always enforced on non-loopback unless --no-auth)")
+    ap.add_argument("--no-auth", action="store_true", help="Explicitly disable token auth on trusted home LAN (Host/Origin/allowlist/XSS/lab-scope guards remain active)")
     ap.add_argument("--allow-host", action="append", default=[], help="Additional allowed Host header values")
     ap.add_argument("--seed-report", default="", help="Seed a room from a report JSON and exit")
     args = ap.parse_args()
@@ -2616,7 +2617,9 @@ def main() -> int:
         return 0
 
     is_loopback = args.host in ("127.0.0.1", "localhost", "::1")
-    if (not is_loopback) or args.require_token or os.environ.get("DEBRIEF_TOKEN", "").strip():
+    if args.no_auth:
+        _AUTH_TOKEN = ""
+    elif (not is_loopback) or args.require_token or os.environ.get("DEBRIEF_TOKEN", "").strip():
         _AUTH_TOKEN = _load_or_create_auth_token()
     _ALLOWED_HOSTS = _discover_local_hosts(args.host, extra_hosts=args.allow_host)
 
