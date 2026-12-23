@@ -469,15 +469,22 @@
 
   /* ── FOLDED PHONE / NARROW PORTRAIT (<= 640px) ── */
   @media (max-width: 640px) {
+    .app { max-width: 100vw; overflow-x: hidden; }
+    .topbar { max-width: 100vw; overflow: hidden; }
+    .brand { gap: 6px; min-width: 0; }
     .brand-title { display: none; }
-    .status-strip { gap: 8px; font-size: 9.5px; }
-    .status-strip .st-lbl { display: none; }
-    .room-bar { padding: 7px 10px; gap: 6px; }
+    .status-strip { gap: 6px; font-size: 9.5px; flex-shrink: 0; }
+    .status-strip .st-lbl, .status-strip b { display: none; }
+    .dot { margin-right: 0; width: 7px; height: 7px; }
+    .room-bar { padding: 7px 10px; gap: 6px; flex-wrap: nowrap; }
     .room-bar-title { font-size: 11px; }
+    .esc-banner { padding: 7px 10px; gap: 8px; flex-wrap: wrap; }
     .dos-kpis { gap: 6px; font-size: 9.5px; }
-    .dos-kpis .kpi-hide-sm { display: none; }
+    .dos-kpis > span:not(:last-child) { display: none; }
     .msg { padding: 9px 10px; }
     .msg-body { font-size: 14px; line-height: 1.5; }
+    .comp-bar { gap: 6px; }
+    .comp-bar textarea { min-width: 0; }
   }
 </style>
 </head>
