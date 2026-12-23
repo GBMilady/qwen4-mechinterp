@@ -705,17 +705,24 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
         "model": PROD_MODEL_NAME,
         "messages": chat_msgs,
         "temperature": 0.6,
-        "max_tokens": 4096,
+        "max_tokens": 8192,
         "stream": False,
     }
-    req = urllib.request.Request(
-        f"{PROD_API_URL}/v1/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=240) as r:
-        resp = json.loads(r.read().decode("utf-8"))
+    _ACTIVE_TYPING[room_id] = "qwen"
+    _broadcast(room_id, "typing", {"speaker": "qwen", "active": True})
+    try:
+        req = urllib.request.Request(
+            f"{PROD_API_URL}/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=300) as r:
+            resp = json.loads(r.read().decode("utf-8"))
+    finally:
+        if _ACTIVE_TYPING.get(room_id) == "qwen":
+            _ACTIVE_TYPING.pop(room_id, None)
+            _broadcast(room_id, "typing", {"speaker": "qwen", "active": False})
     choice_obj = (resp.get("choices") or [{}])[0]
     choice = choice_obj.get("message") or {}
     finish_reason = str(choice_obj.get("finish_reason") or "")
