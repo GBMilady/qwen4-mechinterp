@@ -64,6 +64,7 @@ _SUBSCRIBERS: dict[str, list[queue.Queue[dict[str, Any]]]] = {}
 _SUB_LOCK = threading.Lock()
 _TURN_GEN: dict[str, int] = {}
 _TURN_LOCK = threading.Lock()
+_ACTIVE_TYPING: dict[str, str] = {}
 MAX_AGENT_HOPS_PER_TURN = 4
 
 
@@ -577,14 +578,17 @@ def dispatch_natural_floor(room_id: str, trigger_text: str, max_hops: int = MAX_
                     continue
                 if sp == "neon" and not _agy_available():
                     continue
+                _ACTIVE_TYPING[room_id] = sp
                 _broadcast(room_id, "typing", {"speaker": sp, "active": True})
                 try:
                     msg = ask_qwen_unsteered(room_id) if sp == "qwen" else ask_neon_live(room_id)
                 except Exception as e:
+                    _ACTIVE_TYPING.pop(room_id, None)
                     _broadcast(room_id, "typing", {"speaker": sp, "active": False})
                     _broadcast(room_id, "notice", {"text": f"{sp.upper()} skipped: {str(e)[:140]}"})
                     continue
                 finally:
+                    _ACTIVE_TYPING.pop(room_id, None)
                     _broadcast(room_id, "typing", {"speaker": sp, "active": False})
 
                 if _current_turn_gen(room_id) != gen:
@@ -673,6 +677,7 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
         "This connection runs on your unsteered, read-only prod :18440 server (zero active steering). "
         "This thread is bound 1:1 to the experiment run & telemetry archive below. "
         "Respond naturally, concisely, and rigorously in your own voice (never fabricate numbers). "
+        "Keep your internal reasoning brief and direct so your chat reply arrives promptly. "
         "Only tag @neon if you genuinely want Neon-chan to answer a direct question; otherwise finish normally so the floor returns to Aubrey. "
         "If you have nothing to add, reply with exactly [PASS].\n\n"
         f"EVIDENCE SUMMARY:\n{json.dumps(ev, indent=2)[:2800]}\n\n"
@@ -681,12 +686,18 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
     chat_msgs: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
     for m in room["messages"][-24:]:
         sp = m["speaker"]
-        if sp == "qwen":
-            chat_msgs.append({"role": "assistant", "content": m["content"]})
+        role = "assistant" if sp == "qwen" else "user"
+        body_txt = m["content"] if sp == "qwen" else f"[{sp.upper()}]: {m['content']}"
+        if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == role:
+            chat_msgs[-1]["content"] += "\n\n" + body_txt
         else:
-            chat_msgs.append({"role": "user", "content": f"[{sp.upper()}]: {m['content']}"})
+            chat_msgs.append({"role": role, "content": body_txt})
     if instruction.strip():
-        chat_msgs.append({"role": "user", "content": f"[ROOM_PROMPT]: {instruction.strip()}"})
+        note_txt = f"[ROOM_PROMPT]: {instruction.strip()}"
+        if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == "user":
+            chat_msgs[-1]["content"] += "\n\n" + note_txt
+        else:
+            chat_msgs.append({"role": "user", "content": note_txt})
     elif chat_msgs[-1]["role"] == "assistant":
         chat_msgs.append({"role": "user", "content": "[ROOM_PROMPT]: Continue the debrief with your next observation or hypothesis."})
 
@@ -694,7 +705,7 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
         "model": PROD_MODEL_NAME,
         "messages": chat_msgs,
         "temperature": 0.6,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "stream": False,
     }
     req = urllib.request.Request(
@@ -703,13 +714,17 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=180) as r:
+    with urllib.request.urlopen(req, timeout=240) as r:
         resp = json.loads(r.read().decode("utf-8"))
-    choice = (resp.get("choices") or [{}])[0].get("message") or {}
+    choice_obj = (resp.get("choices") or [{}])[0]
+    choice = choice_obj.get("message") or {}
+    finish_reason = str(choice_obj.get("finish_reason") or "")
     reply_text = str(choice.get("content") or "").strip()
     reasoning = str(choice.get("reasoning_content") or "").strip()
     if not reply_text:
-        raise RuntimeError("Prod :18440 returned empty reply content.")
+        if reasoning and finish_reason == "length":
+            raise RuntimeError(f"Prod :18440 hit max_tokens ({payload['max_tokens']}) inside <think> ({len(reasoning)} chars) before emitting reply.")
+        raise RuntimeError(f"Prod :18440 returned empty reply content (finish_reason={finish_reason or 'unknown'}).")
     if reply_text.strip().upper() == "[PASS]":
         return None
     meta = {"endpoint": PROD_API_URL, "unsteered_prod": True}
@@ -883,6 +898,9 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             try:
                 self.wfile.write(b'event: hello\ndata: {"ok":true}\n\n')
+                active_sp = _ACTIVE_TYPING.get(rid, "")
+                if active_sp:
+                    self.wfile.write(f'event: typing\ndata: {json.dumps({"speaker": active_sp, "active": True})}\n\n'.encode("utf-8"))
                 self.wfile.flush()
                 while True:
                     try:
