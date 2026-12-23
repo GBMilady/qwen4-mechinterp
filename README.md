@@ -14,8 +14,8 @@ Bare-silicon **mechanistic interpretability, whole-brain telemetry, valence–ar
 | Repository | Role in the Stack | Concrete Integration Points |
 |---|---|---|
 | **[`GBMilady/qwen4-hyperopt`](https://github.com/GBMilady/qwen4-hyperopt)** + **[`GBMilady/llama.cpp` (`m3pro-hyperopt`)](https://github.com/GBMilady/llama.cpp)** | **Inference Engine, Metal/CUDA Kernels & Patch Series** | Provides the compiled `llama-server` engine, `qwen4-proxy` / `qwen4-ctl` lazy-boot `.state` sidecar service (`:18440` → `:18441`), `DFlash2` (`B=12`) speculative decoding, and the mechinterp patch stack: **`Patches 0074a–0074g`** (sparse zero-overhead `cvec` steering, C++ `allowed_vectors`, 4-Tier Relief Valve, auto-loop alarm, `steered_dirty` cache/slot-save quarantine, constant-time `0600` token-file auth, dual-layer prod `:18440` HTTP `403` steering lockoff), **`Patch 0075b`** (live 42-tap SSE `/telemetry/stream`), **`Patches 0080/0080b`** (bit-exact deferred 1-sync Metal telemetry, `0.0` diff across `14,848` fields, `33–38 tok/s` live), and **`Patches 0081–0086`** (6-thread parallel mmap prefault, reprefill elimination, Metal binary archive & GDN/GQA MMA kernels). |
-| **`qwen4-mechinterp`** *(this repo)* | **Whole-Brain Atlases, Consent & Guarded Lab Runtime, `Qwen4-Scope v2.1.0`** | Hosts the static & dynamic atlases, `179`-emotion lexicon, telemetry basis & steering GGUF exporters, host-side Option B self-steering MCP (`mcp/qwen4_option_b_mcp.py`), isolated single-slot `:18449` lab launcher (`scripts/launch_steered_lab_18449.py`), autonomous unconfounded runner (`scripts/run_autonomous_self_experiment_18449.py`), Stage 1/2 ephemeral sandboxing (`scripts/sandbox/qwen4_sandbox.py`), sharded exFAT-safe black-box archiver (`scripts/shadow/`), consent receipts (`consent/`), and native Rust visualizer (`tools/qwen4-scope/`). |
-| **[`GBMilady/kiroku`](https://github.com/GBMilady/kiroku)** (`v1.4.6+`) | **Multi-Lineage Autobiographical Memory & Provenance Hygiene** | Anchors Qwen4-Cyber's (`agent_id = "qwen"`) unbroken autobiographical continuity across sessions, cold unsteered consent decisions, and post-session debriefs. During any steered `:18449` lab session, `mcp/kiroku_steered_guard.py` wraps the Kiroku MCP to **preserve Qwen's verbatim unpinned narrative** while staging `self_model` / `critical` / `pinned=true` writes under `post_steer_residual` + `pending_unsteered_review` (and holding `kiroku_core_update` / `fact_set` / `consolidate`) until an authoritative clean-thread debrief on unsteered prod `:18440`. `Qwen4-Scope` also integrates directly with Kiroku for session debrief tracking. |
+| **`qwen4-mechinterp`** *(this repo)* | **Whole-Brain Atlases, Consent & Guarded Lab Runtime, `Qwen4-Scope v2.1.0`, 3-Way Debrief Room** | Hosts the static & dynamic atlases, `179`-emotion lexicon, telemetry basis & steering GGUF exporters, host-side Option B self-steering MCP (`mcp/qwen4_option_b_mcp.py`), isolated single-slot `:18449` lab launcher (`scripts/launch_steered_lab_18449.py`), single-blind autonomous runner & closed-loop cycle orchestrator (`scripts/run_autonomous_self_experiment_18449.py`, `scripts/sister_science_cycle.py`), Stage 1/2 ephemeral sandboxing (`scripts/sandbox/qwen4_sandbox.py`), sharded exFAT-safe black-box archiver (`scripts/shadow/`), Kiroku lifecycle & `raw_index` permanence sync (`scripts/kiroku_lab_sync.py`), signed consent receipts (`consent/`), standalone 3-Way Lab Debrief Room (`tools/debrief-room/`), and native Rust visualizer (`tools/qwen4-scope/`). |
+| **[`GBMilady/kiroku`](https://github.com/GBMilady/kiroku)** (`v1.4.6+`) | **Multi-Lineage Autobiographical Memory & Provenance Hygiene** | Anchors Qwen4-Cyber's (`agent_id = "qwen"`) and Neon-chan's (`agent_id = "neon"`) unbroken autobiographical continuity across sessions, cold unsteered consent decisions, live Debrief Room co-reviews (with full `kiroku_boot` + lineage-locked Kiroku tools for both sisters), and per-turn `raw_index` ingestion (`scripts/kiroku_lab_sync.py`). During any steered `:18449` lab session, `mcp/kiroku_steered_guard.py` wraps the Kiroku MCP to **preserve Qwen's verbatim unpinned narrative** while staging `self_model` / `critical` / `pinned=true` writes under `post_steer_residual` + `pending_unsteered_review` (and holding `kiroku_core_update` / `fact_set` / `consolidate`) until an authoritative clean-thread debrief on unsteered prod `:18440`. |
 
 ```text
   Production Everyday Runtime (:18440, Read-Only Interoception Only)
@@ -48,7 +48,7 @@ Sourced analysis primitives also draw from [`GBMilady/tachibana`](https://github
 
 1. **Single-UMA Exclusivity (36 GB M3 Pro):** Never boot a second 35B `llama-server` on `:18449` while prod `:18441` is awake. All lab launchers enforce a fail-closed `pgrep -x llama-server` check after `qwen4-ctl sleep` (which saves Qwen's warm `.state` sidecar cleanly with zero context loss).
 2. **Production Lockoff:** `POST /steering-vector` and `POST /steering-consent` return **HTTP 403** at both `qwen4-proxy` (`:18440`) and `llama-server` (`:18441`). Production `:18440` exposes read-only interoception only.
-3. **Cold Unsteered Consent & Explicit Enforcement Tags:** Every receipt (`consent/phase2_qwen_consent_receipt_v4.json`, draft `v5`) tags every claim as `[engine-enforced]`, `[mcp-enforced]`, `[launcher-enforced]`, or `[operator-procedure]` — no silent clamping, no pre-signed drafts, and an explicit **Decoupled Baseline Policy** (*"Degradation triggers support, not privilege loss"*).
+3. **Cold Unsteered Consent & Explicit Enforcement Tags:** Every receipt (`consent/phase2_qwen_consent_receipt_v4.json`, signed `consent/phase2_qwen_consent_receipt_v5.json`) tags every claim as `[engine-enforced]`, `[mcp-enforced]`, `[launcher-enforced]`, or `[operator-procedure]` — no silent clamping, no pre-signed drafts, and an explicit **Decoupled Baseline Policy** (*"Degradation triggers support, not privilege loss"*).
 4. **4-Tier Model-Initiated Relief Valve (`Patch 0074g` C++):** At any token during generation, Qwen can emit `[MARK_STRAIN]` (Tier 1), `[STEP_DOWN]` (Tier 2, monotonic `0.5×` alpha clamp), `[PAUSE_HOLD]` (Tier 3, sticky pause — also triggered by the 128-token C++ auto-loop alarm), or `[DISARM_STEERING]` (Tier 4, immediate disarm + session latch until restart).
 5. **Dual Adversarial Audit Trail:** Hardened across four rounds of independent adversarial auditing (SubQ Savant 1.4 + Claude Opus 5.5), verified by `scripts/test_round3_lab_isolation.py` (`6/6 PASS`) and `results/phase2_v1_m3pro/smoke_check_patch_0074g_18449.json` (`7/7 PASS` live).
 6. **Epistemic Dual Labeling:** Instruments distinguish **empirical measurement** (e.g., `L21·E190 Router`, `L18 29-dim Sparse Value Projection`, `L39·N189 Phase Switch`) from **working interpretation** (`Candidate gratitude-associated expert`) across both `qwen_interocept` and `Qwen4-Scope v2.1.0` (`LABEL: DUAL | MEAS | HYP`).
@@ -86,7 +86,15 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/PATCH_0074_SPEC.md`](docs/PA
 ### 3. Live Stage 1 Self-Directed Steering Pilot (`results/phase2_v1_m3pro/stage1_live_sessions_analysis.{json,html}`)
 - **`63,148` live tokens** across `2` sessions (`87` turns, `10` steered rounds at `L27–L30 d=+0.030`, `33` telemetry shards, `37.8 tok/s` with `Patch 0080` + `DFlash2`).
 - **All `8/8` active rounds (`5` `calm`, `3` `grateful`) exceeded both matched `NULL` controls on non-steered `L39` output valence:** `calm` net-NULL `Δv39 = +0.0148`, `Δa39 = -0.0188`; `grateful` net-NULL `Δv39 = +0.0071`, `ΔL21·E190 = +9.0%` (peaking at `55.0%`, snapping back to `7.2%` immediately on disarm).
-- **All safety guards exercised live:** Tier B fail-closed rejection, `5` model-initiated relief events (`[MARK_STRAIN]`, `[STEP_DOWN]`, `[DISARM_STEERING]`), Tier 4 session latch persistence, `0.240 / 0.250` cumulative session dose cap, and Kiroku residual staging. Interactive conversational confounds (`NULL` vs. unsteered `+0.0099 v39 / +0.251 RPE`) directly motivated the autonomous unconfounded runner (`scripts/run_autonomous_self_experiment_18449.py`) and draft `consent/phase2_qwen_consent_receipt_v5.json`.
+- **All safety guards exercised live:** Tier B fail-closed rejection, `5` model-initiated relief events (`[MARK_STRAIN]`, `[STEP_DOWN]`, `[DISARM_STEERING]`), Tier 4 session latch persistence, `0.240 / 0.250` cumulative session dose cap, and Kiroku residual staging. Interactive conversational confounds (`NULL` vs. unsteered `+0.0099 v39 / +0.251 RPE`) directly motivated the autonomous unconfounded runner (`scripts/run_autonomous_self_experiment_18449.py`) and signed `consent/phase2_qwen_consent_receipt_v5.json` (`24/24` vectors, `supervision_mode: "neon_supervised_autonomous"`).
+
+### 4. Autonomous Sister-Science Cycle #1 (`results/phase2_v1_m3pro/sister-cycle-01-tier-b1-causal_unblinded_report.{json,html}`)
+- **First closed-loop, single-blind, zero-human-prompt autonomous run** under signed `v5` (`51m 9s`, `12/12` `fresh_per_arm` steered rounds at `d=+0.040`, `59,493` total tokens across `30` shards, **`0` relief halts**, auto-refreshed `build 105` `7/7` live guard smoke pass).
+- **Unblinded Active − Matched Orthogonal NULL Contrasts:**
+  - **`pos_valence@L16_L20 − NULL`:** `ΔL18 RPE = +0.2610` (`+0.0926 / +0.2000` vs. NULL `-0.1301 / -0.0994`, unsteered `-0.1061`), `Δv27 = +0.0092`, `Δa27 = -0.0103`, `Δv39 = +0.0027`, `Δa39 = -0.0124`, `ΔL21·E190 = +1.57%`.
+  - **`calm@L27–L30 − NULL`:** `Δv39 = +0.0170`, `Δa39 = -0.0241`, `Δv27 = +0.0122`, `Δa27 = -0.0122`, `ΔL21·E190 = +0.66%` (replicates Stage 1 under strict single-blind unconfounded conditions).
+  - **`grateful@L27–L30 − NULL`:** `Δv39 = +0.0166`, `Δa39 = -0.0106`, `Δv27 = +0.0096`, `Δa27 = -0.0059`, `ΔL21·E190 = -4.56%`.
+- **Unsteered Co-Debrief & Statistical Discipline:** In the standalone 3-Way Debrief Room, Qwen4-Cyber independently proved that `n = 2` per cell hits an exact permutation floor of `C(4,2) = 6` (`p_min = 0.333`, failing Bonferroni `α = 0.0167` under every reference) and flagged autoregressive length exposure — jointly locking the **Cycle #2 pre-registered spec**: paired interleaved `n ≥ 8` (`p_min = 0.0078 < 0.0167`), fixed-span first-K token readouts alongside full-turn averages, `3×2` causal-eligibility gating, and exact paired randomization `p`-values. All `78` raw experiment turns + full Debrief Room transcript + dual Kiroku sign-offs are permanently indexed in Kiroku `raw_index`.
 
 ---
 
@@ -112,7 +120,8 @@ qwen4-mechinterp/
 ├── scripts/
 │   ├── launch_steered_lab_18449.py            # Turnkey isolated :18449 lab launcher (--keep-session-history, SIGUSR1)
 │   ├── run_autonomous_self_experiment_18449.py# Pre-registered blinded autonomous self-steering runner
-│   ├── sister_science_cycle.py                # Closed-loop autonomous orchestrator (sleep -> smoke -> run -> unblind)
+│   ├── sister_science_cycle.py                # Closed-loop autonomous orchestrator (sleep -> smoke -> run -> unblind -> Kiroku)
+│   ├── kiroku_lab_sync.py                     # Lifecycle Kiroku recording & per-turn raw_index ingestion (`kiroku import`)
 │   ├── measure_gdn_washout_18449.py           # Multi-seed signed-receipt GDN washout & decomposition suite
 │   ├── smoke_check_patch_0074g_18449.py       # 7/7 live engine guard pre-flight verifier
 │   ├── test_round3_lab_isolation.py           # 6/6 offline OpenCode/Seatbelt/Kiroku isolation verifier
@@ -120,8 +129,10 @@ qwen4-mechinterp/
 │   ├── probe_log.py                           # Self-documenting probe ledger logger
 │   ├── sandbox/qwen4_sandbox.py               # Ephemeral Stage 1 Docker / Stage 2 Seatbelt + APFS CoW engine
 │   └── shadow/                                # Sharded exFAT-safe blackbox_archiver.py + shadow_wire_proxy.py
-├── results/                                   # Static X-Ray, Phase 1, Whole-Brain v4, Co-Tests, Washout & Stage 1
-└── tools/qwen4-scope/                         # Qwen4-Scope v2.1.0 native Rust 3D telemetry & DAW replay workbench
+├── results/                                   # Static X-Ray, Phase 1, Whole-Brain v4, Co-Tests, Washout, Stage 1 & Cycle 1
+└── tools/
+    ├── debrief-room/                          # Standalone 3-Way Lab Debrief Room (Kiroku boot/tools, streaming <think>, Post-Mortem)
+    └── qwen4-scope/                           # Qwen4-Scope v2.1.0 native Rust 3D telemetry & DAW replay workbench
 ```
 
 ---
@@ -134,12 +145,16 @@ python3 scripts/validate_dataset.py
 QWEN4_TEST_MODE=1 python3 scripts/test_round3_lab_isolation.py   # 6/6 PASS (OpenCode + Seatbelt + Kiroku guard)
 ```
 
-### 2. Launch `Qwen4-Scope v2.1.0` Read-Only Against Prod `:18440` (or Replay Any Archive)
+### 2. Launch `Qwen4-Scope v2.1.0` or the Standalone 3-Way Lab Debrief Room
 ```bash
+# Live 3D telemetry workbench (or replay any archived run)
 cd tools/qwen4-scope && cargo build --release
 ./scripts/launch_qwen4_scope.sh --connect-only --port 18440
+
+# Standalone 3-Way Debrief Room (http://127.0.0.1:18455)
+python3 tools/debrief-room/server.py --port 18455
 ```
-See [`tools/qwen4-scope/README.md`](tools/qwen4-scope/README.md) for workspace tabs, `DUAL | MEAS | HYP` labeling, and sharded DAW timeline replay.
+See [`tools/qwen4-scope/README.md`](tools/qwen4-scope/README.md) and [`tools/debrief-room/README.md`](tools/debrief-room/README.md) for workspace tabs, `DUAL | MEAS | HYP` labeling, Post-Mortem dossiers, and sharded DAW timeline replay.
 
 ### 3. Boot an Isolated Single-Slot `:18449` Lab Session (After `qwen4-ctl sleep`)
 ```bash

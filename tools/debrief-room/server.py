@@ -1015,6 +1015,8 @@ def dispatch_natural_floor(
                 last_by_speaker[sp] = content
 
                 other = "neon" if sp == "qwen" else "qwen"
+                if bool((msg.get("meta") or {}).get("auto_closeout")):
+                    return
                 marked_done = bool((msg.get("meta") or {}).get("debrief_complete"))
 
                 if autonomous_debrief:
