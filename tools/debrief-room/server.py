@@ -1087,6 +1087,7 @@ def dispatch_natural_floor(
                         else ask_neon_live(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
                     )
                 except Exception as e:
+                    print(f"[debrief-room] {sp} turn error in {room_id}: {e}", file=sys.stderr, flush=True)
                     _ACTIVE_TYPING.pop(room_id, None)
                     _broadcast(room_id, "typing", {"speaker": sp, "active": False})
                     _broadcast(room_id, "notice", {"text": f"{sp.upper()} skipped: {str(e)[:140]}"})
@@ -1519,15 +1520,19 @@ def ask_qwen_unsteered(
         last_flush = now
 
     try:
-        for _tool_hop in range(6):
-            payload = {
+        max_tool_hops = 10
+        last_hop_had_tools = False
+        for _tool_hop in range(max_tool_hops + 1):
+            is_final_synth_hop = (_tool_hop == max_tool_hops)
+            payload: dict[str, Any] = {
                 "model": PROD_MODEL_NAME,
                 "messages": chat_msgs,
-                "tools": QWEN_KIROKU_TOOLS,
-                "tool_choice": "auto",
                 "temperature": 0.6,
                 "stream": True,
             }
+            if not is_final_synth_hop:
+                payload["tools"] = QWEN_KIROKU_TOOLS
+                payload["tool_choice"] = "auto"
             step_r: list[str] = []
             step_c: list[str] = []
             tool_calls_acc: dict[int, dict[str, Any]] = {}
@@ -1565,6 +1570,10 @@ def ask_qwen_unsteered(
                         reasoning_parts.append(r_tok)
                         pend_r.append(r_tok)
                     if c_tok:
+                        if not step_c and content_parts and not "".join(content_parts[-3:]).endswith("\n\n"):
+                            sep = "\n" if "".join(content_parts[-2:]).endswith("\n") else "\n\n"
+                            content_parts.append(sep)
+                            pend_c.append(sep)
                         step_c.append(c_tok)
                         content_parts.append(c_tok)
                         pend_c.append(c_tok)
@@ -1585,7 +1594,9 @@ def ask_qwen_unsteered(
 
             ordered_tcs = [tool_calls_acc[k] for k in sorted(tool_calls_acc.keys()) if tool_calls_acc[k]["function"]["name"]]
             if not ordered_tcs:
+                last_hop_had_tools = False
                 break
+            last_hop_had_tools = True
 
             asst_msg: dict[str, Any] = {"role": "assistant", "content": "".join(step_c), "tool_calls": ordered_tcs}
             if step_r:
@@ -1609,6 +1620,11 @@ def ask_qwen_unsteered(
                     "tool_call_id": tc["id"],
                     "name": tname,
                     "content": json.dumps(tres, ensure_ascii=False)[:12000],
+                })
+            if _tool_hop == max_tool_hops - 1 and last_hop_had_tools:
+                chat_msgs.append({
+                    "role": "user",
+                    "content": "[ROOM_PROMPT]: Tool budget reached for this turn — synthesize your full reply directly from the tool results above.",
                 })
     except Exception:
         _stream_finish(room_id, stream_id, "qwen", cancelled=True)
