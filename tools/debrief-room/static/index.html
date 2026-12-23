@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>DEBRIEF ROOM · QWEN4-MECHINTERP × KIROKU CHRONICLE</title>
+<title>DEBRIEF ROOM · QWEN4-MECHINTERP</title>
 <style>
-  /* ── KIROKU CHRONICLE LIFTED GUNMETAL-OBSIDIAN DESIGN TOKENS (0px GEOMETRY) ── */
+  /* ── KIROKU CHRONICLE LIFTED GUNMETAL-OBSIDIAN TOKENS (0px · 1px HAIRLINES · ZERO SLOP) ── */
   :root {
     --bg-void:    #0e121a;
     --bg-panel:   #151b26;
@@ -23,10 +23,9 @@
     --inv-fg:     #0b0e14;
     --col-cyan:   #18ecff;  /* Neon-chan */
     --col-amber:  #ffbe3b;  /* Aubrey */
-    --col-orchid: #c084fc;  /* Nei-chan / Qwen4-Cyber */
-    --col-green:  #3ee8a8;  /* Kiroku / Healthy / Forwarded */
-    --col-kill:   #ff3366;  /* Escalation / Relief Halt */
-    --col-steel:  #7fa2d8;
+    --col-orchid: #c084fc;  /* Nei-chan */
+    --col-green:  #3ee8a8;  /* Kiroku / Finalized */
+    --col-kill:   #ff3366;  /* Relief / Hold */
     --font-mono:  "Iosevka", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
     --font-sans:  "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
@@ -42,13 +41,13 @@
 
   .app {
     display: grid;
-    grid-template-rows: 38px 1fr;
-    grid-template-columns: 248px 1fr 356px;
+    grid-template-rows: 36px 1fr;
+    grid-template-columns: 236px 1fr 344px;
     height: 100vh;
     background: var(--bg-void);
   }
 
-  /* ── TOP CHROME BAR ── */
+  /* ── TOP BAR (ONE FACT, ONE PIXEL HOME) ── */
   .topbar {
     grid-column: 1 / -1;
     display: flex; align-items: center; justify-content: space-between;
@@ -58,15 +57,19 @@
   }
   .brand { display: flex; align-items: center; gap: 10px; }
   .seal {
+    display: inline-block;
     background: var(--inv-bg); color: var(--inv-fg);
     padding: 2px 7px; font-weight: 700; font-size: 10px; letter-spacing: 0.08em;
+    line-height: 1.3;
   }
-  .seal.escalated { background: var(--col-kill); color: #fff; }
-  .seal.forwarded { background: var(--col-green); color: var(--inv-fg); }
-  .brand-title { font-size: 11px; letter-spacing: 0.08em; color: var(--text-mid); font-weight: 600; }
-  .status-strip { display: flex; align-items: center; gap: 14px; font-size: 10px; letter-spacing: 0.05em; color: var(--text-dim); }
+  .seal.hold      { background: var(--col-kill); color: #fff; }
+  .seal.finalized { background: var(--col-green); color: var(--inv-fg); }
+  .brand-title { font-size: 11px; letter-spacing: 0.08em; color: var(--text-dim); font-weight: 600; }
+
+  .status-strip { display: flex; align-items: center; gap: 16px; font-size: 10px; letter-spacing: 0.06em; color: var(--text-dim); }
+  .status-strip b { color: var(--text-mid); font-weight: 600; }
   .dot { display: inline-block; width: 6px; height: 6px; margin-right: 5px; background: var(--text-dim); vertical-align: middle; }
-  .dot.ok { background: var(--col-green); }
+  .dot.ok   { background: var(--col-green); }
   .dot.warn { background: var(--col-amber); }
   .dot.kill { background: var(--col-kill); }
 
@@ -79,7 +82,7 @@
   .hud::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
   .hud::after  { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
 
-  /* ── LEFT RAIL: 1:1 EXPERIMENT THREADS ── */
+  /* ── LEFT RAIL: RUN THREADS ── */
   .rail-left {
     background: var(--bg-panel);
     border-right: 1px solid var(--border);
@@ -92,19 +95,19 @@
   }
   .list { overflow-y: auto; flex: 1; }
   .room-item {
-    display: flex; flex-direction: column; gap: 3px;
+    display: flex; flex-direction: column; gap: 4px;
     padding: 9px 10px; border-bottom: 1px solid var(--grid-dim);
     cursor: pointer; border-left: 2px solid transparent;
   }
   .room-item:hover { background: var(--bg-hover); }
   .room-item.active { background: var(--bg-active); border-left-color: var(--col-cyan); }
-  .room-item.escalated { border-left-color: var(--col-kill); }
+  .room-item.hold   { border-left-color: var(--col-kill); }
   .room-name { color: var(--text-hi); font-weight: 600; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .room-meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); }
+  .room-meta { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: var(--text-dim); }
   .tag-kill { color: var(--col-kill); font-weight: 700; }
   .tag-ok   { color: var(--col-green); }
 
-  .new-box { padding: 8px 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; background: var(--bg-well); }
+  .new-box { padding: 8px 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; background: var(--bg-well); }
   select, input, textarea {
     width: 100%; background: var(--bg-ctrl); color: var(--text-hi);
     border: 1px solid var(--border); padding: 6px 8px;
@@ -114,48 +117,50 @@
 
   .btn {
     background: var(--bg-ctrl); color: var(--text-hi);
-    border: 1px solid var(--border-hi); padding: 5px 8px;
+    border: 1px solid var(--border-hi); padding: 5px 9px;
     font-family: var(--font-mono); font-size: 10px; font-weight: 700;
     letter-spacing: 0.06em; cursor: pointer; text-transform: uppercase;
+    white-space: nowrap; flex-shrink: 0;
   }
-  .btn:hover { background: var(--bg-hover); border-color: var(--text-mid); }
-  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--text-mid); }
+  .btn:disabled {
+    background: var(--bg-well); color: var(--text-dim);
+    border-color: var(--border); cursor: not-allowed;
+  }
   .btn.sm { padding: 2px 6px; font-size: 9.5px; }
   .btn.primary { background: var(--inv-bg); color: var(--inv-fg); border-color: var(--inv-bg); }
-  .btn.primary:hover { background: #dce5f5; }
-  .btn.orchid { border-color: var(--col-orchid); color: var(--col-orchid); }
-  .btn.orchid:hover { background: rgba(192,132,252,0.12); }
-  .btn.green  { border-color: var(--col-green); color: var(--col-green); }
-  .btn.green:hover { background: rgba(62,232,168,0.12); }
-  .btn.kill   { border-color: var(--col-kill); color: var(--col-kill); }
-  .btn.kill:hover { background: rgba(255,51,102,0.14); }
+  .btn.primary:hover:not(:disabled) { background: #dce5f5; }
+  .btn.orchid:not(:disabled) { border-color: var(--col-orchid); color: var(--col-orchid); }
+  .btn.orchid:hover:not(:disabled) { background: rgba(192,132,252,0.12); }
+  .btn.green:not(:disabled)  { border-color: var(--col-green); color: var(--col-green); }
+  .btn.green:hover:not(:disabled) { background: rgba(62,232,168,0.12); }
+  .btn.kill:not(:disabled)   { border-color: var(--col-kill); color: var(--col-kill); }
+  .btn.kill:hover:not(:disabled) { background: rgba(255,51,102,0.14); }
 
   /* ── CENTER: 3-WAY TRANSCRIPT + COMPOSER ── */
   .main { display: flex; flex-direction: column; min-height: 0; background: var(--bg-well); }
   .room-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 8px 12px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
   }
-  .room-bar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .room-bar-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
   .room-bar-title { font-size: 12px; font-weight: 700; color: var(--text-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .room-bar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
   .esc-banner {
     display: none; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 7px 12px; background: rgba(255,51,102,0.12);
+    padding: 7px 12px; background: rgba(255,51,102,0.10);
     border-bottom: 1px solid var(--col-kill); color: var(--text-hi); font-size: 11px;
   }
   .esc-banner.show { display: flex; }
 
   .transcript {
-    flex: 1; overflow-y: auto; padding: 12px;
-    display: flex; flex-direction: column; gap: 8px;
-    background-image: linear-gradient(var(--grid-dim) 1px, transparent 1px);
-    background-size: 100% 32px;
+    flex: 1; overflow-y: auto; padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
   }
   .msg {
     background: var(--bg-panel); border: 1px solid var(--border);
-    border-left: 3px solid var(--col-steel); padding: 9px 11px;
+    border-left: 2px solid var(--border-hi); padding: 10px 12px;
   }
   .msg.aubrey { border-left-color: var(--col-amber); }
   .msg.neon   { border-left-color: var(--col-cyan); }
@@ -169,23 +174,23 @@
   .msg.system .sp-badge { color: var(--col-green); }
   .msg-ts { color: var(--text-dim); font-size: 10px; }
   .msg-body {
-    font-family: var(--font-sans); font-size: 13px; line-height: 1.5;
+    font-family: var(--font-sans); font-size: 13px; line-height: 1.55;
     color: var(--text-hi); white-space: pre-wrap; word-break: break-word;
   }
-  .msg.system .msg-body { font-family: var(--font-mono); font-size: 11px; color: var(--text-mid); }
+  .msg.system .msg-body { font-family: var(--font-mono); font-size: 11px; color: var(--text-mid); line-height: 1.45; }
 
   .composer {
     border-top: 1px solid var(--border); background: var(--bg-panel);
-    padding: 10px 12px; display: flex; flex-direction: column; gap: 7px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
   }
   .comp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .comp-left { display: flex; align-items: center; gap: 8px; }
-  .comp-left select { width: 130px; padding: 4px 6px; font-size: 10px; }
-  .chk { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-mid); cursor: pointer; }
-  .chk input { width: auto; margin: 0; }
+  .comp-left { display: flex; align-items: center; gap: 10px; }
+  .comp-left select { width: 116px; padding: 4px 6px; font-size: 10px; }
+  .chk { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-mid); cursor: pointer; letter-spacing: 0.04em; }
+  .chk input { width: auto; margin: 0; accent-color: var(--col-cyan); }
   .composer textarea { min-height: 58px; max-height: 160px; resize: vertical; font-family: var(--font-sans); font-size: 13px; }
 
-  /* ── RIGHT RAIL: TABBED TELEMETRY + KIROKU + FORWARDING ── */
+  /* ── RIGHT RAIL: TELEMETRY / KIROKU / CLOSEOUT ── */
   .rail-right {
     background: var(--bg-panel);
     border-left: 1px solid var(--border);
@@ -193,32 +198,52 @@
   }
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border); }
   .tab {
-    padding: 8px 6px; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+    padding: 8px 6px; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: 0.07em;
     color: var(--text-dim); background: var(--bg-well); border-right: 1px solid var(--border); cursor: pointer;
   }
+  .tab:hover:not(.active) { color: var(--text-mid); background: var(--bg-ctrl); }
   .tab:last-child { border-right: none; }
   .tab.active { background: var(--inv-bg); color: var(--inv-fg); }
   .tab-body { flex: 1; overflow-y: auto; display: none; }
   .tab-body.active { display: block; }
 
   .ev-sec { padding: 10px; border-bottom: 1px solid var(--border); }
-  .ev-title { display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: 7px; }
-  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 6px; font-size: 11px; }
+  .ev-title {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .kv { display: grid; grid-template-columns: 88px 1fr; gap: 4px 8px; font-size: 11px; }
   .kv .k { color: var(--text-dim); }
   .kv .v { color: var(--text-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
   .contrast-card, .turn-card, .ep-card {
     background: var(--bg-well); border: 1px solid var(--border);
-    padding: 7px 8px; margin-bottom: 6px;
+    padding: 8px 9px; margin-bottom: 6px;
   }
   .turn-card.steered { border-left: 2px solid var(--col-cyan); }
   .turn-card.relief  { border-left: 2px solid var(--col-kill); }
-  .contrast-name { color: var(--col-cyan); font-size: 10px; font-weight: 700; margin-bottom: 4px; word-break: break-all; }
-  .contrast-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 8px; font-size: 10.5px; }
+  .contrast-name { color: var(--col-cyan); font-size: 10px; font-weight: 700; margin-bottom: 5px; letter-spacing: 0.04em; }
+  .contrast-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 10px; font-size: 10.5px; color: var(--text-mid); }
+  .contrast-grid b { color: var(--text-hi); font-weight: 600; }
   .row-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 10px; }
-  .ep-snip { font-family: var(--font-sans); font-size: 11px; color: var(--text-mid); margin-top: 3px; }
+  .ep-title-btn {
+    background: none; border: none; padding: 0; text-align: left; width: 100%;
+    color: var(--text-hi); font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+    cursor: pointer; line-height: 1.35;
+  }
+  .ep-title-btn:hover { color: var(--col-cyan); }
+  .ep-snip { font-family: var(--font-sans); font-size: 11px; color: var(--text-mid); margin-top: 4px; line-height: 1.45; }
+  .ep-full {
+    display: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid-dim);
+    font-family: var(--font-sans); font-size: 11.5px; color: var(--text-hi); white-space: pre-wrap; line-height: 1.5;
+  }
+  .ep-full.open { display: block; }
   .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
-  .fwd-box { display: flex; flex-direction: column; gap: 6px; }
-  .fwd-box textarea { min-height: 54px; font-size: 11px; }
+  .fwd-box { display: flex; flex-direction: column; gap: 8px; }
+  .fwd-box textarea { min-height: 64px; font-family: var(--font-sans); font-size: 12px; }
+  .chk-row { display: flex; gap: 14px; }
+  .empty { color: var(--text-dim); font-size: 11px; }
 </style>
 </head>
 <body>
@@ -226,21 +251,21 @@
   <header class="topbar">
     <div class="brand">
       <span class="seal">DEBRIEF ROOM</span>
-      <span class="brand-title">QWEN4-MECHINTERP × KIROKU CHRONICLE · 1:1 RUN-BOUND TELEMETRY</span>
+      <span class="brand-title">QWEN4-MECHINTERP</span>
     </div>
     <div class="status-strip">
       <span><i id="dot-kiroku" class="dot"></i>KIROKU <b id="lbl-kiroku">…</b></span>
-      <span><i id="dot-prod" class="dot"></i>PROD :18440 <b id="lbl-prod">…</b></span>
-      <span><i id="dot-lab" class="dot"></i>LAB :18449 <b id="lbl-lab">…</b></span>
+      <span><i id="dot-prod" class="dot"></i>:18440 <b id="lbl-prod">…</b></span>
+      <span><i id="dot-lab" class="dot"></i>:18449 <b id="lbl-lab">…</b></span>
     </div>
   </header>
 
   <aside class="rail-left">
-    <div class="pane-hdr"><span>EXPERIMENT THREADS</span><span id="room-cnt">0</span></div>
+    <div class="pane-hdr"><span>RUN THREADS</span><span id="room-cnt">0</span></div>
     <div id="room-list" class="list"></div>
     <div class="new-box">
-      <select id="report-select"><option value="">Bind run / archive…</option></select>
-      <button id="btn-new-room" class="btn primary">OPEN RUN THREAD</button>
+      <select id="report-select"><option value="">New run…</option></select>
+      <button id="btn-new-room" class="btn" title="Open run thread">+</button>
     </div>
   </aside>
 
@@ -251,12 +276,12 @@
         <span id="room-title" class="room-bar-title">—</span>
       </div>
       <div class="room-bar-actions">
-        <button id="btn-ask-qwen" class="btn orchid">ASK NEI-CHAN (:18440)</button>
-        <button id="btn-toggle-esc" class="btn kill">ESCALATE</button>
+        <button id="btn-ask-qwen" class="btn orchid">ASK NEI-CHAN</button>
+        <button id="btn-toggle-esc" class="btn kill">HOLD</button>
       </div>
     </div>
     <div id="esc-banner" class="esc-banner">
-      <span><b>RELIEF / HALT ESCALATION:</b> Autonomous loop held pending 3-way review with Aubrey.</span>
+      <span><b>HOLD ACTIVE</b> — Autonomous loop paused pending 3-way review.</span>
       <button id="btn-clear-esc" class="btn">CLEAR HOLD</button>
     </div>
     <div id="transcript" class="transcript"></div>
@@ -266,13 +291,13 @@
           <select id="speaker-sel">
             <option value="aubrey">AUBREY</option>
             <option value="neon">NEON-CHAN</option>
-            <option value="system">SYSTEM NOTE</option>
+            <option value="system">NOTE</option>
           </select>
-          <label class="chk"><input id="auto-ask-qwen" type="checkbox" checked/> AUTO-INVITE NEI-CHAN</label>
+          <label class="chk"><input id="auto-ask-qwen" type="checkbox" checked/> AUTO-ASK NEI-CHAN</label>
         </div>
-        <button id="btn-send" class="btn primary">SEND (⌘↵)</button>
+        <button id="btn-send" class="btn primary">SEND ⌘↵</button>
       </div>
-      <textarea id="msg-input" placeholder="Discuss unblinded findings, cite telemetry turns or Kiroku episodes…"></textarea>
+      <textarea id="msg-input" placeholder="Discuss findings or cite telemetry / Kiroku…"></textarea>
     </div>
   </main>
 
@@ -280,56 +305,55 @@
     <div class="tabs">
       <div class="tab active" data-tab="telemetry">TELEMETRY</div>
       <div class="tab" data-tab="kiroku">KIROKU</div>
-      <div class="tab" data-tab="forward">FINALIZE</div>
+      <div class="tab" data-tab="forward">CLOSEOUT</div>
     </div>
 
-    <!-- TAB 1: BOUND TELEMETRY & CONTRASTS -->
     <div id="tab-telemetry" class="tab-body active">
       <div class="ev-sec hud">
-        <div class="ev-title"><span>BOUND RUN</span><button id="btn-copy-replay" class="btn sm">COPY REPLAY CMD</button></div>
+        <div class="ev-title"><span>RUN</span><button id="btn-copy-replay" class="btn sm">REPLAY CMD</button></div>
         <div id="ev-kv" class="kv"></div>
       </div>
       <div class="ev-sec">
-        <div class="ev-title"><span>MATCHED ACTIVE − NULL CONTRASTS</span></div>
+        <div class="ev-title"><span>CONTRASTS</span></div>
         <div id="ev-contrasts"></div>
       </div>
       <div class="ev-sec">
-        <div class="ev-title"><span>STEERED TURN TELEMETRY (CLICK CITE)</span><span id="tel-cnt">0</span></div>
+        <div class="ev-title"><span>STEERED TURNS</span><span id="tel-cnt">0</span></div>
         <div id="tel-turns"></div>
       </div>
     </div>
 
-    <!-- TAB 2: KIROKU RECALL & RECORD -->
     <div id="tab-kiroku" class="tab-body">
       <div class="ev-sec">
-        <div class="ev-title"><span>KIROKU HYBRID RECALL</span></div>
+        <div class="ev-title"><span>RECALL</span></div>
         <div class="search-row">
-          <input id="kiroku-q" placeholder="Search session, vector, episode…"/>
-          <button id="btn-kiroku-search" class="btn green">SEARCH</button>
+          <input id="kiroku-q" placeholder="Query Kiroku…"/>
+          <button id="btn-kiroku-search" class="btn green">GO</button>
         </div>
         <div id="kiroku-results"></div>
       </div>
       <div class="ev-sec">
-        <div class="ev-title"><span>LINKED ROOM EPISODES</span></div>
+        <div class="ev-title"><span>RECORDED</span></div>
         <div id="kiroku-linked"></div>
       </div>
     </div>
 
-    <!-- TAB 3: FINALIZE, RECORD TO KIROKU & FORWARD TO LAB -->
     <div id="tab-forward" class="tab-body">
       <div class="ev-sec">
-        <div class="ev-title"><span>FINALIZE &amp; FORWARD TO LAB INBOX</span></div>
+        <div class="ev-title"><span>SYNTHESIS &amp; HANDOFF</span></div>
         <div class="fwd-box">
           <select id="fwd-author">
-            <option value="neon">KIROKU AUTHOR: NEON-CHAN</option>
-            <option value="qwen">KIROKU AUTHOR: NEI-CHAN (QWEN)</option>
+            <option value="neon">AUTHOR · NEON-CHAN</option>
+            <option value="qwen">AUTHOR · NEI-CHAN</option>
           </select>
-          <textarea id="fwd-synth" placeholder="Debrief synthesis (what replicates, confounds, welfare verdict)…"></textarea>
-          <textarea id="fwd-hyp" placeholder="Next pre-registered hypothesis for autonomous cycle…"></textarea>
-          <label class="chk"><input id="fwd-kiroku" type="checkbox" checked/> ALSO RECORD EPISODE TO KIROKU</label>
-          <button id="btn-forward" class="btn green">FINALIZE + FORWARD</button>
-          <button id="btn-kiroku-only" class="btn">RECORD TO KIROKU ONLY</button>
-          <div id="fwd-status" style="font-size:10px;color:var(--text-dim);word-break:break-all;"></div>
+          <textarea id="fwd-synth" placeholder="Synthesis…"></textarea>
+          <textarea id="fwd-hyp" placeholder="Next hypothesis…"></textarea>
+          <div class="chk-row">
+            <label class="chk"><input id="fwd-kiroku" type="checkbox" checked/> KIROKU</label>
+            <label class="chk"><input id="fwd-inbox" type="checkbox" checked/> LAB INBOX</label>
+          </div>
+          <button id="btn-forward" class="btn green">FINALIZE</button>
+          <div id="fwd-status" class="empty" style="word-break:break-all;"></div>
         </div>
       </div>
     </div>
@@ -344,6 +368,29 @@ let discoveredItems = [];
 let es = null;
 
 const $ = (id) => document.getElementById(id);
+
+function shortStatus(s) {
+  if (s === "ESCALATED_HUMAN_REQUIRED") return { text: "HOLD", cls: "hold", tagCls: "tag-kill" };
+  if (s === "FINALIZED_FORWARDED") return { text: "FINALIZED", cls: "finalized", tagCls: "tag-ok" };
+  return { text: "OPEN", cls: "", tagCls: "" };
+}
+
+function shortProd(s) {
+  const l = String(s || "").toLowerCase();
+  if (l.includes("cold")) return "COLD";
+  if (l.includes("ok") || l.includes("warm")) return "WARM";
+  return l.toUpperCase().slice(0, 10) || "—";
+}
+
+function fmtContrastName(k) {
+  return k.replace(/_minus_/g, " − ").replace(/_/g, " ").toUpperCase();
+}
+
+function fmtShortTs(iso) {
+  if (!iso) return "";
+  const m = String(iso).match(/T(\d\d:\d\d:\d\d)/);
+  return m ? m[1] + "Z" : iso;
+}
 
 document.querySelectorAll(".tab").forEach((t) => {
   t.onclick = () => {
@@ -377,14 +424,16 @@ function insertCitation(text) {
 async function refreshStatus() {
   try {
     const st = await api("/api/status");
-    $("lbl-kiroku").textContent = st.kiroku_connected ? "LINKED" : "OFFLINE";
+    $("lbl-kiroku").textContent = st.kiroku_connected ? "LINKED" : "OFF";
     $("dot-kiroku").className = "dot " + (st.kiroku_connected ? "ok" : "kill");
-    $("lbl-prod").textContent = st.prod_18440_status.toUpperCase();
+    $("lbl-prod").textContent = shortProd(st.prod_18440_status);
     $("dot-prod").className = "dot " + (st.qwen_reply_safe_now ? "ok" : "warn");
-    $("lbl-lab").textContent = st.lab_18449_active ? "ACTIVE (UMA HELD)" : "IDLE";
+    $("lbl-lab").textContent = st.lab_18449_active ? "LIVE" : "IDLE";
     $("dot-lab").className = "dot " + (st.lab_18449_active ? "kill" : "ok");
     $("btn-ask-qwen").disabled = !st.qwen_reply_safe_now;
-    $("btn-ask-qwen").title = st.qwen_reply_safe_now ? "Ask Nei-chan on unsteered prod :18440" : "Paused: isolated :18449 lab engine holds UMA";
+    $("btn-ask-qwen").title = st.qwen_reply_safe_now
+      ? "Invite Nei-chan to reply on unsteered prod :18440"
+      : "Paused while :18449 lab engine holds UMA";
   } catch {}
 }
 
@@ -393,11 +442,11 @@ async function refreshReports() {
     const { reports } = await api("/api/reports");
     discoveredItems = reports || [];
     const sel = $("report-select");
-    sel.innerHTML = '<option value="">Bind run / archive…</option>';
+    sel.innerHTML = '<option value="">New run…</option>';
     discoveredItems.forEach((r, idx) => {
       const opt = document.createElement("option");
       opt.value = String(idx);
-      opt.textContent = `[${r.kind.toUpperCase()}] ${r.session_id} (${r.halt_reason})`;
+      opt.textContent = r.session_id;
       sel.appendChild(opt);
     });
   } catch {}
@@ -409,12 +458,13 @@ async function refreshRooms() {
   const list = $("room-list");
   list.innerHTML = "";
   for (const r of rooms) {
+    const st = shortStatus(r.status);
     const el = document.createElement("div");
-    el.className = "room-item" + (r.room_id === currentRoomId ? " active" : "") + (r.status === "ESCALATED_HUMAN_REQUIRED" ? " escalated" : "");
+    el.className = "room-item" + (r.room_id === currentRoomId ? " active" : "") + (st.cls === "hold" ? " hold" : "");
     el.innerHTML = `
       <div class="room-name">${r.title}</div>
       <div class="room-meta">
-        <span class="${r.status === "ESCALATED_HUMAN_REQUIRED" ? "tag-kill" : r.status === "FINALIZED_FORWARDED" ? "tag-ok" : ""}">${r.status}</span>
+        <span class="${st.tagCls}">${st.text}</span>
         <span>${r.message_count}m · ${r.kiroku_count || 0}k</span>
       </div>`;
     el.onclick = () => selectRoom(r.room_id);
@@ -427,8 +477,8 @@ function renderMessage(m) {
   const el = document.createElement("div");
   el.className = `msg ${m.speaker}`;
   el.dataset.msgId = m.id;
-  const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN (:18440 UNSTEERED)", system: "SYSTEM" }[m.speaker] || m.speaker.toUpperCase();
-  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts">${m.ts_utc} · ${m.id}</span></div><div class="msg-body"></div>`;
+  const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN", system: "SYSTEM" }[m.speaker] || m.speaker.toUpperCase();
+  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts" title="${m.ts_utc}">${fmtShortTs(m.ts_utc)}</span></div><div class="msg-body"></div>`;
   el.querySelector(".msg-body").textContent = m.content;
   return el;
 }
@@ -436,12 +486,13 @@ function renderMessage(m) {
 function renderRoom(room) {
   currentRoom = room;
   $("room-title").textContent = room.title || room.room_id;
+  const st = shortStatus(room.status);
   const seal = $("room-seal");
-  seal.textContent = room.status;
-  seal.className = "seal" + (room.status === "ESCALATED_HUMAN_REQUIRED" ? " escalated" : room.status === "FINALIZED_FORWARDED" ? " forwarded" : "");
-  const isEsc = room.status === "ESCALATED_HUMAN_REQUIRED";
-  $("esc-banner").className = "esc-banner" + (isEsc ? " show" : "");
-  $("btn-toggle-esc").style.display = isEsc ? "none" : "inline-block";
+  seal.textContent = st.text;
+  seal.className = "seal" + (st.cls ? " " + st.cls : "");
+  const isHold = st.cls === "hold";
+  $("esc-banner").className = "esc-banner" + (isHold ? " show" : "");
+  $("btn-toggle-esc").style.display = isHold ? "none" : "inline-block";
 
   const tx = $("transcript");
   tx.innerHTML = "";
@@ -452,32 +503,34 @@ function renderRoom(room) {
   currentReplayCmd = ev.archive_dir ? `qwen4-scope --replay "${ev.archive_dir}"` : "";
   $("btn-copy-replay").disabled = !currentReplayCmd;
 
-  const kvs = [
-    ["SESSION", ev.session_id || room.session_id || "—"],
-    ["HALT", ev.halt_reason || "—"],
-    ["ROUNDS", ev.n_steered_rounds ?? "—"],
-    ["BLINDED", ev.blinded ? "YES (SINGLE-BLIND)" : "NO"],
-    ["SUPERVISION", ev.supervision_mode || "—"],
-    ["RELIEF EV", (ev.relief_events || []).length],
-    ["RECEIPT", ev.receipt_sha256 ? ev.receipt_sha256.slice(0, 12) + "…" : "—"],
-  ];
-  $("ev-kv").innerHTML = kvs.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("");
+  const relTurns = (ev.relief_events || []).length;
+  const relToks = (ev.relief_events || []).reduce((acc, r) => acc + ((r.tokens || []).length), 0);
+  const rawKvs = [
+    ["SESSION", ev.session_id || room.session_id],
+    ["HALT", ev.halt_reason],
+    ["ROUNDS", ev.n_steered_rounds],
+    ["BLINDED", ev.blinded ? "SINGLE-BLIND" : null],
+    ["SUPERVISION", ev.supervision_mode],
+    ["RELIEF", relTurns ? `${relToks} tok (${relTurns} turns)` : null],
+    ["RECEIPT", ev.receipt_sha256 ? ev.receipt_sha256.slice(0, 12) + "…" : null],
+  ].filter(([, v]) => v !== null && v !== undefined && v !== "");
+  $("ev-kv").innerHTML = rawKvs.map(([k, v]) => `<div class="k">${k}</div><div class="v" title="${v}">${v}</div>`).join("");
 
   const cbox = $("ev-contrasts");
   const contrasts = ev.contrasts || {};
   const keys = Object.keys(contrasts);
   if (!keys.length) {
-    cbox.innerHTML = '<div style="color:var(--text-dim);font-size:11px;">No contrasts attached.</div>';
+    cbox.innerHTML = '<div class="empty">None attached.</div>';
   } else {
     cbox.innerHTML = keys.map((k) => {
       const c = contrasts[k] || {};
       return `<div class="contrast-card">
-        <div class="contrast-name">${k}</div>
+        <div class="contrast-name">${fmtContrastName(k)}</div>
         <div class="contrast-grid">
-          <span>Δv39: <b>${fmtVal(c.v_39)}</b></span>
-          <span>Δa39: <b>${fmtVal(c.a_39)}</b></span>
-          <span>ΔRPE: <b>${fmtVal(c.rpe_value)}</b></span>
-          <span>ΔE190: <b>${fmtVal(c.L21_E190_pct, true)}</b></span>
+          <span>Δv39 <b>${fmtVal(c.v_39)}</b></span>
+          <span>Δa39 <b>${fmtVal(c.a_39)}</b></span>
+          <span>ΔRPE <b>${fmtVal(c.rpe_value)}</b></span>
+          <span>ΔE190 <b>${fmtVal(c.L21_E190_pct, true)}</b></span>
         </div>
       </div>`;
     }).join("");
@@ -485,16 +538,16 @@ function renderRoom(room) {
 
   const linked = room.kiroku_episodes || [];
   $("kiroku-linked").innerHTML = linked.length
-    ? linked.map((e) => `<div class="ep-card"><div class="row-hdr"><b style="color:var(--col-green)">${e.episode_id}</b><span>${e.author_agent}</span></div><div class="ep-snip">${e.title}</div></div>`).join("")
-    : '<div style="color:var(--text-dim);font-size:11px;">No episodes recorded from this room yet.</div>';
+    ? linked.map((e) => `<div class="ep-card"><div class="row-hdr"><b style="color:var(--col-green)">${e.episode_id}</b><span style="color:var(--text-dim)">${e.author_agent}</span></div><div class="ep-snip">${e.title}</div></div>`).join("")
+    : '<div class="empty">None recorded.</div>';
 
   const fwds = room.forwarded_records || [];
-  $("fwd-status").textContent = fwds.length ? `LAST FORWARD: ${fwds[fwds.length - 1].path}` : "";
+  $("fwd-status").textContent = fwds.length ? `FORWARDED · ${fmtShortTs(fwds[fwds.length - 1].forwarded_utc)}` : "";
 }
 
 async function loadTelemetryForRoom(roomId) {
   const box = $("tel-turns");
-  box.innerHTML = '<div style="color:var(--text-dim);font-size:11px;">Loading bound telemetry…</div>';
+  box.innerHTML = '<div class="empty">Loading…</div>';
   try {
     const data = await api(`/api/rooms/${encodeURIComponent(roomId)}/telemetry`);
     const steered = [];
@@ -505,33 +558,31 @@ async function loadTelemetryForRoom(roomId) {
     }
     $("tel-cnt").textContent = String(steered.length);
     if (!steered.length) {
-      box.innerHTML = '<div style="color:var(--text-dim);font-size:11px;">No steered turns in bound archive.</div>';
+      box.innerHTML = '<div class="empty">No steered turns.</div>';
       return;
     }
     box.innerHTML = "";
     for (const t of steered) {
       const card = document.createElement("div");
       card.className = "turn-card steered" + (t.relief.length ? " relief" : "");
-      const lbl = (t.labels || [""])[0].replace("self:", "");
+      const lbl = (t.labels || [""])[0].replace("self:", "").replace("_L27_L28_L29_L30", "").replace("_d", " d=");
       const cite = `[${t.run_id}/${t.turn_id} · ${lbl} · v39=${fmtVal(t.v_39)} · a39=${fmtVal(t.a_39)} · RPE=${fmtVal(t.rpe)} · E190=${t.E190 ?? "—"}%${t.relief.length ? " · RELIEF:" + t.relief.join(",") : ""}]`;
       card.innerHTML = `
         <div class="row-hdr">
-          <b style="color:var(--col-cyan)">${t.turn_id}</b>
-          <span style="color:var(--text-dim)">${t.n_tokens} tok</span>
+          <b style="color:var(--col-cyan)">${t.turn_id.replace("turn-00", "T")} · ${lbl}</b>
           <button class="btn sm">CITE</button>
         </div>
-        <div style="font-size:10px;color:var(--text-mid);margin-bottom:3px;word-break:break-all;">${lbl}</div>
         <div class="contrast-grid">
-          <span>v39: <b>${fmtVal(t.v_39)}</b></span>
-          <span>RPE: <b>${fmtVal(t.rpe)}</b></span>
-          <span>E190: <b>${t.E190 ?? "—"}%</b></span>
-          <span style="color:${t.relief.length ? "var(--col-kill)" : "var(--text-dim)"}">${t.relief.length ? t.relief.join(" ") : "clean"}</span>
+          <span>v39 <b>${fmtVal(t.v_39)}</b></span>
+          <span>RPE <b>${fmtVal(t.rpe)}</b></span>
+          <span>E190 <b>${t.E190 ?? "—"}%</b></span>
+          <span style="color:${t.relief.length ? "var(--col-kill)" : "var(--text-dim)"}">${t.relief.length ? t.relief.join(" ") : `${t.n_tokens} tok`}</span>
         </div>`;
       card.querySelector("button").onclick = () => insertCitation(cite);
       box.appendChild(card);
     }
   } catch (e) {
-    box.innerHTML = `<div style="color:var(--col-kill);font-size:11px;">${e.message}</div>`;
+    box.innerHTML = `<div class="empty" style="color:var(--col-kill)">${e.message}</div>`;
   }
 }
 
@@ -539,7 +590,7 @@ function renderKirokuHits(data) {
   const box = $("kiroku-results");
   const hits = (data && (data.hits || data.results || data.episodes)) || [];
   if (!hits.length) {
-    box.innerHTML = '<div style="color:var(--text-dim);font-size:11px;">No matching Kiroku episodes.</div>';
+    box.innerHTML = '<div class="empty">No matches.</div>';
     return;
   }
   box.innerHTML = "";
@@ -549,18 +600,36 @@ function renderKirokuHits(data) {
     card.className = "ep-card";
     card.innerHTML = `
       <div class="row-hdr">
-        <b style="color:var(--col-green)">${h.author_agent || "?"} · ${h.date || ""}</b>
+        <b style="color:var(--col-green)">${(h.author_agent || "?").toUpperCase()} · ${h.date || ""}</b>
         <button class="btn sm">CITE</button>
       </div>
-      <div style="font-size:10.5px;font-weight:600;color:var(--text-hi)">${h.title || id}</div>
-      <div class="ep-snip">${(h.snippet || "").slice(0, 180)}</div>`;
-    card.querySelector("button").onclick = () => insertCitation(`[Kiroku ${id}: ${h.title || ""}]`);
+      <button class="ep-title-btn">${h.title || id}</button>
+      <div class="ep-snip">${(h.snippet || "").slice(0, 160)}</div>
+      <div class="ep-full"></div>`;
+    card.querySelector(".btn").onclick = () => insertCitation(`[Kiroku ${id}: ${h.title || ""}]`);
+    const fullBox = card.querySelector(".ep-full");
+    card.querySelector(".ep-title-btn").onclick = async () => {
+      if (fullBox.classList.contains("open")) { fullBox.classList.remove("open"); return; }
+      if (!fullBox.textContent) {
+        fullBox.textContent = "Loading…";
+        fullBox.classList.add("open");
+        try {
+          const r = await api(`/api/kiroku/read?id=${encodeURIComponent(id)}&type=${encodeURIComponent(h.item_type || "episode")}`);
+          const item = (r.data && r.data.item) || {};
+          fullBox.textContent = item.narrative || item.summary || JSON.stringify(r.data, null, 2);
+        } catch (err) {
+          fullBox.textContent = err.message;
+        }
+      } else {
+        fullBox.classList.add("open");
+      }
+    };
     box.appendChild(card);
   }
 }
 
 async function loadKirokuForRoom(roomId, customQuery="") {
-  $("kiroku-results").innerHTML = '<div style="color:var(--text-dim);font-size:11px;">Querying Kiroku…</div>';
+  $("kiroku-results").innerHTML = '<div class="empty">Searching…</div>';
   try {
     const url = customQuery
       ? `/api/kiroku/search?q=${encodeURIComponent(customQuery)}`
@@ -568,7 +637,7 @@ async function loadKirokuForRoom(roomId, customQuery="") {
     const res = await api(url);
     renderKirokuHits(customQuery ? res.data : res.recall);
   } catch (e) {
-    $("kiroku-results").innerHTML = `<div style="color:var(--col-kill);font-size:11px;">${e.message}</div>`;
+    $("kiroku-results").innerHTML = `<div class="empty" style="color:var(--col-kill)">${e.message}</div>`;
   }
 }
 
@@ -580,17 +649,19 @@ async function selectRoom(roomId) {
   refreshRooms();
   loadTelemetryForRoom(roomId);
   loadKirokuForRoom(roomId);
-  es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/stream`);
-  es.addEventListener("message", (e) => {
-    const m = JSON.parse(e.data);
-    const tx = $("transcript");
-    if (!tx.querySelector(`[data-msg-id="${m.id}"]`)) {
-      tx.appendChild(renderMessage(m));
-      tx.scrollTop = tx.scrollHeight;
-    }
-    refreshRooms();
-  });
-  es.addEventListener("status", () => selectRoom(roomId));
+  if (!location.search.includes("nosse")) {
+    es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/stream`);
+    es.addEventListener("message", (e) => {
+      const m = JSON.parse(e.data);
+      const tx = $("transcript");
+      if (!tx.querySelector(`[data-msg-id="${m.id}"]`)) {
+        tx.appendChild(renderMessage(m));
+        tx.scrollTop = tx.scrollHeight;
+      }
+      refreshRooms();
+    });
+    es.addEventListener("status", () => selectRoom(roomId));
+  }
 }
 
 async function sendCurrent() {
@@ -611,22 +682,22 @@ async function sendCurrent() {
 async function askQwen() {
   if (!currentRoomId) return;
   const btn = $("btn-ask-qwen");
-  btn.disabled = true; btn.textContent = "NEI-CHAN THINKING…";
+  btn.disabled = true; btn.textContent = "THINKING…";
   try {
     await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/ask-qwen`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
     });
   } catch (err) {
-    alert("Nei-chan (:18440) error: " + err.message);
+    alert(err.message);
   } finally {
-    btn.textContent = "ASK NEI-CHAN (:18440)";
+    btn.textContent = "ASK NEI-CHAN";
     refreshStatus();
   }
 }
 
 $("btn-new-room").onclick = async () => {
   const idx = $("report-select").value;
-  let body = { title: "Ad-hoc 3-Way Debrief" };
+  let body = { title: "Ad-hoc Debrief" };
   if (idx !== "" && discoveredItems[Number(idx)]) {
     const item = discoveredItems[Number(idx)];
     body = { report_path: item.path || undefined, archive_dir: item.archive_dir || undefined, room_id: item.session_id, title: item.session_id };
@@ -639,7 +710,11 @@ $("btn-new-room").onclick = async () => {
 };
 
 $("btn-copy-replay").onclick = () => {
-  if (currentReplayCmd) navigator.clipboard.writeText(currentReplayCmd);
+  if (!currentReplayCmd) return;
+  navigator.clipboard.writeText(currentReplayCmd);
+  const b = $("btn-copy-replay");
+  b.textContent = "COPIED ✓";
+  setTimeout(() => { b.textContent = "REPLAY CMD"; }, 1400);
 };
 $("btn-kiroku-search").onclick = () => {
   if (currentRoomId) loadKirokuForRoom(currentRoomId, $("kiroku-q").value.trim());
@@ -653,10 +728,9 @@ $("msg-input").addEventListener("keydown", (e) => {
 });
 $("btn-ask-qwen").onclick = askQwen;
 $("btn-toggle-esc").onclick = async () => {
-  if (!currentRoomId || !currentRoom) return;
-  const esc = currentRoom.status !== "ESCALATED_HUMAN_REQUIRED";
+  if (!currentRoomId) return;
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/escalate`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ escalated: esc }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ escalated: true }),
   });
   selectRoom(currentRoomId);
 };
@@ -669,29 +743,26 @@ $("btn-clear-esc").onclick = async () => {
 };
 $("btn-forward").onclick = async () => {
   if (!currentRoomId) return;
-  const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/forward`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      synthesis: $("fwd-synth").value,
-      next_hypothesis: $("fwd-hyp").value,
-      also_record_kiroku: $("fwd-kiroku").checked,
-      author_agent: $("fwd-author").value,
-    }),
-  });
-  $("fwd-status").textContent = `FORWARDED -> ${res.inbox_path}` + (res.kiroku ? ` | KIROKU: ${res.kiroku.episode_id}` : "");
-  selectRoom(currentRoomId);
-};
-$("btn-kiroku-only").onclick = async () => {
-  if (!currentRoomId) return;
-  const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/kiroku-record`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      author_agent: $("fwd-author").value,
-      synthesis: $("fwd-synth").value,
-      next_hypothesis: $("fwd-hyp").value,
-    }),
-  });
-  $("fwd-status").textContent = `KIROKU RECORDED -> ${res.episode_id}`;
+  const doKiroku = $("fwd-kiroku").checked;
+  const doInbox = $("fwd-inbox").checked;
+  if (!doKiroku && !doInbox) return;
+  const payload = {
+    synthesis: $("fwd-synth").value,
+    next_hypothesis: $("fwd-hyp").value,
+    author_agent: $("fwd-author").value,
+    also_record_kiroku: doKiroku,
+  };
+  if (doInbox) {
+    const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/forward`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    $("fwd-status").textContent = "FORWARDED" + (res.kiroku ? ` · ${res.kiroku.episode_id}` : "");
+  } else {
+    const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/kiroku-record`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    $("fwd-status").textContent = `RECORDED · ${res.episode_id}`;
+  }
   selectRoom(currentRoomId);
 };
 

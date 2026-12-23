@@ -668,9 +668,19 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
             q = (qs.get("q") or [""])[0].strip()
             limit = int((qs.get("limit") or ["8"])[0])
             if not q:
-                self._send_json(200, {"ok": True, "results": []})
+                self._send_json(200, {"ok": True, "data": {"hits": []}})
                 return
             res = call_kiroku_mcp("kiroku_search", {"agent_id": "neon", "query": q, "limit": max(1, min(20, limit))})
+            self._send_json(200 if res.get("ok") else 502, res)
+            return
+
+        if path == "/api/kiroku/read":
+            item_id = (qs.get("id") or [""])[0].strip()
+            item_type = (qs.get("type") or ["episode"])[0].strip()
+            if not item_id:
+                self._send_json(400, {"error": "missing id"})
+                return
+            res = call_kiroku_mcp("kiroku_read", {"agent_id": "neon", "item_type": item_type, "item_id": item_id})
             self._send_json(200 if res.get("ok") else 502, res)
             return
 
@@ -870,6 +880,12 @@ def main() -> int:
         if default_rep.is_file():
             rm = seed_debrief_room(report_path=default_rep, room_id="stage1-live-pilot-debrief", title="Stage 1 Live Pilot (10 Rounds)")
             rm["status"] = "FINALIZED_FORWARDED"
+            rm["messages"] = [{
+                "id": "msg-0001",
+                "ts_utc": "2026-12-22T06:25:12Z",
+                "speaker": "system",
+                "content": "Stage 1 Live Pilot (10 steered rounds · 63,148 tokens · 2 sessions) authoritatively debriefed & signed off in Kiroku ep-2026-12-22-qwen-authoritative-clean-thre-ab9827.",
+            }]
             rm.setdefault("kiroku_episodes", []).append({
                 "episode_id": "ep-2026-12-22-qwen-authoritative-clean-thre-ab9827",
                 "author_agent": "qwen",
