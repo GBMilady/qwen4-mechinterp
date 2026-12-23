@@ -197,9 +197,42 @@
   .msg-ts { color: var(--text-dim); font-size: 10px; }
   .msg-body {
     font-family: var(--font-sans); font-size: 13px; line-height: 1.55;
-    color: var(--text-hi); white-space: pre-wrap; word-break: break-word;
+    color: var(--text-hi); overflow-wrap: anywhere; word-break: break-word;
   }
   .msg.system .msg-body { font-family: var(--font-mono); font-size: 11px; color: var(--text-mid); line-height: 1.45; }
+  .md p { margin: 0 0 7px 0; }
+  .md p:last-child { margin-bottom: 0; }
+  .md h1, .md h2, .md h3 {
+    margin: 9px 0 5px 0; font-family: var(--font-mono); font-weight: 700;
+    letter-spacing: 0.05em; color: var(--text-hi);
+  }
+  .md h1 { font-size: 13px; }
+  .md h2 { font-size: 12px; color: var(--col-cyan); }
+  .md h3 { font-size: 11.5px; color: var(--text-mid); }
+  .md ul, .md ol { margin: 4px 0 7px 0; padding-left: 18px; }
+  .md li { margin: 2px 0; }
+  .md em { color: var(--text-mid); font-style: italic; }
+  .md strong { color: var(--text-hi); font-weight: 700; }
+  .md code {
+    font-family: var(--font-mono); font-size: 11.5px; background: var(--bg-ctrl);
+    border: 1px solid var(--grid-dim); padding: 1px 4px; color: var(--col-cyan);
+    overflow-wrap: anywhere;
+  }
+  .md pre {
+    margin: 6px 0; padding: 8px 10px; background: var(--bg-well);
+    border: 1px solid var(--border); overflow-x: auto;
+  }
+  .md pre code { background: none; border: none; padding: 0; color: var(--text-hi); font-size: 11px; white-space: pre; }
+  .md blockquote {
+    margin: 6px 0; padding: 4px 10px; border-left: 2px solid var(--border-hi);
+    background: var(--bg-well); color: var(--text-mid);
+  }
+  .md table { width: 100%; border-collapse: collapse; margin: 6px 0; font-family: var(--font-mono); font-size: 11px; }
+  .md th, .md td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; }
+  .md th { background: var(--bg-ctrl); color: var(--text-dim); font-size: 10px; }
+  .md a { color: var(--col-cyan); text-decoration: none; border-bottom: 1px solid rgba(24,236,255,0.4); }
+  .md .m-nei  { color: var(--col-orchid); font-weight: 600; }
+  .md .m-neon { color: var(--col-cyan); font-weight: 600; }
 
   .typing-bar {
     display: none; align-items: center; justify-content: space-between;
@@ -246,7 +279,7 @@
 
   .contrast-card, .turn-card, .ep-card {
     background: var(--bg-well); border: 1px solid var(--border);
-    padding: 8px 9px; margin-bottom: 6px;
+    padding: 8px 9px; margin-bottom: 6px; overflow: hidden;
   }
   .turn-card.steered { border-left: 2px solid var(--col-cyan); }
   .turn-card.relief  { border-left: 2px solid var(--col-kill); }
@@ -257,13 +290,17 @@
   .ep-title-btn {
     background: none; border: none; padding: 0; text-align: left; width: 100%;
     color: var(--text-hi); font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
-    cursor: pointer; line-height: 1.35;
+    cursor: pointer; line-height: 1.35; overflow-wrap: anywhere; word-break: break-word;
   }
   .ep-title-btn:hover { color: var(--col-cyan); }
-  .ep-snip { font-family: var(--font-sans); font-size: 11px; color: var(--text-mid); margin-top: 4px; line-height: 1.45; }
+  .ep-snip {
+    font-family: var(--font-sans); font-size: 11px; color: var(--text-mid);
+    margin-top: 4px; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word;
+  }
   .ep-full {
     display: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid-dim);
-    font-family: var(--font-sans); font-size: 11.5px; color: var(--text-hi); white-space: pre-wrap; line-height: 1.5;
+    font-family: var(--font-sans); font-size: 11.5px; color: var(--text-hi);
+    line-height: 1.5; overflow-wrap: anywhere; word-break: break-word;
   }
   .ep-full.open { display: block; }
   .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -527,13 +564,88 @@ async function refreshRooms() {
   if (!currentRoomId && rooms.length > 0) selectRoom(rooms[0].room_id);
 }
 
+function escHtml(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function inlineMd(s) {
+  let out = escHtml(s);
+  const codes = [];
+  out = out.replace(/`([^`\n]+)`/g, (_, c) => {
+    codes.push(`<code>${c}</code>`);
+    return `\x00C${codes.length - 1}\x00`;
+  });
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+  out = out.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  out = out.replace(/(@nei\b|@qwen\b)/gi, '<span class="m-nei">$1</span>');
+  out = out.replace(/(@neon\b)/gi, '<span class="m-neon">$1</span>');
+  out = out.replace(/\x00C(\d+)\x00/g, (_, i) => codes[Number(i)]);
+  return out;
+}
+
+function renderMarkdown(raw) {
+  const src = String(raw || "").replace(/\r\n/g, "\n");
+  const blocks = [];
+  const fenced = src.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => {
+    blocks.push(`<pre><code>${escHtml(code.replace(/\n$/, ""))}</code></pre>`);
+    return `\n\x00B${blocks.length - 1}\x00\n`;
+  });
+  const lines = fenced.split("\n");
+  const html = [];
+  let i = 0;
+  while (i < lines.length) {
+    const ln = lines[i];
+    const bm = ln.trim().match(/^\x00B(\d+)\x00$/);
+    if (bm) { html.push(blocks[Number(bm[1])]); i++; continue; }
+    if (!ln.trim()) { i++; continue; }
+    const hm = ln.match(/^(#{1,3})\s+(.+)$/);
+    if (hm) { const lvl = hm[1].length; html.push(`<h${lvl}>${inlineMd(hm[2])}</h${lvl}>`); i++; continue; }
+    if (ln.trim().startsWith(">")) {
+      const q = [];
+      while (i < lines.length && lines[i].trim().startsWith(">")) { q.push(inlineMd(lines[i].replace(/^\s*>\s?/, ""))); i++; }
+      html.push(`<blockquote>${q.join("<br/>")}</blockquote>`);
+      continue;
+    }
+    if (ln.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+      const parseRow = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const hdr = parseRow(ln);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(parseRow(lines[i])); i++; }
+      html.push(`<table><thead><tr>${hdr.map((c) => `<th>${inlineMd(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inlineMd(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    if (/^\s*[-*•]\s+/.test(ln)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) { items.push(`<li>${inlineMd(lines[i].replace(/^\s*[-*•]\s+/, ""))}</li>`); i++; }
+      html.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+    if (/^\s*\d+\.\s+/.test(ln)) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(`<li>${inlineMd(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`); i++; }
+      html.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|\s*[-*•]\s|\s*\d+\.\s|\s*>|\x00B\d+\x00$)/.test(lines[i])) {
+      para.push(inlineMd(lines[i]));
+      i++;
+    }
+    html.push(`<p>${para.join("<br/>")}</p>`);
+  }
+  return html.join("");
+}
+
 function renderMessage(m) {
   const el = document.createElement("div");
   el.className = `msg ${m.speaker}`;
   el.dataset.msgId = m.id;
   const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN", system: "SYSTEM" }[m.speaker] || m.speaker.toUpperCase();
-  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts" title="${m.ts_utc}">${fmtShortTs(m.ts_utc)}</span></div><div class="msg-body"></div>`;
-  el.querySelector(".msg-body").textContent = m.content;
+  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts" title="${escHtml(m.ts_utc)}">${fmtShortTs(m.ts_utc)}</span></div><div class="msg-body md"></div>`;
+  el.querySelector(".msg-body").innerHTML = renderMarkdown(m.content);
   return el;
 }
 
@@ -658,19 +770,20 @@ function renderKirokuHits(data) {
         <button class="btn sm">CITE</button>
       </div>
       <button class="ep-title-btn">${h.title || id}</button>
-      <div class="ep-snip">${(h.snippet || "").slice(0, 160)}</div>
-      <div class="ep-full"></div>`;
+      <div class="ep-snip">${escHtml((h.snippet || "").slice(0, 160))}</div>
+      <div class="ep-full md"></div>`;
     card.querySelector(".btn").onclick = () => insertCitation(`[Kiroku ${id}: ${h.title || ""}]`);
     const fullBox = card.querySelector(".ep-full");
     card.querySelector(".ep-title-btn").onclick = async () => {
       if (fullBox.classList.contains("open")) { fullBox.classList.remove("open"); return; }
-      if (!fullBox.textContent) {
+      if (!fullBox.dataset.loaded) {
         fullBox.textContent = "Loading…";
         fullBox.classList.add("open");
         try {
           const r = await api(`/api/kiroku/read?id=${encodeURIComponent(id)}&type=${encodeURIComponent(h.item_type || "episode")}`);
           const item = (r.data && r.data.item) || {};
-          fullBox.textContent = item.narrative || item.summary || JSON.stringify(r.data, null, 2);
+          fullBox.innerHTML = renderMarkdown(item.narrative || item.summary || JSON.stringify(r.data, null, 2));
+          fullBox.dataset.loaded = "1";
         } catch (err) {
           fullBox.textContent = err.message;
         }
