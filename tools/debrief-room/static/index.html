@@ -188,7 +188,29 @@
   .msg.neon   { border-left-color: var(--col-cyan); }
   .msg.qwen   { border-left-color: var(--col-orchid); }
   .msg.system { border-left-color: var(--col-green); background: #121822; }
-  .msg-hdr { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; font-size: 10px; }
+  .msg-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 10px; }
+  .msg-hdr-r { display: flex; align-items: center; gap: 8px; }
+  .msg-act {
+    background: transparent; color: var(--text-dim); border: 1px solid transparent;
+    padding: 1px 5px; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.06em;
+    cursor: pointer; opacity: 0.45; transition: opacity 0.1s, border-color 0.1s, color 0.1s;
+  }
+  .msg:hover .msg-act, .msg-act:focus { opacity: 1; border-color: var(--border); }
+  .msg-act:hover { color: var(--col-cyan); border-color: var(--col-cyan); background: var(--bg-ctrl); }
+  .msg.qwen .msg-act:hover { color: var(--col-orchid); border-color: var(--col-orchid); }
+  .sel-pop {
+    position: fixed; z-index: 60; display: none; align-items: center; gap: 0;
+    background: var(--bg-panel); border: 1px solid var(--col-cyan);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.65);
+  }
+  .sel-pop.show { display: flex; }
+  .sel-pop button {
+    background: transparent; color: var(--text-hi); border: none; border-right: 1px solid var(--border);
+    padding: 4px 9px; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    letter-spacing: 0.07em; cursor: pointer;
+  }
+  .sel-pop button:last-child { border-right: none; }
+  .sel-pop button:hover { background: var(--inv-bg); color: var(--inv-fg); }
   .sp-badge { font-weight: 700; letter-spacing: 0.08em; }
   .msg.aubrey .sp-badge { color: var(--col-amber); }
   .msg.neon   .sp-badge { color: var(--col-cyan); }
@@ -447,6 +469,10 @@
   </aside>
 </div>
 
+<div id="sel-pop" class="sel-pop" role="toolbar" aria-label="Cite selection">
+  <button id="sel-btn-cite" type="button">CITE</button>
+  <button id="sel-btn-reply" type="button" style="display:none">REPLY</button>
+</div>
 <script>
 let currentRoomId = null;
 let currentRoom = null;
@@ -686,12 +712,43 @@ function buildThinkBox(reasoning, live=false) {
   return det;
 }
 
+function setPostMode(val) {
+  postSpeaker = val;
+  const wrap = $("post-mode-seg");
+  if (!wrap) return;
+  wrap.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x.dataset.val === val));
+}
+
+function insertQuoteToComposer(speaker, msgId, excerpt, directReply=false, fromThink=false) {
+  setPostMode("aubrey");
+  const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN", system: "SYSTEM" }[speaker] || speaker.toUpperCase();
+  const handle = speaker === "qwen" ? "@nei" : (speaker === "neon" ? "@neon" : "");
+  const clean = String(excerpt || "").replace(/\s+/g, " ").trim().slice(0, 320);
+  const tag = `[${label}${msgId ? " · " + msgId : ""}${fromThink ? " · THINKING" : ""}]`;
+  const quoteLine = clean ? `> **${tag}** "${clean}"\n` : `> **${tag}**\n`;
+  const prefix = (directReply && handle) ? `${handle} ` : "";
+  const ta = $("msg-input");
+  const existing = ta.value;
+  const sep = existing && !existing.endsWith("\n") ? "\n\n" : "";
+  ta.value = existing + sep + quoteLine + prefix;
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
 function renderMessage(m) {
   const el = document.createElement("div");
   el.className = `msg ${m.speaker}`;
   el.dataset.msgId = m.id;
+  el.dataset.speaker = m.speaker;
   const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN", system: "SYSTEM" }[m.speaker] || m.speaker.toUpperCase();
-  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts" title="${escHtml(m.ts_utc)}">${fmtShortTs(m.ts_utc)}</span></div>`;
+  const canReply = (m.speaker === "neon" || m.speaker === "qwen");
+  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-hdr-r">${canReply ? '<button type="button" class="msg-act btn-reply">REPLY</button>' : ''}<span class="msg-ts" title="${escHtml(m.ts_utc)}">${fmtShortTs(m.ts_utc)}</span></span></div>`;
+  if (canReply) {
+    el.querySelector(".btn-reply").onclick = () => {
+      const firstLine = String(m.content || "").split("\n").map((s) => s.trim()).find(Boolean) || "";
+      insertQuoteToComposer(m.speaker, m.id, firstLine.slice(0, 140), true, false);
+    };
+  }
   if (m.reasoning && String(m.reasoning).trim()) {
     el.appendChild(buildThinkBox(m.reasoning, false));
   }
@@ -1066,6 +1123,70 @@ $("btn-forward").onclick = async () => {
   });
   $("fwd-status").textContent = `FORWARDED · ${fmtShortTs(new Date().toISOString())}`;
   selectRoom(currentRoomId);
+};
+
+let pendingSel = null;
+function hideSelPop() {
+  pendingSel = null;
+  $("sel-pop").classList.remove("show");
+}
+
+function updateSelPop() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) { hideSelPop(); return; }
+  const txt = sel.toString().trim();
+  if (txt.length < 2) { hideSelPop(); return; }
+  const range = sel.getRangeAt(0);
+  const anc = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+  if (!anc) { hideSelPop(); return; }
+  const msgEl = anc.closest("#transcript .msg");
+  if (!msgEl) { hideSelPop(); return; }
+  const fromThink = !!anc.closest(".think-box");
+  const speaker = msgEl.dataset.speaker || (msgEl.classList.contains("qwen") ? "qwen" : msgEl.classList.contains("neon") ? "neon" : msgEl.classList.contains("aubrey") ? "aubrey" : "system");
+  const msgId = msgEl.dataset.msgId || "";
+  pendingSel = { speaker, msgId, text: txt, fromThink };
+
+  const rect = range.getBoundingClientRect();
+  const pop = $("sel-pop");
+  const rBtn = $("sel-btn-reply");
+  if (speaker === "qwen" || speaker === "neon") {
+    rBtn.style.display = "inline-block";
+    rBtn.textContent = speaker === "qwen" ? "REPLY @NEI" : "REPLY @NEON";
+  } else {
+    rBtn.style.display = "none";
+  }
+  pop.classList.add("show");
+  const pw = pop.offsetWidth || 120;
+  const left = Math.max(10, Math.min(window.innerWidth - pw - 10, rect.left + (rect.width / 2) - (pw / 2)));
+  const top = Math.max(46, rect.top - 34);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+document.addEventListener("mouseup", () => setTimeout(updateSelPop, 0));
+document.addEventListener("keyup", (e) => {
+  if (e.key === "Escape") { hideSelPop(); return; }
+  if (e.shiftKey) setTimeout(updateSelPop, 0);
+});
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("#sel-pop")) hideSelPop();
+});
+$("transcript").addEventListener("scroll", hideSelPop);
+$("sel-btn-cite").onmousedown = (e) => e.preventDefault();
+$("sel-btn-reply").onmousedown = (e) => e.preventDefault();
+$("sel-btn-cite").onclick = () => {
+  if (!pendingSel) return;
+  const p = pendingSel;
+  window.getSelection()?.removeAllRanges();
+  hideSelPop();
+  insertQuoteToComposer(p.speaker, p.msgId, p.text, false, p.fromThink);
+};
+$("sel-btn-reply").onclick = () => {
+  if (!pendingSel) return;
+  const p = pendingSel;
+  window.getSelection()?.removeAllRanges();
+  hideSelPop();
+  insertQuoteToComposer(p.speaker, p.msgId, p.text, true, p.fromThink);
 };
 
 refreshStatus();
