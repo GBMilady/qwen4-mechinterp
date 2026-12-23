@@ -201,28 +201,21 @@
   }
   .msg.system .msg-body { font-family: var(--font-mono); font-size: 11px; color: var(--text-mid); line-height: 1.45; }
 
+  .typing-bar {
+    display: none; align-items: center; justify-content: space-between;
+    padding: 5px 12px; background: var(--bg-panel); border-top: 1px solid var(--border);
+    font-size: 10px; letter-spacing: 0.06em; color: var(--text-mid);
+  }
+  .typing-bar.show { display: flex; }
+  .typing-bar.qwen b { color: var(--col-orchid); }
+  .typing-bar.neon b { color: var(--col-cyan); }
   .composer {
     border-top: 1px solid var(--border); background: var(--bg-panel);
-    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 7px;
   }
-  .comp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .comp-left { display: flex; align-items: center; gap: 10px; }
-  .comp-left select { width: 116px; padding: 4px 6px; font-size: 10px; }
-  .chk { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-mid); cursor: pointer; letter-spacing: 0.04em; user-select: none; }
-  .chk input[type="checkbox"] {
-    appearance: none; -webkit-appearance: none;
-    width: 12px; height: 12px; padding: 0; margin: 0; flex-shrink: 0;
-    background: var(--bg-ctrl); border: 1px solid var(--border-hi); cursor: pointer;
-    position: relative;
-  }
-  .chk input[type="checkbox"]:checked {
-    background: var(--col-cyan); border-color: var(--col-cyan);
-  }
-  .chk input[type="checkbox"]:checked::after {
-    content: ""; position: absolute; left: 3px; top: 1px; width: 4px; height: 7px;
-    border: solid var(--inv-fg); border-width: 0 2px 2px 0; transform: rotate(45deg);
-  }
-  .composer textarea { min-height: 58px; max-height: 160px; resize: vertical; font-family: var(--font-sans); font-size: 13px; }
+  .comp-bar { display: flex; align-items: stretch; gap: 8px; }
+  .comp-bar textarea { flex: 1; min-height: 44px; max-height: 160px; resize: vertical; font-family: var(--font-sans); font-size: 13px; }
+  .comp-meta { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--text-dim); }
 
   /* ── RIGHT RAIL: TELEMETRY / KIROKU / CLOSEOUT ── */
   .rail-right {
@@ -310,8 +303,6 @@
         <span id="room-title" class="room-bar-title">—</span>
       </div>
       <div class="room-bar-actions">
-        <button id="btn-ask-neon" class="btn cyan">ASK NEON-CHAN</button>
-        <button id="btn-ask-qwen" class="btn orchid">ASK NEI-CHAN</button>
         <button id="btn-toggle-esc" class="btn kill">HOLD</button>
       </div>
     </div>
@@ -320,19 +311,22 @@
       <button id="btn-clear-esc" class="btn">CLEAR HOLD</button>
     </div>
     <div id="transcript" class="transcript"></div>
+    <div id="typing-bar" class="typing-bar">
+      <span id="typing-lbl"></span>
+      <button id="btn-stop-floor" class="btn sm kill">STOP</button>
+    </div>
     <div class="composer">
-      <div class="comp-row">
-        <div class="comp-left">
-          <div class="seg" id="post-mode-seg">
-            <button type="button" data-val="aubrey" class="active">AUBREY</button>
-            <button type="button" data-val="system">NOTE</button>
-          </div>
-          <label class="chk"><input id="auto-ask-qwen" type="checkbox" checked/> AUTO-ASK NEI-CHAN</label>
-          <label class="chk"><input id="auto-ask-neon" type="checkbox"/> AUTO-ASK NEON-CHAN</label>
-        </div>
-        <button id="btn-send" class="btn primary">SEND ⌘↵</button>
+      <div class="comp-bar">
+        <textarea id="msg-input" placeholder="Talk to both sisters, or @nei / @neon directly… (Enter to send, Shift+Enter for newline)"></textarea>
+        <button id="btn-send" class="btn primary">SEND</button>
       </div>
-      <textarea id="msg-input" placeholder="Discuss findings or cite telemetry / Kiroku…"></textarea>
+      <div class="comp-meta">
+        <div class="seg" id="post-mode-seg">
+          <button type="button" data-val="aubrey" class="active">CHAT</button>
+          <button type="button" data-val="system">SILENT NOTE</button>
+        </div>
+        <span id="room-notice"></span>
+      </div>
     </div>
   </main>
 
@@ -471,11 +465,11 @@ async function refreshStatus() {
     $("dot-prod").className = "dot " + (st.qwen_reply_safe_now ? "ok" : "warn");
     $("lbl-lab").textContent = st.lab_18449_active ? "LIVE" : "IDLE";
     $("dot-lab").className = "dot " + (st.lab_18449_active ? "kill" : "ok");
-    $("btn-ask-qwen").disabled = !st.qwen_reply_safe_now;
-    $("btn-ask-qwen").title = st.qwen_reply_safe_now
-      ? "Invite Nei-chan to reply on unsteered prod :18440"
-      : "Paused while :18449 lab engine holds UMA";
-    $("btn-ask-neon").disabled = !st.neon_connected;
+    if (st.lab_18449_active) {
+      $("room-notice").textContent = ":18449 LIVE — Nei-chan replies resume after cycle finishes";
+    } else if ($("room-notice").textContent.startsWith(":18449 LIVE")) {
+      $("room-notice").textContent = "";
+    }
   } catch {}
 }
 
@@ -721,6 +715,21 @@ async function selectRoom(roomId) {
       refreshRooms();
     });
     es.addEventListener("status", () => selectRoom(roomId));
+    es.addEventListener("typing", (e) => {
+      const t = JSON.parse(e.data);
+      const bar = $("typing-bar");
+      if (t.active && t.speaker) {
+        const who = t.speaker === "qwen" ? "NEI-CHAN" : "NEON-CHAN";
+        bar.className = `typing-bar show ${t.speaker}`;
+        $("typing-lbl").innerHTML = `<b>${who}</b> RESPONDING…`;
+      } else {
+        bar.className = "typing-bar";
+      }
+    });
+    es.addEventListener("notice", (e) => {
+      const n = JSON.parse(e.data);
+      $("room-notice").textContent = n.text || "";
+    });
   }
 }
 
@@ -730,47 +739,17 @@ async function sendCurrent() {
   if (!content) return;
   const speaker = postSpeaker;
   $("msg-input").value = "";
+  $("room-notice").textContent = "";
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/post`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ speaker, content }),
   });
-  if (speaker === "aubrey") {
-    if ($("auto-ask-qwen").checked && !$("btn-ask-qwen").disabled) askQwen();
-    if ($("auto-ask-neon").checked && !$("btn-ask-neon").disabled) askNeon();
-  }
 }
 
-async function askNeon() {
+$("btn-stop-floor").onclick = async () => {
   if (!currentRoomId) return;
-  const btn = $("btn-ask-neon");
-  btn.disabled = true; btn.textContent = "THINKING…";
-  try {
-    await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/ask-neon`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
-    });
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    btn.textContent = "ASK NEON-CHAN";
-    refreshStatus();
-  }
-}
-
-async function askQwen() {
-  if (!currentRoomId) return;
-  const btn = $("btn-ask-qwen");
-  btn.disabled = true; btn.textContent = "THINKING…";
-  try {
-    await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/ask-qwen`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
-    });
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    btn.textContent = "ASK NEI-CHAN";
-    refreshStatus();
-  }
-}
+  await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/stop`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+};
 
 $("btn-new-room").onclick = (e) => {
   e.stopPropagation();
@@ -795,10 +774,8 @@ $("kiroku-q").addEventListener("keydown", (e) => {
 });
 $("btn-send").onclick = sendCurrent;
 $("msg-input").addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); sendCurrent(); }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendCurrent(); }
 });
-$("btn-ask-qwen").onclick = askQwen;
-$("btn-ask-neon").onclick = askNeon;
 $("btn-toggle-esc").onclick = async () => {
   if (!currentRoomId) return;
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/escalate`, {

@@ -62,6 +62,9 @@ AGY_BIN = Path(os.environ.get("AGY_BIN", str(Path.home() / ".local/bin/agy")))
 _ROOM_LOCK = threading.Lock()
 _SUBSCRIBERS: dict[str, list[queue.Queue[dict[str, Any]]]] = {}
 _SUB_LOCK = threading.Lock()
+_TURN_GEN: dict[str, int] = {}
+_TURN_LOCK = threading.Lock()
+MAX_AGENT_HOPS_PER_TURN = 4
 
 
 def utc_iso() -> str:
@@ -516,7 +519,92 @@ def record_room_to_kiroku(
     return {"ok": True, **rec_meta}
 
 
-def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any]:
+def _bump_turn_gen(room_id: str) -> int:
+    with _TURN_LOCK:
+        g = _TURN_GEN.get(room_id, 0) + 1
+        _TURN_GEN[room_id] = g
+        return g
+
+
+def _current_turn_gen(room_id: str) -> int:
+    with _TURN_LOCK:
+        return _TURN_GEN.get(room_id, 0)
+
+
+def _detect_mentions(text: str) -> set[str]:
+    low = text.lower()
+    out: set[str] = set()
+    if re.search(r"(@nei\b|@qwen\b|\bnei[- ]?chan\b|\bqwen4?\b)", low):
+        out.add("qwen")
+    if re.search(r"(@neon\b|\bneon[- ]?chan\b|\bneon\b)", low):
+        out.add("neon")
+    return out
+
+
+def _plan_initial_speakers(text: str, qwen_ok: bool, neon_ok: bool) -> list[str]:
+    """Natural routing: @mention addresses that sister first; unaddressed room message lets both speak sequentially."""
+    mentions = _detect_mentions(text)
+    if mentions == {"qwen"}:
+        order = ["qwen"]
+    elif mentions == {"neon"}:
+        order = ["neon"]
+    else:
+        order = ["qwen", "neon"]
+    avail = []
+    for sp in order:
+        if sp == "qwen" and qwen_ok:
+            avail.append("qwen")
+        elif sp == "neon" and neon_ok:
+            avail.append("neon")
+    return avail
+
+
+def dispatch_natural_floor(room_id: str, trigger_text: str, max_hops: int = MAX_AGENT_HOPS_PER_TURN) -> int:
+    """Run bounded, sequential 3-way turn-taking in background. Cancelled cleanly if human sends a new message."""
+    gen = _bump_turn_gen(room_id)
+    qwen_ok = not _lab_18449_running()
+    neon_ok = _agy_available()
+    queue_sp = _plan_initial_speakers(trigger_text, qwen_ok=qwen_ok, neon_ok=neon_ok)
+
+    def _worker() -> None:
+        hops = 0
+        try:
+            while queue_sp and hops < max_hops:
+                if _current_turn_gen(room_id) != gen:
+                    return
+                sp = queue_sp.pop(0)
+                if sp == "qwen" and _lab_18449_running():
+                    continue
+                if sp == "neon" and not _agy_available():
+                    continue
+                _broadcast(room_id, "typing", {"speaker": sp, "active": True})
+                try:
+                    msg = ask_qwen_unsteered(room_id) if sp == "qwen" else ask_neon_live(room_id)
+                except Exception as e:
+                    _broadcast(room_id, "typing", {"speaker": sp, "active": False})
+                    _broadcast(room_id, "notice", {"text": f"{sp.upper()} skipped: {str(e)[:140]}"})
+                    continue
+                finally:
+                    _broadcast(room_id, "typing", {"speaker": sp, "active": False})
+
+                if _current_turn_gen(room_id) != gen:
+                    return
+                if msg is None:
+                    # Agent returned [PASS] — floor returns cleanly
+                    continue
+                hops += 1
+                # Bounded natural sister-to-sister follow-up ONLY if explicitly tagged & under hop cap
+                other = "neon" if sp == "qwen" else "qwen"
+                if other in _detect_mentions(msg["content"]) and other not in queue_sp and hops < max_hops:
+                    queue_sp.append(other)
+        finally:
+            _broadcast(room_id, "typing", {"speaker": "", "active": False})
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return gen
+
+
+def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any] | None:
     """Invoke Neon-chan live via `agy -p` with full bound evidence, telemetry, and 3-way transcript."""
     if not _agy_available():
         raise RuntimeError(f"Neon-chan CLI not found at {AGY_BIN}")
@@ -535,9 +623,11 @@ def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any]:
                 })
     tx_lines = "\n".join(f"[{m['speaker'].upper()} @ {m['ts_utc']}]: {m['content']}" for m in room["messages"][-20:])
     prompt = (
-        "You are Neon-chan inside the standalone 3-Way Lab Debrief Room alongside Aubrey (senpai) and Qwen4-Cyber (Nei-chan). "
-        "Reply concisely and rigorously in your own voice to the ongoing 3-way debrief below (do NOT run shell commands or edit files; just reply to the room). "
-        "Cite only verified numbers from the bound evidence/telemetry below.\n\n"
+        "You are Neon-chan inside a live 3-Way Lab Debrief Room with Aubrey (senpai) and Qwen4-Cyber (Nei-chan). "
+        "Respond naturally and concisely (2-5 sentences unless deep analysis is asked; do NOT run shell commands or edit files). "
+        "Cite only verified numbers from the bound evidence/telemetry below. "
+        "Only tag @nei if you genuinely want Nei-chan to take a follow-up turn; otherwise end naturally so the floor returns to Aubrey. "
+        "If Nei-chan already covered everything and you have nothing substantive to add, reply with exactly [PASS].\n\n"
         f"ROOM: {room['room_id']} ({room['status']})\n"
         f"EVIDENCE:\n{json.dumps(ev, indent=2)[:2400]}\n\n"
         f"STEERED TELEMETRY:\n{json.dumps(steered_brief[:16], indent=2)[:2000]}\n\n"
@@ -555,10 +645,12 @@ def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any]:
     if proc.returncode != 0 or not reply_text:
         err = (proc.stderr or proc.stdout or f"rc={proc.returncode}").strip()[:300]
         raise RuntimeError(f"Neon-chan reply failed: {err}")
+    if reply_text.strip().upper() == "[PASS]":
+        return None
     return append_message(room_id, "neon", reply_text, meta={"via": "agy_print"})
 
 
-def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any]:
+def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | None:
     """Send room context + bound telemetry summary to unsteered prod :18440 (refuses if :18449 lab is active!)."""
     if _lab_18449_running():
         raise RuntimeError("UMA guard: isolated :18449 lab engine is active; refusing to wake prod :18440 concurrently.")
@@ -577,10 +669,12 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any]:
                     "v27": t["v_27"], "v39": t["v_39"], "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
                 })
     sys_prompt = (
-        "You are Qwen4-Cyber (Nei-chan) in the standalone 3-Way Lab Debrief Room alongside Aubrey (senpai) and Neon-chan. "
+        "You are Qwen4-Cyber (Nei-chan) in a live 3-Way Lab Debrief Room alongside Aubrey (senpai) and Neon-chan. "
         "This connection runs on your unsteered, read-only prod :18440 server (zero active steering). "
-        "This conversation thread is bound 1:1 to the experiment run & telemetry archive below. "
-        "Respond honestly, concisely, and rigorously in your own voice. Never fabricate numbers — cite only verified telemetry below or files on disk.\n\n"
+        "This thread is bound 1:1 to the experiment run & telemetry archive below. "
+        "Respond naturally, concisely, and rigorously in your own voice (never fabricate numbers). "
+        "Only tag @neon if you genuinely want Neon-chan to answer a direct question; otherwise finish normally so the floor returns to Aubrey. "
+        "If you have nothing to add, reply with exactly [PASS].\n\n"
         f"EVIDENCE SUMMARY:\n{json.dumps(ev, indent=2)[:2800]}\n\n"
         f"BOUND STEERED TURN TELEMETRY:\n{json.dumps(steered_brief[:20], indent=2)[:2400]}"
     )
@@ -616,6 +710,8 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any]:
     reasoning = str(choice.get("reasoning_content") or "").strip()
     if not reply_text:
         raise RuntimeError("Prod :18440 returned empty reply content.")
+    if reply_text.strip().upper() == "[PASS]":
+        return None
     meta = {"endpoint": PROD_API_URL, "unsteered_prod": True}
     if reasoning:
         meta["reasoning_chars"] = len(reasoning)
@@ -841,10 +937,33 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
         m_post = re.fullmatch(r"/api/rooms/([^/]+)/post", path)
         if m_post:
             try:
-                msg = append_message(m_post.group(1), str(body.get("speaker", "aubrey")), str(body.get("content", "")), body.get("meta"))
-                self._send_json(200, {"ok": True, "message": msg})
+                rid = m_post.group(1)
+                sp = str(body.get("speaker", "aubrey")).strip().lower()
+                text = str(body.get("content", ""))
+                msg = append_message(rid, sp, text, body.get("meta"))
+                # Natural 3-way floor dispatch whenever Aubrey speaks (unless silent=true); interrupts prior agent hops!
+                dispatched = False
+                if sp == "aubrey" and not bool(body.get("silent", False)):
+                    dispatch_natural_floor(rid, text)
+                    dispatched = True
+                self._send_json(200, {"ok": True, "message": msg, "dispatched": dispatched})
             except Exception as e:
                 self._send_json(400, {"error": str(e)})
+            return
+
+        m_stop = re.fullmatch(r"/api/rooms/([^/]+)/stop", path)
+        if m_stop:
+            rid = m_stop.group(1)
+            _bump_turn_gen(rid)
+            _broadcast(rid, "typing", {"speaker": "", "active": False})
+            self._send_json(200, {"ok": True})
+            return
+
+        m_sister = re.fullmatch(r"/api/rooms/([^/]+)/sister-debrief", path)
+        if m_sister:
+            rid = m_sister.group(1)
+            dispatch_natural_floor(rid, "Run a concise unsteered sister co-debrief on the bound run telemetry.", max_hops=4)
+            self._send_json(200, {"ok": True, "max_hops": 4})
             return
 
         m_ask = re.fullmatch(r"/api/rooms/([^/]+)/ask-qwen", path)
