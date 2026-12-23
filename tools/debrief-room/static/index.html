@@ -1228,6 +1228,14 @@ async function selectRoom(roomId) {
       }
       refreshRooms();
     });
+    es.addEventListener("hello", () => {
+      $("typing-bar").className = "typing-bar";
+      for (const entry of activeStreams.values()) {
+        if (entry.raf) cancelAnimationFrame(entry.raf);
+        entry.el.remove();
+      }
+      activeStreams.clear();
+    });
     es.addEventListener("status", () => selectRoom(roomId));
     es.addEventListener("typing", (e) => {
       const t = JSON.parse(e.data);
