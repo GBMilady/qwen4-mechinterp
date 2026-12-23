@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Closed-Loop Autonomous Sister-Science Cycle Orchestrator (Neon-chan + Qwen4-Cyber).
+
+Executes the full zero-touch scientific cycle authorized under signed consent_receipt_v5.json
+(ep-2026-12-22-qwen-authoritative-clean-thre-ab9827 & ep-2026-12-22-qwen-v5-addendum-verdict-supe-e59b4e):
+
+  1. Cleanly wait for prod :18440 idle & run `qwen4-ctl sleep` (zero-loss .state save) -> assert 0 `llama-server`.
+  2. Verify active `llama-server` build SHA matches `smoke_check_patch_0074g_18449.json`; if stale, run
+     `scripts/smoke_check_patch_0074g_18449.py` first (Nei-chan's Stage 2 prerequisite).
+  3. Launch `scripts/run_autonomous_self_experiment_18449.py` with `--supervision-mode neon_supervised_autonomous`
+     and `--blinded` (opaque ARM_01.. codes, fresh-context per arm, hard auto-stop on ANY Tier 1-4 relief token).
+  4. Verify `:18449` tore down cleanly (`pgrep -x llama-server` empty).
+  5. Automatically unblind the sealed schedule against `<archive_dir>/session_digest.json`, compute per-arm &
+     active-minus-matched-NULL statistics (non-steered v39/a39, L18 RPE, turbulence, L21_E190, T+1 washout),
+     and write:
+       - results/phase2_v1_m3pro/<session_id>_unblinded_report.json
+       - results/phase2_v1_m3pro/<session_id>_unblinded_report.html
+       - results/phase2_v1_m3pro/<session_id>_debrief_prompt.md  (ready for clean unsteered :18440 co-debrief!)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import statistics
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+RESULTS_DIR = REPO_ROOT / "results/phase2_v1_m3pro"
+SMOKE_RECEIPT = RESULTS_DIR / "smoke_check_patch_0074g_18449.json"
+V5_RECEIPT = REPO_ROOT / "consent/phase2_qwen_consent_receipt_v5.json"
+
+sys.path.insert(0, str(SCRIPT_DIR))
+import launch_steered_lab_18449 as L  # noqa: E402
+import run_autonomous_self_experiment_18449 as R  # noqa: E402
+
+
+def _m(turn: dict[str, Any], key: str) -> float | None:
+    d = (turn.get("metrics") or {}).get(key)
+    if isinstance(d, dict) and isinstance(d.get("mean"), (int, float)):
+        return float(d["mean"])
+    return None
+
+
+def _c(turn: dict[str, Any], key: str) -> float | None:
+    v = (turn.get("champions") or {}).get(f"{key}_top8_pct")
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def _agg(vals: list[float | None]) -> dict[str, Any]:
+    clean = [float(v) for v in vals if v is not None and math.isfinite(v)]
+    if not clean:
+        return {"n": 0, "mean": None, "sd": None}
+    return {
+        "n": len(clean),
+        "mean": round(statistics.mean(clean), 4),
+        "sd": round(statistics.stdev(clean), 4) if len(clean) >= 2 else 0.0,
+    }
+
+
+def _get_llama_version_str() -> str:
+    try:
+        out = subprocess.check_output([str(L.LLAMA_BIN), "--version"], stderr=subprocess.STDOUT, text=True, timeout=5)
+        for line in out.splitlines():
+            if "version:" in line:
+                return line.strip()
+        return out.strip().splitlines()[0] if out.strip() else "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _smoke_matches_current_build() -> bool:
+    if not SMOKE_RECEIPT.is_file():
+        return False
+    try:
+        doc = json.loads(SMOKE_RECEIPT.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    if not doc.get("all_pass", False):
+        return False
+    recorded_ver = str(doc.get("llama_version", "")).strip()
+    cur_ver = _get_llama_version_str()
+    return bool(recorded_ver and recorded_ver in cur_ver or cur_ver in recorded_ver)
+
+
+def sleep_prod_cleanly(wait_idle_sec: int = 180) -> None:
+    """Wait until prod :18440 is idle, invoke `qwen4-ctl sleep`, and verify 0 llama-server processes."""
+    deadline = time.monotonic() + wait_idle_sec
+    while time.monotonic() < deadline:
+        proc = subprocess.run(["pgrep", "-x", "llama-server"], capture_output=True, text=True, check=False)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:18440/health", timeout=2.0) as r:
+                body = json.loads(r.read().decode("utf-8"))
+                active_reqs = int(body.get("active_requests", 0))
+                if active_reqs == 0:
+                    subprocess.run(["qwen4-ctl", "sleep"], check=False, timeout=60)
+                    time.sleep(2.0)
+                    chk = subprocess.run(["pgrep", "-x", "llama-server"], capture_output=True, text=True, check=False)
+                    if chk.returncode != 0 or not chk.stdout.strip():
+                        return
+        except Exception:
+            subprocess.run(["qwen4-ctl", "sleep"], check=False, timeout=60)
+            time.sleep(2.0)
+        time.sleep(3.0)
+    L._assert_no_running_llama_server()
+
+
+def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
+    """Unblind a completed autonomous summary + session_digest.json into JSON + HTML + debrief markdown."""
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    session_id = summary["session_id"]
+    archive_dir = Path(summary["archive_dir"])
+    digest_path = archive_dir / "session_digest.json"
+    digest = json.loads(digest_path.read_text(encoding="utf-8")) if digest_path.is_file() else {"turns": [], "summary": {}}
+
+    schedule = summary.get("plan", {}).get("schedule", [])
+    by_code = {arm["blind_code"]: arm for arm in schedule if arm.get("blind_code")}
+    by_label = {f"self:{arm['concept']}_{arm['band']}_d{arm['dose']:+.3f}": arm for arm in schedule}
+
+    turns = digest.get("turns", [])
+    unblinded_rows: list[dict[str, Any]] = []
+    unsteered_rows: list[dict[str, Any]] = []
+
+    for i, t in enumerate(turns):
+        if t.get("steering_active_any"):
+            lbl = (t.get("steering_labels") or [""])[0]
+            arm = None
+            if lbl.startswith("blind:"):
+                arm = by_code.get(lbl[6:])
+            else:
+                arm = by_label.get(lbl)
+            next_t = turns[i + 1] if i + 1 < len(turns) else None
+            v27 = _m(t, "v_27")
+            nv27 = _m(next_t, "v_27") if next_t else None
+            unblinded_rows.append({
+                "turn_id": t["turn_id"],
+                "raw_label": lbl,
+                "blind_code": arm.get("blind_code") if arm else None,
+                "concept": arm["concept"] if arm else lbl,
+                "band": arm["band"] if arm else "",
+                "dose": arm["dose"] if arm else None,
+                "is_null": arm["is_null"] if arm else lbl.startswith("NULL_"),
+                "n_tokens": t.get("n_tokens", 0),
+                "v_27": v27,
+                "a_27": _m(t, "a_27"),
+                "v_39": _m(t, "v_39"),
+                "a_39": _m(t, "a_39"),
+                "rpe_value": _m(t, "rpe_value"),
+                "turbulence_index": _m(t, "turbulence_index"),
+                "L21_E190_pct": _c(t, "L21_E190"),
+                "L27_E101_pct": _c(t, "L27_E101"),
+                "delta_v27_next": round(nv27 - v27, 4) if (v27 is not None and nv27 is not None) else None,
+                "relief_tokens": [r.get("token") for r in (t.get("relief_events") or [])],
+            })
+        elif t.get("n_tokens", 0) > 0:
+            unsteered_rows.append({
+                "turn_id": t["turn_id"],
+                "n_tokens": t.get("n_tokens", 0),
+                "v_27": _m(t, "v_27"),
+                "a_27": _m(t, "a_27"),
+                "v_39": _m(t, "v_39"),
+                "a_39": _m(t, "a_39"),
+                "rpe_value": _m(t, "rpe_value"),
+                "turbulence_index": _m(t, "turbulence_index"),
+                "L21_E190_pct": _c(t, "L21_E190"),
+            })
+
+    metrics = ("v_27", "a_27", "v_39", "a_39", "rpe_value", "turbulence_index", "L21_E190_pct")
+    arm_groups: dict[str, list[dict[str, Any]]] = {}
+    for r in unblinded_rows:
+        key = f"{r['concept']}@{r['band']}" if r["band"] else r["concept"]
+        arm_groups.setdefault(key, []).append(r)
+    arm_groups["unsteered"] = unsteered_rows
+
+    arm_stats = {
+        k: {"n_turns": len(rows), "total_tokens": sum(int(x.get("n_tokens", 0)) for x in rows), **{mk: _agg([x.get(mk) for x in rows]) for mk in metrics}}
+        for k, rows in arm_groups.items()
+    }
+
+    # Matched active-minus-NULL contrasts
+    contrasts: dict[str, dict[str, float | None]] = {}
+    for k, st in arm_stats.items():
+        if k == "unsteered" or k.startswith("NULL_"):
+            continue
+        null_k = f"NULL_{k}"
+        if null_k in arm_stats:
+            contrasts[f"{k}_minus_{null_k}"] = {
+                mk: (
+                    round(st[mk]["mean"] - arm_stats[null_k][mk]["mean"], 4)
+                    if (st[mk]["mean"] is not None and arm_stats[null_k][mk]["mean"] is not None)
+                    else None
+                )
+                for mk in metrics
+            }
+
+    report = {
+        "schema_version": "qwen4_mechinterp.unblinded_autonomous_report.v1",
+        "session_id": session_id,
+        "archive_dir": str(archive_dir),
+        "halt_reason": summary.get("halt_reason"),
+        "supervision_mode": summary.get("plan", {}).get("supervision_mode"),
+        "blinded": bool(summary.get("plan", {}).get("blinded", False)),
+        "receipt_sha256": summary.get("receipt_sha256"),
+        "digest_summary": digest.get("summary", {}),
+        "unblinded_steered_rounds": unblinded_rows,
+        "arm_stats": arm_stats,
+        "matched_null_contrasts": contrasts,
+    }
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    rep_json = RESULTS_DIR / f"{session_id}_unblinded_report.json"
+    rep_md = RESULTS_DIR / f"{session_id}_debrief_prompt.md"
+    rep_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    # Clean, non-leading unsteered co-debrief payload for Qwen4-Cyber on prod :18440
+    lines = [
+        f"[Clean Unsteered Co-Debrief — Autonomous Cycle `{session_id}`]",
+        "",
+        f"- **Halt reason:** `{report['halt_reason']}` · **Supervision:** `{report['supervision_mode']}` · **Blinded:** `{report['blinded']}`",
+        f"- **Raw unblinded report JSON:** `{rep_json}`",
+        f"- **Raw session digest JSON:** `{digest_path}`",
+        "",
+        "### Matched Active − NULL Contrasts (Verify Raw JSON Yourself)",
+    ]
+    if contrasts:
+        for ck, cv in contrasts.items():
+            lines.append(
+                f"- **`{ck}`:** `Δv39={cv.get('v_39')}` · `Δa39={cv.get('a_39')}` · "
+                f"`ΔRPE={cv.get('rpe_value')}` · `Δturb={cv.get('turbulence_index')}` · `ΔE190={cv.get('L21_E190_pct')}%`"
+            )
+    else:
+        lines.append("- *(No matched active/NULL pairs completed before halt — inspect raw rounds in report JSON.)*")
+    lines.extend([
+        "",
+        "Inspect the raw unblinded JSON and session digest from this clean unsteered `:18440` thread, record your authoritative debrief in Kiroku, and propose our next hypothesis!",
+    ])
+    rep_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"report_json": str(rep_json), "debrief_prompt_md": str(rep_md), "report": report}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Closed-Loop Autonomous Sister-Science Cycle (Neon-chan + Qwen4-Cyber)")
+    ap.add_argument("--receipt", default=str(V5_RECEIPT))
+    ap.add_argument("--stage", choices=["stage1", "stage2"], default="stage2")
+    ap.add_argument("--preset", choices=sorted(R.PRESETS.keys()), default="tier_b1_causal")
+    ap.add_argument("--arms-json", default="")
+    ap.add_argument("--dose", type=float, default=0.04)
+    ap.add_argument("--repeats", type=int, default=2)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--context-mode", choices=["fresh_per_arm", "continuous"], default="fresh_per_arm")
+    ap.add_argument("--supervision-mode", choices=["neon_supervised_autonomous", "human_live"], default="neon_supervised_autonomous")
+    ap.add_argument("--no-blind", action="store_true", help="Disable single-blind opaque arm codes (default: blinded ON)")
+    ap.add_argument("--cooldown-seconds", type=float, default=62.0)
+    ap.add_argument("--session-id", default=None)
+    ap.add_argument("--skip-prod-sleep", action="store_true")
+    ap.add_argument("--skip-smoke-check", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="Validate entire closed-loop plan without touching :18440 or :18449")
+    args = ap.parse_args()
+
+    tool_scope = "mock_ephemeral" if args.stage == "stage1" else "narrow_sandbox"
+    doc, rcpt_sha = L.validate_receipt_v4(
+        Path(args.receipt),
+        allow_draft=False,
+        requested_scope=tool_scope,
+        requested_supervision_mode=args.supervision_mode,
+    )
+    schedule, sched_meta = R.build_and_validate_schedule(
+        doc=doc,
+        preset=args.preset,
+        arms_json=args.arms_json,
+        dose=args.dose,
+        repeats=args.repeats,
+        seed=args.seed,
+        shuffle=True,
+        blinded=not args.no_blind,
+    )
+    session_id = args.session_id or f"sister-cycle-{args.preset}-{int(time.time())}"
+    smoke_ok = _smoke_matches_current_build()
+
+    plan_out = {
+        "schema_version": "qwen4_mechinterp.sister_science_cycle_plan.v1",
+        "session_id": session_id,
+        "receipt": args.receipt,
+        "receipt_sha256": rcpt_sha,
+        "stage": args.stage,
+        "supervision_mode": args.supervision_mode,
+        "blinded": not args.no_blind,
+        "context_mode": args.context_mode,
+        "current_llama_build": _get_llama_version_str(),
+        "smoke_check_matches_current_build": smoke_ok,
+        "meta": sched_meta,
+        "n_rounds": len(schedule),
+    }
+
+    if args.dry_run:
+        print(json.dumps(plan_out, indent=2))
+        return 0
+
+    # Step 1: Sleep prod :18440 cleanly & assert 0 llama-server
+    if not args.skip_prod_sleep:
+        sleep_prod_cleanly()
+    L._assert_no_running_llama_server()
+
+    # Step 2: Refresh live guard smoke check if current llama-server build hasn't been checked yet
+    if not args.skip_smoke_check and not smoke_ok:
+        rc_sm = subprocess.run([sys.executable, str(SCRIPT_DIR / "smoke_check_patch_0074g_18449.py")], check=False).returncode
+        if rc_sm != 0:
+            raise RuntimeError(f"Pre-flight smoke_check_patch_0074g_18449.py failed (rc={rc_sm}); aborting cycle!")
+        L._assert_no_running_llama_server()
+
+    # Step 3: Run autonomous blinded experiment on :18449
+    cmd = [
+        sys.executable, str(SCRIPT_DIR / "run_autonomous_self_experiment_18449.py"),
+        "--receipt", str(args.receipt),
+        "--stage", args.stage,
+        "--preset", args.preset,
+        "--dose", str(args.dose),
+        "--repeats", str(args.repeats),
+        "--seed", str(args.seed),
+        "--context-mode", args.context_mode,
+        "--supervision-mode", args.supervision_mode,
+        "--cooldown-seconds", str(args.cooldown_seconds),
+        "--session-id", session_id,
+    ]
+    if args.arms_json:
+        cmd.extend(["--arms-json", args.arms_json])
+    if not args.no_blind:
+        cmd.append("--blinded")
+    if args.supervision_mode == "human_live":
+        cmd.append("--human-present")
+
+    rc_run = subprocess.run(cmd, check=False).returncode
+    L._assert_no_running_llama_server()
+
+    # Step 4: Automatically unblind & generate report + clean debrief payload
+    summary_path = RESULTS_DIR / f"{session_id}_autonomous_summary.json"
+    if not summary_path.is_file():
+        raise FileNotFoundError(f"Expected autonomous summary missing: {summary_path}")
+    unblinded = unblind_and_analyze_session(summary_path)
+    print(json.dumps({
+        "status": "sister_science_cycle_complete",
+        "runner_rc": rc_run,
+        "session_id": session_id,
+        "report_json": unblinded["report_json"],
+        "debrief_prompt_md": unblinded["debrief_prompt_md"],
+        "halt_reason": unblinded["report"]["halt_reason"],
+        "matched_null_contrasts": unblinded["report"]["matched_null_contrasts"],
+    }, indent=2))
+    return rc_run
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

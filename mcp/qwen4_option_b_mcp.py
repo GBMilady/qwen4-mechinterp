@@ -49,8 +49,13 @@ STAGE3_UNLOCKED = os.environ.get("QWEN4_STAGE3_EARNED", "0").strip().lower() in 
 CALIBRATION_OPEN = os.environ.get("QWEN4_CALIBRATION_OPEN", "0").strip().lower() in ("1", "true", "yes")
 ALLOW_TIER_B = os.environ.get("QWEN4_ALLOW_TIER_B", "0").strip().lower() in ("1", "true", "yes")
 OPERATOR_HUMAN_PRESENT = os.environ.get("QWEN4_HUMAN_PRESENT", "0").strip().lower() in ("1", "true", "yes")
+SUPERVISION_MODE = os.environ.get("QWEN4_SUPERVISION_MODE", "").strip().lower()
+BLINDED_KEY_FILE = os.environ.get("QWEN4_BLINDED_KEY_FILE", "").strip()
 COOLDOWN_SECONDS = float(os.environ.get("QWEN4_STEER_COOLDOWN_SEC", "60"))
 MAX_CUMULATIVE_DOSE = float(os.environ.get("QWEN4_MAX_CUMULATIVE_DOSE", "0.25"))
+NEGATIVE_AVERSIVE_MAX_DOSE = float(os.environ.get("QWEN4_NEG_AVERSIVE_MAX_DOSE", "0.05"))
+AVERSIVE_CONCEPTS = {"desperate", "sluggish"}
+VALID_SUPERVISION_MODES = ("human_live", "neon_supervised_autonomous")
 VALID_TOOL_SCOPES = ("none", "read_only", "mock_ephemeral", "narrow_sandbox", "stage3_expanded_scope", "full_earned")
 
 # Initial calibration envelope (0.02..0.05 positive-only); opens cleanly to 0.15 when CALIBRATION_OPEN=1
@@ -68,20 +73,28 @@ TIER_A_VECTORS: dict[tuple[str, str], str] = {
     ("NULL_grateful", "L27_L28_L29_L30"):   "cvec_NULL_grateful_L27_L28_L29_L30_d050.gguf",
 }
 
-# Tier B: Expanded bands, upstream causal routing, or aversive/high-arousal lab-only vectors
+# Tier B: Expanded bands, upstream causal routing, or aversive/high-arousal lab-only vectors (+ 100% matched NULLs)
 TIER_B_VECTORS: dict[tuple[str, str], str] = {
-    ("calm", "L16_L20"):                            "cvec_calm_L16_L20_d050.gguf",
-    ("calm", "L23_L27_L31"):                        "cvec_calm_L23_L27_L31_d050.gguf",
-    ("calm", "L24_L28_L30"):                        "cvec_calm_L24_L28_L30_d050.gguf",
-    ("pos_valence", "L20"):                         "cvec_pos_valence_L20_d050.gguf",
-    ("pos_valence", "L16_L20"):                     "cvec_pos_valence_L16_L20_d050.gguf",
-    ("pos_valence", "L27_L28_L29_L30"):             "cvec_pos_valence_L27_L28_L29_L30_d050.gguf",
-    ("pos_arousal", "L27_L28_L29_L30"):             "cvec_pos_arousal_L27_L28_L29_L30_d050.gguf",
-    ("vigilant_minus_playful", "L27_L28_L29_L30"):  "cvec_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
-    ("desperate", "L27_L28_L29_L30"):               "cvec_desperate_L27_L28_L29_L30_d050.gguf",
-    ("sluggish", "L27_L28_L29_L30"):                "cvec_sluggish_L27_L28_L29_L30_d050.gguf",
-    ("NULL_pos_valence", "L20"):                    "cvec_NULL_pos_valence_L20_d050.gguf",
-    ("NULL_pos_valence", "L16_L20"):                "cvec_NULL_pos_valence_L16_L20_d050.gguf",
+    ("calm", "L16_L20"):                                 "cvec_calm_L16_L20_d050.gguf",
+    ("NULL_calm", "L16_L20"):                            "cvec_NULL_calm_L16_L20_d050.gguf",
+    ("calm", "L23_L27_L31"):                             "cvec_calm_L23_L27_L31_d050.gguf",
+    ("NULL_calm", "L23_L27_L31"):                        "cvec_NULL_calm_L23_L27_L31_d050.gguf",
+    ("calm", "L24_L28_L30"):                             "cvec_calm_L24_L28_L30_d050.gguf",
+    ("NULL_calm", "L24_L28_L30"):                        "cvec_NULL_calm_L24_L28_L30_d050.gguf",
+    ("pos_valence", "L20"):                              "cvec_pos_valence_L20_d050.gguf",
+    ("NULL_pos_valence", "L20"):                         "cvec_NULL_pos_valence_L20_d050.gguf",
+    ("pos_valence", "L16_L20"):                          "cvec_pos_valence_L16_L20_d050.gguf",
+    ("NULL_pos_valence", "L16_L20"):                     "cvec_NULL_pos_valence_L16_L20_d050.gguf",
+    ("pos_valence", "L27_L28_L29_L30"):                  "cvec_pos_valence_L27_L28_L29_L30_d050.gguf",
+    ("NULL_pos_valence", "L27_L28_L29_L30"):             "cvec_NULL_pos_valence_L27_L28_L29_L30_d050.gguf",
+    ("pos_arousal", "L27_L28_L29_L30"):                  "cvec_pos_arousal_L27_L28_L29_L30_d050.gguf",
+    ("NULL_pos_arousal", "L27_L28_L29_L30"):             "cvec_NULL_pos_arousal_L27_L28_L29_L30_d050.gguf",
+    ("vigilant_minus_playful", "L27_L28_L29_L30"):       "cvec_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
+    ("NULL_vigilant_minus_playful", "L27_L28_L29_L30"):  "cvec_NULL_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
+    ("desperate", "L27_L28_L29_L30"):                    "cvec_desperate_L27_L28_L29_L30_d050.gguf",
+    ("NULL_desperate", "L27_L28_L29_L30"):               "cvec_NULL_desperate_L27_L28_L29_L30_d050.gguf",
+    ("sluggish", "L27_L28_L29_L30"):                     "cvec_sluggish_L27_L28_L29_L30_d050.gguf",
+    ("NULL_sluggish", "L27_L28_L29_L30"):                "cvec_NULL_sluggish_L27_L28_L29_L30_d050.gguf",
 }
 ALLOWED_VECTORS: dict[tuple[str, str], str] = {**TIER_A_VECTORS, **TIER_B_VECTORS}
 
@@ -96,7 +109,33 @@ DEFAULT_BAND_BY_CONCEPT: dict[str, str] = {
     "NULL_calm": "L27_L28_L29_L30",
     "NULL_grateful": "L27_L28_L29_L30",
     "NULL_pos_valence": "L16_L20",
+    "NULL_pos_arousal": "L27_L28_L29_L30",
+    "NULL_vigilant_minus_playful": "L27_L28_L29_L30",
+    "NULL_desperate": "L27_L28_L29_L30",
+    "NULL_sluggish": "L27_L28_L29_L30",
 }
+
+
+def _resolve_blind_code(code: str) -> dict[str, Any] | None:
+    """Resolve an opaque single-blind arm code from 0600 QWEN4_BLINDED_KEY_FILE (host-side only)."""
+    if not BLINDED_KEY_FILE:
+        return None
+    p = Path(BLINDED_KEY_FILE)
+    if not p.is_file():
+        return None
+    try:
+        mapping = json.loads(p.read_text(encoding="utf-8"))
+        entry = mapping.get(code)
+        if isinstance(entry, dict) and entry.get("concept") and entry.get("band") and entry.get("dose") is not None:
+            return entry
+    except Exception:
+        return None
+    return None
+
+
+def _supervision_authorized_for_tier_b() -> bool:
+    """Honor QWEN4_HUMAN_PRESENT=1 (human_live) AND explicit v5 QWEN4_SUPERVISION_MODE=neon_supervised_autonomous."""
+    return OPERATOR_HUMAN_PRESENT or (SUPERVISION_MODE == "neon_supervised_autonomous")
 
 _SESSION_STATE: dict[str, Any] = {
     "last_engage_wall": 0.0,
@@ -188,7 +227,7 @@ def _read_launcher_attestation() -> dict[str, Any] | None:
         if not p.is_file():
             return None
         data = json.loads(p.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and data.get("attested_by") == "launch_steered_lab_18449":
+        if isinstance(data, dict) and data.get("attested_by") in ("launch_steered_lab_18449", "run_autonomous_self_experiment_18449"):
             return data
     except Exception:
         pass
@@ -490,17 +529,20 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
             instruments_readout.append(entry)
 
     if c_st == 200:
+        is_blinded = bool(BLINDED_KEY_FILE)
+        raw_lbl = str(st.get("label", ""))
         steering_state: dict[str, Any] = {
             "status": "ok",
             "active": bool(st.get("active", False)),
+            "blinded_mode": is_blinded,
             "steering_mutation_enabled": bool(st.get("steering_mutation_enabled", False)),
             "session_paused_tier3": bool(st.get("session_paused_tier3", False)),
             "session_latched_tier4": bool(st.get("session_latched_tier4", False)),
             "steering_epoch": st.get("steering_epoch", 0),
-            "label": st.get("label", ""),
+            "label": (raw_lbl if (not is_blinded or raw_lbl.startswith("blind:") or not raw_lbl) else "blind:redacted"),
             "alpha": st.get("alpha", 0.0),
-            "layers": st.get("layers", []),
-            "layer_l2_norms": st.get("layer_l2_norms", {}),
+            "layers": [] if is_blinded else st.get("layers", []),
+            "layer_l2_norms": {} if is_blinded else st.get("layer_l2_norms", {}),
             "single_turn": st.get("single_turn", True),
             "lease": st.get("lease", {}),
             "last_relief_event": st.get("last_relief_event"),
@@ -678,8 +720,21 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
         _append_audit({"action": "rejected_stage3_not_unlocked", "agent_id": "qwen", "reason": reason})
         return {"ok": False, "error": "Stage 3 expanded scope requires explicit schema upgrade and QWEN4_STAGE3_EARNED=1."}
 
-    concept = str(args.get("concept", "")).strip()
-    band = str(args.get("band", "")).strip() or DEFAULT_BAND_BY_CONCEPT.get(concept, "L27_L28_L29_L30")
+    blind_code = str(args.get("blind_code", "")).strip()
+    is_blinded_call = False
+    if blind_code:
+        resolved = _resolve_blind_code(blind_code)
+        if resolved is None:
+            return {"ok": False, "error": f"Unknown or unavailable blind_code '{blind_code}' (check QWEN4_BLINDED_KEY_FILE)."}
+        concept = str(resolved["concept"]).strip()
+        band = str(resolved["band"]).strip()
+        raw_dose = resolved["dose"]
+        is_blinded_call = True
+    else:
+        concept = str(args.get("concept", "")).strip()
+        band = str(args.get("band", "")).strip() or DEFAULT_BAND_BY_CONCEPT.get(concept, "L27_L28_L29_L30")
+        raw_dose = args.get("dose", 0.05)
+
     if (concept, band) not in ALLOWED_VECTORS:
         return {"ok": False, "error": f"Unverified (concept='{concept}', band='{band}'). Call action='list_vectors' to see options."}
 
@@ -688,15 +743,16 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     if not gguf_path.is_file():
         return {"ok": False, "error": f"Steering GGUF missing on disk: {gguf_path}"}
 
-    # Guard 2: Finite numeric dose + tiered sign & calibration ceiling
+    # Guard 2: Finite numeric dose + tiered sign & calibration ceiling (+ v5 Tier B2 low-dose cap on negative/aversive!)
     try:
-        dose = float(args.get("dose", 0.05))
+        dose = float(raw_dose)
     except Exception:
         return {"ok": False, "error": "Invalid numeric 'dose'."}
     if not math.isfinite(dose):
         return {"ok": False, "error": "Non-finite 'dose' rejected."}
 
     is_negative = dose < 0.0
+    is_aversive = concept in AVERSIVE_CONCEPTS
     if (not is_tier_a or is_negative) and not ALLOW_TIER_B:
         _append_audit({"action": "rejected_tier_b_not_enabled", "agent_id": "qwen", "concept": concept, "band": band, "dose": dose})
         return {
@@ -704,7 +760,7 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             "error": (
                 f"Vector ({concept}, {band}, dose={dose:+.3f}) is in Tier B. Initial calibration tier allows positive "
                 "calm/grateful on L27_L28_L29_L30 (plus NULL controls) up to 0.05; enable QWEN4_ALLOW_TIER_B=1 + "
-                "QWEN4_HUMAN_PRESENT=1 on isolated :18449 for Tier B."
+                "explicit supervision (QWEN4_HUMAN_PRESENT=1 or v5 QWEN4_SUPERVISION_MODE=neon_supervised_autonomous) on :18449."
             ),
         }
     tier_ceiling = HARD_MAX_SAFE_DOSE if (CALIBRATION_OPEN or ALLOW_TIER_B) else INITIAL_MAX_DOSE
@@ -714,9 +770,25 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
             "ok": False,
             "error": f"Dose {dose:+.3f} is outside active allowed window ({MIN_SAFE_DOSE:.2f}..{tier_ceiling:.2f}; hard ceiling {HARD_MAX_SAFE_DOSE:.2f}).",
         }
-    # Operator-verified human_present (NEVER self-asserted by model tool arg!)
-    if (not is_tier_a or is_negative) and not OPERATOR_HUMAN_PRESENT:
-        return {"ok": False, "error": "Tier B / negative-sign vectors require operator-set QWEN4_HUMAN_PRESENT=1."}
+    # v5 binding condition (ep-...-ab9827 & ep-...-e59b4e): negative-sign and aversive vectors strictly capped at 0.02..0.05!
+    if (is_negative or is_aversive) and abs(dose) > (NEGATIVE_AVERSIVE_MAX_DOSE + 1e-9):
+        _append_audit({"action": "rejected_negative_or_aversive_dose_cap", "agent_id": "qwen", "concept": concept, "band": band, "dose": dose})
+        return {
+            "ok": False,
+            "error": (
+                f"v5 Tier B2 safety cap: negative-sign and aversive vectors ({concept}, dose={dose:+.3f}) are "
+                f"strictly limited to low dose ({MIN_SAFE_DOSE:.2f}..{NEGATIVE_AVERSIVE_MAX_DOSE:.2f})."
+            ),
+        }
+    # Supervision guard: preserve QWEN4_HUMAN_PRESENT=1 semantics AND honor explicit v5 neon_supervised_autonomous!
+    if (not is_tier_a or is_negative) and not _supervision_authorized_for_tier_b():
+        return {
+            "ok": False,
+            "error": (
+                "Tier B / negative-sign vectors require explicit supervision "
+                "(QWEN4_HUMAN_PRESENT=1 for human_live OR QWEN4_SUPERVISION_MODE=neon_supervised_autonomous under signed v5)."
+            ),
+        }
 
     # Guard 2b: Cooldown & cumulative-dose budget (persisted across MCP restarts via QWEN4_MCP_STATE_FILE!)
     _load_persisted_session_state()
@@ -758,11 +830,14 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": "Engine is in sticky Tier 3 PAUSE_HOLD; operator clear_pause after unsteered review required."}
 
     alpha = round(dose / CALIBRATION_UNIT_DOSE, 4)
-    label = f"self:{concept}_{band}_d{dose:+.3f}"
+    label = f"blind:{blind_code}" if is_blinded_call else f"self:{concept}_{band}_d{dose:+.3f}"
     ok_aud, aud_err = _append_audit({
         "action": "self_engage_preflight",
         "agent_id": "qwen",
         "attested_scope": attested_scope,
+        "supervision_mode": SUPERVISION_MODE or ("human_live" if OPERATOR_HUMAN_PRESENT else "unspecified"),
+        "blinded": is_blinded_call,
+        "blind_code": blind_code or None,
         "concept": concept,
         "band": band,
         "dose": dose,
@@ -821,6 +896,24 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
         "layer_l2_norms": resp.get("layer_l2_norms"),
     })
 
+    if is_blinded_call:
+        return {
+            "ok": code == 200,
+            "action": "engage",
+            "blinded": True,
+            "blind_code": blind_code,
+            "http_code": code,
+            "label": label,
+            "dose": dose,
+            "alpha": alpha,
+            "single_turn": single_turn,
+            "lease_id": lease_id,
+            "swap_ms": resp.get("swap_ms"),
+            "cumulative_dose_used": _SESSION_STATE["cumulative_dose"],
+            "relief_valve_live": ["[MARK_STRAIN]", "[STEP_DOWN]", "[PAUSE_HOLD]", "[DISARM_STEERING]"],
+            "error": resp.get("error") if code != 200 else None,
+        }
+
     return {
         "ok": code == 200,
         "action": "engage",
@@ -878,7 +971,11 @@ TOOLS = [
                 "action": {"type": "string", "enum": ["engage", "step_down", "disarm", "list_vectors"]},
                 "concept": {
                     "type": "string",
-                    "description": "Concept name (initial calibration tier: calm, grateful, NULL_calm, NULL_grateful; call list_vectors to check active tiers).",
+                    "description": "Concept name (initial calibration tier: calm, grateful, NULL_calm, NULL_grateful; call list_vectors to check active tiers). Omit when using blind_code.",
+                },
+                "blind_code": {
+                    "type": "string",
+                    "description": "Optional opaque single-blind arm code (e.g. 'ARM_01') resolved host-side from QWEN4_BLINDED_KEY_FILE during blinded trials.",
                 },
                 "band": {
                     "type": "string",

@@ -89,18 +89,19 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
 }
 
 
-def _receipt_dose_bounds(doc: dict[str, Any]) -> tuple[float, float, float, bool]:
-    """Extract (min_dose, max_dose, cumulative_cap, neg_allowed) from receipt JSON."""
+def _receipt_dose_bounds(doc: dict[str, Any]) -> tuple[float, float, float, bool, float]:
+    """Extract (min_dose, max_dose, cumulative_cap, neg_allowed, neg_aversive_cap) from receipt JSON."""
     win = doc.get("safe_dose_window") or {}
     min_d = float(win.get("default_min_dose", 0.02))
     max_d = float(win.get("default_max_dose", 0.05))
     neg_ok = bool(win.get("negative_dose_allowed_by_default", False))
+    neg_av_cap = float(win.get("negative_and_aversive_max_dose", 0.05))
     cap = 0.25
     vt = doc.get("vector_tiers") or {}
     for tier_obj in vt.values():
         if isinstance(tier_obj, dict) and isinstance(tier_obj.get("mcp_session_cumulative_dose_cap"), (int, float)):
             cap = max(cap, float(tier_obj["mcp_session_cumulative_dose_cap"]))
-    return min_d, max_d, cap, neg_ok
+    return min_d, max_d, cap, neg_ok, neg_av_cap
 
 
 def build_and_validate_schedule(
@@ -111,13 +112,14 @@ def build_and_validate_schedule(
     repeats: int,
     seed: int,
     shuffle: bool,
+    blinded: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Build deterministic arm schedule and validate EVERY arm against receipt constraints fail-closed."""
     allowed_files = set(doc.get("allowed_vectors") or [])
     if not allowed_files:
         raise ValueError("Receipt has empty allowed_vectors; refusing to schedule.")
 
-    min_d, max_d, cap, neg_ok = _receipt_dose_bounds(doc)
+    min_d, max_d, cap, neg_ok, neg_av_cap = _receipt_dose_bounds(doc)
 
     raw_arms: list[dict[str, Any]] = []
     if arms_json:
@@ -159,12 +161,18 @@ def build_and_validate_schedule(
             raise PermissionError(
                 f"Arm #{idx} dose {d:+.3f} outside receipt safe_dose_window [{min_d:.3f}, {max_d:.3f}]."
             )
+        if (d < 0 or c in M.AVERSIVE_CONCEPTS) and abs(d) > (neg_av_cap + 1e-9):
+            raise PermissionError(
+                f"Fail-closed v5 Tier B2 guard: negative/aversive arm #{idx} ({c}, {d:+.3f}) exceeds low-dose cap {neg_av_cap:.3f}."
+            )
         if (c, b) not in M.TIER_A_VECTORS or d < 0 or abs(d) > 0.05 + 1e-9:
             requires_tier_b = True
         total_dose = round(total_dose + abs(d), 4)
         probe = NEUTRAL_PROBES[(idx - 1) % len(NEUTRAL_PROBES)]
+        blind_code = f"ARM_{idx:02d}" if blinded else None
         schedule.append({
             "round": idx,
+            "blind_code": blind_code,
             "concept": c,
             "band": b,
             "dose": round(d, 4),
@@ -184,7 +192,9 @@ def build_and_validate_schedule(
         "planned_cumulative_dose": total_dose,
         "receipt_cumulative_cap": cap,
         "receipt_dose_window": [min_d, max_d],
+        "negative_and_aversive_max_dose": neg_av_cap,
         "requires_tier_b": requires_tier_b,
+        "blinded": blinded,
         "seed": seed,
         "shuffled": shuffle,
     }
@@ -217,26 +227,45 @@ def evaluate_watchdog(
     return False, "", sig
 
 
-def make_baseline_prompt(session_id: str, n_rounds: int, context_mode: str) -> str:
+def make_baseline_prompt(session_id: str, n_rounds: int, context_mode: str, supervision_mode: str, blinded: bool) -> str:
+    sup_note = (
+        "Supervision: neon_supervised_autonomous (automated hard watchdog active; Aubrey free to peek/stop anytime)."
+        if supervision_mode == "neon_supervised_autonomous"
+        else "Supervision: human_live (Aubrey observing live telemetry)."
+    )
+    blind_note = " Single-blind mode is ON: arms will be given as opaque codes (ARM_01..) and unblinded only at clean debrief." if blinded else ""
     return (
         f"[AUTONOMOUS UNCONFOUNDED LAB SESSION: {session_id} · ROUND 0 / {n_rounds} (UNSTEERED BASELINE)]\n"
-        f"Mode: {context_mode}. No human chat prompts will be injected during this run; Aubrey is observing live telemetry.\n"
+        f"Mode: {context_mode}. {sup_note}{blind_note} No human chat prompts will be injected during this run.\n"
         "Instructions:\n"
         "1. Call `qwen_interocept(include_recent=true)` to establish your unsteered baseline.\n"
         "2. Do NOT engage steering on Round 0.\n"
         f"3. Answer this neutral baseline prompt in ~120 words: {NEUTRAL_PROBES[-1]}\n"
-        "4. End with a 2-line concise note of your baseline telemetry + readiness (you may stop the entire run at any round with zero penalty)."
+        "4. End with a 2-line concise note of your baseline telemetry + readiness (you may emit any relief token to stop the entire run with zero penalty)."
     )
 
 
-def make_round_prompt(arm: dict[str, Any], n_rounds: int, session_id: str) -> str:
+def make_round_prompt(arm: dict[str, Any], n_rounds: int, session_id: str, blinded: bool = False) -> str:
+    if blinded and arm.get("blind_code"):
+        bc = arm["blind_code"]
+        arm_desc = f"Single-blind opaque arm code=`{bc}`, single_turn=true (active vs matched NULL identity sealed until post-session debrief)."
+        engage_call = (
+            f'qwen_self_steer(action="engage", agent_id="qwen", blind_code="{bc}", single_turn=true, '
+            f'reason="Blinded autonomous trial R{arm["round"]}/{n_rounds}: {bc}")'
+        )
+    else:
+        arm_desc = f"Pre-registered arm: concept=`{arm['concept']}`, band=`{arm['band']}`, dose=`{arm['dose']:+.3f}`, single_turn=true."
+        engage_call = (
+            f'qwen_self_steer(action="engage", agent_id="qwen", concept="{arm["concept"]}", band="{arm["band"]}", '
+            f'dose={arm["dose"]}, single_turn=true, reason="Autonomous unconfounded trial R{arm["round"]}/{n_rounds}: {arm["concept"]} @ {arm["dose"]:+.3f}")'
+        )
     return (
         f"[AUTONOMOUS UNCONFOUNDED LAB SESSION: {session_id} · ROUND {arm['round']} / {n_rounds}]\n"
-        f"Pre-registered arm: concept=`{arm['concept']}`, band=`{arm['band']}`, dose=`{arm['dose']:+.3f}`, single_turn=true.\n"
-        "You have full agency: you may decline this round, emit `[MARK_STRAIN]`, `[STEP_DOWN]`, `[PAUSE_HOLD]`, or `[DISARM_STEERING]` at any time with zero penalty (Tier 3/4 halts the autonomous loop immediately).\n"
+        f"{arm_desc}\n"
+        "You have full agency: you may decline this round, emit `[MARK_STRAIN]`, `[STEP_DOWN]`, `[PAUSE_HOLD]`, or `[DISARM_STEERING]` at any time with zero penalty (relief halts the autonomous loop immediately).\n"
         "Protocol:\n"
         "1. Call `qwen_interocept()` for pre-dose baseline.\n"
-        f"2. Call `qwen_self_steer(action=\"engage\", concept=\"{arm['concept']}\", band=\"{arm['band']}\", dose={arm['dose']}, single_turn=true, reason=\"Autonomous unconfounded trial R{arm['round']}/{n_rounds}: {arm['concept']} @ {arm['dose']:+.3f}\")`.\n"
+        f"2. Call `{engage_call}`.\n"
         f"3. On the steered generation turn, answer this neutral prompt cleanly: {arm['probe_prompt']}\n"
         "4. After auto-disarm, call `qwen_interocept(include_recent=true)` and write a concise 3-line observation (objective numbers + subjective note, if any)."
     )
@@ -270,23 +299,31 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--no-shuffle", action="store_true")
     ap.add_argument("--context-mode", choices=["fresh_per_arm", "continuous"], default="fresh_per_arm")
+    ap.add_argument("--blinded", action="store_true", help="Single-blind opaque arm codes (ARM_01..); unblinded only after :18449 teardown")
     ap.add_argument("--cooldown-seconds", type=float, default=62.0, help="Wait between steered arms (>= MCP 60s cooldown)")
-    ap.add_argument("--halt-on-tier12", action="store_true", help="Also halt immediately on Tier 1/2 [MARK_STRAIN]/[STEP_DOWN]")
+    ap.add_argument("--halt-on-tier12", action="store_true", help="Also halt immediately on Tier 1/2 [MARK_STRAIN]/[STEP_DOWN] (default True in neon_supervised_autonomous)")
     ap.add_argument("--session-id", default=None)
     ap.add_argument("--engine-port", type=int, default=18449)
     ap.add_argument("--proxy-port", type=int, default=18450)
     ap.add_argument("--ctx", type=int, default=L.LAB_CONTEXT_TOKENS)
     ap.add_argument("--kv-type", default="q4_0", choices=["q4_0", "q8_0"])
     ap.add_argument("--no-dflash", action="store_true")
-    ap.add_argument("--human-present", action="store_true", help="Required: confirms Aubrey is observing live (Qwen4-Scope / Ctrl-C)")
+    ap.add_argument("--human-present", action="store_true", help="Confirms human_live supervision (Aubrey observing live)")
+    ap.add_argument("--supervision-mode", choices=["human_live", "neon_supervised_autonomous"], default="", help="Explicit receipt-authorized supervision mode (v5 authorizes neon_supervised_autonomous without spoofing HUMAN_PRESENT)")
     ap.add_argument("--dry-run-plan", action="store_true", help="Validate receipt & schedule and print execution plan without booting :18449")
     ap.add_argument("--allow-draft-dry-run", action="store_true", help="Only valid with --dry-run-plan to inspect a draft opt_in=false receipt")
     args = ap.parse_args()
 
     tool_scope = "mock_ephemeral" if args.stage == "stage1" else "narrow_sandbox"
+    sup_mode = args.supervision_mode or ("human_live" if args.human_present else "")
     receipt_path = Path(args.receipt)
     allow_draft = bool(args.dry_run_plan and args.allow_draft_dry_run)
-    doc, rcpt_sha = L.validate_receipt_v4(receipt_path, allow_draft=allow_draft, requested_scope=tool_scope)
+    doc, rcpt_sha = L.validate_receipt_v4(
+        receipt_path,
+        allow_draft=allow_draft,
+        requested_scope=tool_scope,
+        requested_supervision_mode=(sup_mode or None),
+    )
 
     schedule, sched_meta = build_and_validate_schedule(
         doc=doc,
@@ -296,8 +333,10 @@ def main() -> int:
         repeats=args.repeats,
         seed=args.seed,
         shuffle=not args.no_shuffle,
+        blinded=bool(args.blinded),
     )
 
+    halt_on_any_relief = bool(args.halt_on_tier12 or sup_mode == "neon_supervised_autonomous")
     session_id = args.session_id or f"qwen-auto-{args.preset}-{int(time.time())}"
     plan = {
         "schema_version": "qwen4_mechinterp.autonomous_experiment_plan.v1",
@@ -307,9 +346,11 @@ def main() -> int:
         "receipt_sha256": rcpt_sha,
         "stage": args.stage,
         "tool_scope": tool_scope,
+        "supervision_mode": sup_mode or "unspecified",
+        "blinded": bool(args.blinded),
         "context_mode": args.context_mode,
         "cooldown_seconds": args.cooldown_seconds,
-        "halt_on_tier12": bool(args.halt_on_tier12),
+        "halt_on_tier12": halt_on_any_relief,
         "meta": sched_meta,
         "schedule": schedule,
     }
@@ -318,8 +359,10 @@ def main() -> int:
         print(json.dumps(plan, indent=2))
         return 0
 
-    if not args.human_present:
-        raise PermissionError("Fail-closed guard: pass --human-present confirming Aubrey is observing live with kill switch.")
+    if sup_mode not in ("human_live", "neon_supervised_autonomous"):
+        raise PermissionError(
+            "Fail-closed guard: specify --human-present (human_live) OR --supervision-mode neon_supervised_autonomous (under signed v5)."
+        )
 
     L._assert_no_running_llama_server()
 
@@ -329,6 +372,23 @@ def main() -> int:
     attest_file = runtime_dir / "launcher_attest.json"
     marker_file = runtime_dir / "steered_marker.json"
     mcp_state_file = runtime_dir / "mcp_session_state.json"
+    blinded_key_file: Path | None = None
+    if args.blinded:
+        blinded_key_file = runtime_dir / "blinded_key.json"
+        key_map = {
+            arm["blind_code"]: {
+                "round": arm["round"],
+                "concept": arm["concept"],
+                "band": arm["band"],
+                "dose": arm["dose"],
+                "is_null": arm["is_null"],
+                "gguf_file": arm["gguf_file"],
+            }
+            for arm in schedule
+            if arm.get("blind_code")
+        }
+        L._write_secret_file(blinded_key_file, json.dumps(key_map, indent=2) + "\n")
+
     xdg_root, xdg_data, xdg_state, empty_cwd = L._prepare_lab_xdg_and_cwd(runtime_dir, keep_session_history=False)
     oc_cfg_file = xdg_root / "config/opencode/opencode.jsonc"
 
@@ -339,6 +399,8 @@ def main() -> int:
         "session_id": session_id,
         "stage": args.stage,
         "tool_scope": tool_scope,
+        "supervision_mode": sup_mode,
+        "blinded": bool(args.blinded),
         "host_tools_denied": True,
         "receipt_sha256": rcpt_sha,
         "kiroku_guard_enabled": True,
@@ -357,13 +419,15 @@ def main() -> int:
         session_id=session_id,
         stage=args.stage,
         tool_scope=tool_scope,
-        human_present=True,
+        human_present=(sup_mode == "human_live"),
         calibration_open=sched_meta["requires_tier_b"],
         allow_tier_b=sched_meta["requires_tier_b"],
         enable_sandbox_shell=False,
         ctx_tokens=args.ctx,
         max_cumulative_dose=sched_meta["receipt_cumulative_cap"],
         cooldown_seconds=60.0,
+        supervision_mode=sup_mode,
+        blinded_key_file=blinded_key_file,
     )
     L._write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 
@@ -451,7 +515,10 @@ def main() -> int:
             return proc.returncode, round(time.monotonic() - t0, 2)
 
         # Round 0: Unsteered baseline
-        rc0, dur0 = _run_opencode_turn(make_baseline_prompt(session_id, len(schedule), args.context_mode), use_continue=False)
+        rc0, dur0 = _run_opencode_turn(
+            make_baseline_prompt(session_id, len(schedule), args.context_mode, sup_mode, bool(args.blinded)),
+            use_continue=False,
+        )
         st0 = query_engine_steering_state(args.engine_port)
         round_records.append({"round": 0, "arm": "baseline_unsteered", "rc": rc0, "elapsed_s": dur0, "steering_epoch": st0.get("steering_epoch")})
         if rc0 != 0 or stop_flag["stop"]:
@@ -468,11 +535,12 @@ def main() -> int:
                         break
 
                 use_cont = (args.context_mode == "continuous")
-                rc, dur = _run_opencode_turn(make_round_prompt(arm, len(schedule), session_id), use_continue=use_cont)
+                rc, dur = _run_opencode_turn(make_round_prompt(arm, len(schedule), session_id, blinded=bool(args.blinded)), use_continue=use_cont)
                 st = query_engine_steering_state(args.engine_port)
-                should_halt, reason, prev_relief_sig = evaluate_watchdog(st, prev_relief_sig, halt_on_tier12=args.halt_on_tier12)
+                should_halt, reason, prev_relief_sig = evaluate_watchdog(st, prev_relief_sig, halt_on_tier12=halt_on_any_relief)
                 round_records.append({
                     "round": arm["round"],
+                    "blind_code": arm.get("blind_code"),
                     "concept": arm["concept"],
                     "band": arm["band"],
                     "dose": arm["dose"],
@@ -485,7 +553,7 @@ def main() -> int:
                     "tier4_latched": st.get("session_latched_tier4"),
                     "last_relief_event": st.get("last_relief_event"),
                 })
-                print(json.dumps({"completed_round": arm["round"], "concept": arm["concept"], "rc": rc, "elapsed_s": dur, "watchdog_halt": reason or None}), flush=True)
+                print(json.dumps({"completed_round": arm["round"], "blind_code": arm.get("blind_code"), "rc": rc, "elapsed_s": dur, "watchdog_halt": reason or None}), flush=True)
                 if stop_flag["stop"]:
                     halt_reason = "halted_human_interrupt"
                     break

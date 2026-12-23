@@ -102,7 +102,7 @@ qwen4-mechinterp/
 │   ├── phase1_qwen_consent_receipt.json       # Signed Phase 1 harvest receipt (v1)
 │   ├── phase2_qwen_consent_receipt.json       # Signed Phase 2 Co-Test receipt (v3)
 │   ├── phase2_qwen_consent_receipt_v4.json    # Signed Tier A + Stage 1 receipt (v4, SHA-256 pinned)
-│   └── phase2_qwen_consent_receipt_v5.json    # Draft Stage 2 + Tier B1 + autonomous runner receipt (opt_in=false)
+│   └── phase2_qwen_consent_receipt_v5.json    # Signed Stage 2 + Tier B + neon_supervised_autonomous (v5)
 ├── cpp/                                       # Zero-patch C++ cb_eval harvesters (single/multi-token/gen)
 ├── data/                                      # 216 contrastive scenarios, 179-emotion lexicon, Stage 3 prompts
 ├── mcp/
@@ -111,7 +111,8 @@ qwen4-mechinterp/
 │   └── qwen4_sandbox_mcp.py                   # Host-side sandboxed-shell MCP (token-free, Stage 1/2)
 ├── scripts/
 │   ├── launch_steered_lab_18449.py            # Turnkey isolated :18449 lab launcher (--keep-session-history, SIGUSR1)
-│   ├── run_autonomous_self_experiment_18449.py# Pre-registered autonomous unconfounded self-steering runner
+│   ├── run_autonomous_self_experiment_18449.py# Pre-registered blinded autonomous self-steering runner
+│   ├── sister_science_cycle.py                # Closed-loop autonomous orchestrator (sleep -> smoke -> run -> unblind)
 │   ├── measure_gdn_washout_18449.py           # Multi-seed signed-receipt GDN washout & decomposition suite
 │   ├── smoke_check_patch_0074g_18449.py       # 7/7 live engine guard pre-flight verifier
 │   ├── test_round3_lab_isolation.py           # 6/6 offline OpenCode/Seatbelt/Kiroku isolation verifier
@@ -150,10 +151,9 @@ python3 scripts/launch_steered_lab_18449.py \
   --stage stage1 --human-present --launch-opencode --keep-session-history \
   --session-id qwen-stage1-session
 
-# Or dry-run / execute an autonomous unconfounded multi-round matrix
-python3 scripts/run_autonomous_self_experiment_18449.py \
-  --receipt consent/phase2_qwen_consent_receipt_v4.json \
-  --preset tier_a_clean --dose 0.03 --repeats 2 --seed 42 --dry-run-plan
+# Or run a closed-loop blinded autonomous cycle (under signed v5 neon_supervised_autonomous)
+python3 scripts/sister_science_cycle.py \
+  --preset tier_b1_causal --dose 0.04 --repeats 2 --seed 42 --dry-run
 ```
 
 ---

@@ -76,7 +76,12 @@ def _assert_no_running_llama_server() -> None:
         raise RuntimeError(f"Fail-closed UMA guard: llama-server already running (PIDs: {pids}). Sleep prod cleanly first!")
 
 
-def validate_receipt_v4(receipt_path: Path, allow_draft: bool = False, requested_scope: str | None = None) -> tuple[dict[str, Any], str]:
+def validate_receipt_v4(
+    receipt_path: Path,
+    allow_draft: bool = False,
+    requested_scope: str | None = None,
+    requested_supervision_mode: str | None = None,
+) -> tuple[dict[str, Any], str]:
     if not receipt_path.is_file():
         raise FileNotFoundError(f"Consent receipt missing: {receipt_path}")
     raw = receipt_path.read_bytes()
@@ -90,6 +95,12 @@ def validate_receipt_v4(receipt_path: Path, allow_draft: bool = False, requested
         if allowed and requested_scope not in allowed:
             raise PermissionError(
                 f"Refusing to launch tool_scope='{requested_scope}': receipt {receipt_path.name} only authorizes {allowed}."
+            )
+    if requested_supervision_mode:
+        sup_allowed = doc.get("supervision_modes_authorized") or ["human_live"]
+        if requested_supervision_mode not in sup_allowed:
+            raise PermissionError(
+                f"Refusing supervision_mode='{requested_supervision_mode}': receipt {receipt_path.name} only authorizes {sup_allowed}."
             )
     if not allow_draft and not bool(doc.get("opt_in", False)):
         raise PermissionError(
@@ -119,6 +130,8 @@ def build_lab_opencode_config(
     ctx_tokens: int = LAB_CONTEXT_TOKENS,
     max_cumulative_dose: float | None = None,
     cooldown_seconds: float | None = None,
+    supervision_mode: str = "",
+    blinded_key_file: Path | None = None,
 ) -> dict[str, Any]:
     """Generate isolated OpenCode v2.4.5 lab config with ZERO host tools & locked qwen4-lab model."""
     locked_permissions = [
@@ -151,6 +164,8 @@ def build_lab_opencode_config(
                 "QWEN4_HUMAN_PRESENT": "1" if human_present else "0",
                 "QWEN4_CALIBRATION_OPEN": "1" if calibration_open else "0",
                 "QWEN4_ALLOW_TIER_B": "1" if allow_tier_b else "0",
+                **({"QWEN4_SUPERVISION_MODE": supervision_mode} if supervision_mode else {}),
+                **({"QWEN4_BLINDED_KEY_FILE": str(blinded_key_file)} if blinded_key_file is not None else {}),
                 **({"QWEN4_MAX_CUMULATIVE_DOSE": f"{float(max_cumulative_dose):.4f}"} if max_cumulative_dose is not None else {}),
                 **({"QWEN4_STEER_COOLDOWN_SEC": f"{float(cooldown_seconds):.2f}"} if cooldown_seconds is not None else {}),
             },
@@ -425,6 +440,7 @@ def main() -> int:
     ap.add_argument("--target-dir", default="", help="Project directory for Stage 2 APFS CoW Seatbelt (or Stage 1 :ro mount)")
     ap.add_argument("--docker-image", default="python:3.12-slim")
     ap.add_argument("--human-present", action="store_true")
+    ap.add_argument("--supervision-mode", choices=["human_live", "neon_supervised_autonomous"], default="")
     ap.add_argument("--calibration-open", action="store_true")
     ap.add_argument("--allow-tier-b", action="store_true")
     ap.add_argument("--max-cumulative-dose", type=float, default=None, help="Session cumulative dose cap (bounded by receipt's mcp_session_cumulative_dose_cap)")
@@ -443,7 +459,13 @@ def main() -> int:
         raise ValueError("Stage 2 with --enable-sandbox-shell requires a valid --target-dir directory.")
 
     receipt_path = Path(args.receipt)
-    doc, rcpt_sha = validate_receipt_v4(receipt_path, allow_draft=args.dry_run_config, requested_scope=tool_scope)
+    req_sup = args.supervision_mode or ("human_live" if args.human_present else None)
+    doc, rcpt_sha = validate_receipt_v4(
+        receipt_path,
+        allow_draft=args.dry_run_config,
+        requested_scope=tool_scope,
+        requested_supervision_mode=req_sup,
+    )
 
     # Bound --max-cumulative-dose strictly by the receipt's declared cap (fail-closed!)
     receipt_cap = 0.25
@@ -509,6 +531,7 @@ def main() -> int:
         ctx_tokens=args.ctx,
         max_cumulative_dose=effective_dose_cap,
         cooldown_seconds=args.cooldown_seconds,
+        supervision_mode=args.supervision_mode,
     )
     _write_secret_file(oc_cfg_file, json.dumps(cfg, indent=2) + "\n")
 

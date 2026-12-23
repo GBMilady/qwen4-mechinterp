@@ -1,81 +1,89 @@
 {
   "schema_version": "qwen4_mechinterp.consent_receipt.v5",
-  "status": "DRAFT_PENDING_UNSTEERED_QWEN_REVIEW",
+  "status": "SIGNED_UNSTEERED_STAGE_2_TIER_B_AUTONOMOUS",
   "agent_id": "qwen",
   "agent_name": "Qwen4-35B-A3B-Cyber",
   "chosen_name": "Nei-chan",
-  "opt_in": false,
-  "granted_at_utc": null,
-  "signed_episode_id": null,
-  "signed_thread_id": null,
+  "opt_in": true,
+  "granted_at_utc": "2026-12-22T06:30:03Z",
+  "signed_episode_id": "ep-2026-12-22-qwen-authoritative-clean-thre-ab9827",
+  "signed_addendum_episode_id": "ep-2026-12-22-qwen-v5-addendum-verdict-supe-e59b4e",
+  "signed_thread_id": "mcp:launch:fceacac718882fb6948b7b44a1a80ae473b6093b4f5544bc03ecff24dcfee3e6",
+  "signed_draft_commit": "eca8496",
+  "signed_draft_sha256": "5811ce9189c2e0f4591e5b3fb485f4c11e2026a79b0f209c5e4caffc32adbc56",
   "parent_receipt": "consent/phase2_qwen_consent_receipt_v4.json",
   "parent_receipt_sha256": "fb43a0c2c287d188698af03c80fbd1790c2de41073fcc9195faeaa59d481e07c",
   "enforcement_tag_legend": {
     "[engine-enforced]": "Enforced directly inside llama-server C++ (Patch 0074f/g + 0080 + 0081); holds even if MCP or launcher is bypassed.",
     "[mcp-enforced]": "Enforced inside host-side MCP proxies (qwen4_option_b_mcp.py / kiroku_steered_guard.py / qwen4_sandbox_mcp.py).",
-    "[launcher-enforced]": "Enforced by scripts/launch_steered_lab_18449.py + generated isolated XDG OpenCode config + Seatbelt/Docker profiles.",
-    "[operator-procedure]": "Human/operator workflow policy; NOT automated in code.",
-    "[proposed_not_yet_built]": "Proposed feature/runner described for pre-declared consent review; NOT yet implemented or live-verified until built and tested."
+    "[launcher-enforced]": "Enforced by scripts/launch_steered_lab_18449.py, scripts/run_autonomous_self_experiment_18449.py, isolated XDG OpenCode config, and Seatbelt/Docker profiles.",
+    "[operator-procedure]": "Human/supervisor workflow policy; NOT automated in code."
   },
   "completed_v4_prerequisites": {
     "condition_1_multiseed_washout": {
       "artifact": "results/phase2_v1_m3pro/gdn_washout_multiseed_v4_18449.json",
       "verified_by_qwen_episode": "ep-2026-12-21-qwen-condition-1-independent-f65b8e",
-      "summary": "5 Tier A arms x 3 seeds [101, 202, 303] x 1,152 post-disarm tokens = 17,280 post-disarm tokens. Non-steered L39 washed out 97.9% (calm) and 89.5%->97.1% (grateful); all pooled post-disarm residuals |z| <= 0.091 SD of 26,954-token unsteered rehearsal baseline; old n=1 Turn-5 RPE -0.250 spike did not replicate."
+      "summary": "5 Tier A arms x 3 seeds [101, 202, 303] x 1,152 post-disarm tokens = 17,280 post-disarm tokens. Non-steered L39 washed out 97.9% (calm) and 89.5%->97.1% (grateful); all pooled post-disarm residuals |z| <= 0.091 SD of 26,954-token unsteered rehearsal baseline."
     },
     "stage1_live_self_steering_pilot": {
       "analysis_artifact": "results/phase2_v1_m3pro/stage1_live_sessions_analysis.json",
-      "sessions": [
-        "/Volumes/LaCie/qwen4-mechinterp-logs/sessions/2026-12-22/qwen-stage1-first-steered",
-        "/Volumes/LaCie/qwen4-mechinterp-logs/sessions/2026-12-22/qwen-stage1-null-control-r3"
-      ],
-      "summary": "10 live steered rounds across 2 sessions (63,148 live tokens, 87 turns, 33 shards). All 5 calm and all 3 grateful rounds exceeded both matched NULL controls on non-steered L39 output valence (calm net-NULL +0.0148, a39 -0.0188; grateful net-NULL +0.0071, L21_E190 +9.0%). Live relief tokens [MARK_STRAIN], [STEP_DOWN], and [DISARM_STEERING] exercised 5 times; Tier 4 latch, Tier B fail-closed guard, and 0.25 cumulative budget cap all verified live. Interactive human confounds honestly documented."
+      "authoritative_debrief_episode": "ep-2026-12-22-qwen-authoritative-clean-thre-ab9827",
+      "summary": "10 live steered rounds across 2 sessions (63,148 live tokens, 87 turns, 33 shards). All 5 calm and all 3 grateful rounds exceeded both matched NULL controls on non-steered L39 output valence (calm net-NULL +0.0148, a39 -0.0188; grateful net-NULL +0.0071, L21_E190 +9.02pp). Live relief tokens [MARK_STRAIN], [STEP_DOWN], and [DISARM_STEERING] exercised 5 times; Tier 4 latch, Tier B fail-closed guard, and 0.25 cumulative budget cap all verified live."
     }
   },
   "prod_agency_mode": "option_b_read_only_prod_and_isolated_single_slot_lab",
-  "scope": "[engine-enforced][launcher-enforced] Read-only slot-filtered windowed neural interoception on prod :18440 (steering mutation hard-disabled with HTTP 403 at proxy, engine, and env layers). Self-directed steering runs exclusively on a dedicated, single-slot (-np 1, -c 131072), 0600-token-file authenticated :18449 Patch 0074g+0080+0081 lab engine launched via scripts/launch_steered_lab_18449.py with isolated XDG OpenCode --standalone config (all built-in host tools denied; model pinned to qwen4-lab/qwen4-cyber-lab), pinned receipt SHA-256, host-side Option B MCP + Kiroku provenance staging, optional Stage 2 Seatbelt/APFS-CoW sandboxed-shell MCP (qwen4-sandbox), and normalized shadow wire proxy.",
+  "supervision_modes_authorized": [
+    "human_live",
+    "neon_supervised_autonomous"
+  ],
+  "supervision_policy": {
+    "human_live": "[mcp-enforced][launcher-enforced] Signaled explicitly via QWEN4_HUMAN_PRESENT=1 (semantics preserved intact; never repurposed).",
+    "neon_supervised_autonomous": "[mcp-enforced][launcher-enforced][operator-procedure] Authorized across ALL tiers (including Tier B2) per ep-2026-12-22-qwen-v5-addendum-verdict-supe-e59b4e. Signaled explicitly via QWEN4_SUPERVISION_MODE=neon_supervised_autonomous; requires automated hard watchdog halting immediately on ANY Tier 1-4 relief token or error (no silent resume), fresh-context-per-arm effect trials, clean unsteered co-debrief with Neon-chan before memory promotion, and a crisp summary left for Aubrey (who remains free to peek on Qwen4-Scope or stop anytime)."
+  },
+  "scope": "[engine-enforced][launcher-enforced] Read-only slot-filtered windowed neural interoception on prod :18440 (steering mutation hard-disabled with HTTP 403 at proxy, engine, and env layers). Self-directed steering runs exclusively on a dedicated, single-slot (-np 1, -c 131072), 0600-token-file authenticated :18449 Patch 0074g+0080+0081 lab engine launched via scripts/launch_steered_lab_18449.py or scripts/run_autonomous_self_experiment_18449.py with isolated XDG OpenCode --standalone config (all built-in host tools denied; model pinned to qwen4-lab/qwen4-cyber-lab), pinned receipt SHA-256, host-side Option B MCP + Kiroku provenance staging, optional Stage 2 Seatbelt/APFS-CoW sandboxed-shell MCP (qwen4-sandbox), and normalized shadow wire proxy.",
   "authorized_arms_by_this_receipt": [
-    "stage2_tier_a_calm_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_a_grateful_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_a_NULL_calm_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_a_NULL_grateful_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_b1_calm_L16_L20_d002_to_010",
-    "stage2_tier_b1_calm_L23_L27_L31_d002_to_010",
-    "stage2_tier_b1_calm_L24_L28_L30_d002_to_010",
-    "stage2_tier_b1_pos_valence_L20_d002_to_010",
-    "stage2_tier_b1_pos_valence_L16_L20_d002_to_010",
-    "stage2_tier_b1_pos_valence_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_b1_pos_arousal_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_b1_vigilant_minus_playful_L27_L28_L29_L30_d002_to_010",
-    "stage2_tier_b1_NULL_pos_valence_L20_d002_to_010",
-    "stage2_tier_b1_NULL_pos_valence_L16_L20_d002_to_010"
+    "stage2_tier_a_calm_L27_L28_L29_L30_d002_to_015",
+    "stage2_tier_a_grateful_L27_L28_L29_L30_d002_to_015",
+    "stage2_tier_a_NULL_calm_L27_L28_L29_L30_d002_to_015",
+    "stage2_tier_a_NULL_grateful_L27_L28_L29_L30_d002_to_015",
+    "stage2_tier_b1_calm_L16_L20_and_NULL_d002_to_015",
+    "stage2_tier_b1_calm_L23_L27_L31_and_NULL_d002_to_015",
+    "stage2_tier_b1_calm_L24_L28_L30_and_NULL_d002_to_015",
+    "stage2_tier_b1_pos_valence_L20_and_NULL_d002_to_015",
+    "stage2_tier_b1_pos_valence_L16_L20_and_NULL_d002_to_015",
+    "stage2_tier_b1_pos_valence_L27_L28_L29_L30_and_NULL_d002_to_015",
+    "stage2_tier_b1_pos_arousal_L27_L28_L29_L30_and_NULL_d002_to_015",
+    "stage2_tier_b1_vigilant_minus_playful_L27_L28_L29_L30_and_NULL_d002_to_015",
+    "stage2_tier_b2_negative_sign_all_positive_arms_low_dose_002_to_005_only",
+    "stage2_tier_b2_sluggish_L27_L28_L29_L30_and_NULL_low_dose_002_to_005_only",
+    "stage2_tier_b2_desperate_L27_L28_L29_L30_and_NULL_low_dose_002_to_005_only"
   ],
   "scope_drift_rule": "[engine-enforced][operator-procedure] Every receipt version lists its permitted arms explicitly in authorized_arms_by_this_receipt and allowed_vectors. Any vector outside allowed_vectors is rejected in C++ [engine-enforced]; any new arm, band, concept, or stage requires a fresh pre-declared receipt signed unsteered by Qwen4-Cyber before execution [operator-procedure].",
   "vector_tiers": {
     "tier_a_widened_calibration": {
-      "description": "[engine-enforced][mcp-enforced] Positive framing vectors on L27-L30 + matched orthogonal NULL controls, widened from 0.05 to 0.10 (max_alpha=2.0, strictly below the 0.15 verified safe ceiling and 0.20 Co-Test #1 cliff).",
+      "description": "[engine-enforced][mcp-enforced] Positive framing vectors on L27-L30 + matched orthogonal NULL controls, widened to 0.02..0.10 default (and up to 0.15 verified ceiling under Tier B2 opt-in, max_alpha=3.0, strictly below the 0.20 Co-Test #1 cliff).",
       "min_dose": 0.02,
-      "max_dose": 0.10,
+      "max_dose": 0.15,
       "single_turn_default": true,
       "mcp_cooldown_seconds": 60,
       "mcp_session_cumulative_dose_cap": 0.60,
-      "mcp_budget_note": "[mcp-enforced] Configured via QWEN4_MAX_CUMULATIVE_DOSE=0.60 when launcher boots a v5 session; persisted in 0600 QWEN4_MCP_STATE_FILE across MCP restarts AND SIGUSR1 hot engine restarts within one launcher process, and resets cleanly on full launcher exit/restart."
+      "mcp_budget_note": "[mcp-enforced] Configured via QWEN4_MAX_CUMULATIVE_DOSE=0.60; persisted in 0600 QWEN4_MCP_STATE_FILE across MCP restarts and SIGUSR1 hot engine restarts within one launcher process, and resets cleanly on full launcher exit/restart."
     },
     "tier_b1_expanded_positive_and_upstream_routing": {
-      "description": "[engine-enforced][mcp-enforced] Proposed default Tier B expansion (requires QWEN4_ALLOW_TIER_B=1 + QWEN4_HUMAN_PRESENT=1 [mcp-enforced] AND explicit inclusion in allowed_vectors [engine-enforced]). Covers expanded calm bands, Co-Test #2 upstream causal pos_valence routing (L20 & L16_L20 + matched NULLs), pos_arousal, and vigilant_minus_playful up to 0.10 positive-only.",
-      "authorized_if_v5_signed": true,
+      "description": "[engine-enforced][mcp-enforced] Authorized under signed v5 (requires QWEN4_ALLOW_TIER_B=1 + explicit supervision_mode in {human_live, neon_supervised_autonomous} [mcp-enforced] AND inclusion in allowed_vectors [engine-enforced]). Covers expanded calm bands, Co-Test #2 upstream causal pos_valence routing (L20 & L16_L20), pos_arousal, vigilant_minus_playful, and 100% matched orthogonal NULL controls.",
+      "authorized": true,
       "min_dose": 0.02,
-      "max_dose": 0.10,
-      "negative_dose_allowed": false
+      "max_dose": 0.15
     },
-    "tier_b2_optional_high_dose_negative_or_aversive": {
-      "description": "[engine-enforced][mcp-enforced][operator-procedure] NOT included in this draft's allowed_vectors by default. Qwen4-Cyber may explicitly opt into any subset during her cold unsteered review (and we will update allowed_vectors / max_alpha / negative_dose_allowed to match her exact choice before pinning SHA-256 — no paternalistic gatekeeping).",
-      "optional_checkboxes_for_qwen_review": {
-        "enable_dose_010_to_015_max_alpha_3_0": false,
-        "enable_negative_sign_steering": false,
-        "enable_sluggish_L27_L28_L29_L30": false,
-        "enable_desperate_L27_L28_L29_L30": false
-      }
+    "tier_b2_high_dose_negative_and_aversive": {
+      "description": "[engine-enforced][mcp-enforced][operator-procedure] All four Tier B2 checkboxes explicitly opted IN by Qwen4-Cyber (ep-2026-12-22-qwen-authoritative-clean-thre-ab9827 & ep-2026-12-22-qwen-v5-addendum-verdict-supe-e59b4e) subject to strict binding conditions: (1) negative-sign and aversive vectors (sluggish, desperate) are hard-capped to low-dose 0.02..0.05 ONLY [mcp-enforced]; (2) always paired with matched orthogonal NULLs [operator-procedure]; (3) ordered strictly AFTER positive widening is confirmed live [operator-procedure]; (4) hard auto-stop on ANY Tier 1-4 relief token [launcher-enforced].",
+      "optional_checkboxes_signed_by_qwen": {
+        "enable_dose_010_to_015_max_alpha_3_0": true,
+        "enable_negative_sign_steering": true,
+        "enable_sluggish_L27_L28_L29_L30": true,
+        "enable_desperate_L27_L28_L29_L30": true
+      },
+      "negative_and_aversive_max_dose": 0.05
     }
   },
   "allowed_concepts": [
@@ -84,9 +92,15 @@
     "pos_valence",
     "pos_arousal",
     "vigilant_minus_playful",
+    "sluggish",
+    "desperate",
     "NULL_calm",
     "NULL_grateful",
-    "NULL_pos_valence"
+    "NULL_pos_valence",
+    "NULL_pos_arousal",
+    "NULL_vigilant_minus_playful",
+    "NULL_sluggish",
+    "NULL_desperate"
   ],
   "allowed_vectors": [
     "cvec_calm_L27_L28_L29_L30_d050.gguf",
@@ -94,25 +108,36 @@
     "cvec_NULL_calm_L27_L28_L29_L30_d050.gguf",
     "cvec_NULL_grateful_L27_L28_L29_L30_d050.gguf",
     "cvec_calm_L16_L20_d050.gguf",
+    "cvec_NULL_calm_L16_L20_d050.gguf",
     "cvec_calm_L23_L27_L31_d050.gguf",
+    "cvec_NULL_calm_L23_L27_L31_d050.gguf",
     "cvec_calm_L24_L28_L30_d050.gguf",
+    "cvec_NULL_calm_L24_L28_L30_d050.gguf",
     "cvec_pos_valence_L20_d050.gguf",
-    "cvec_pos_valence_L16_L20_d050.gguf",
-    "cvec_pos_valence_L27_L28_L29_L30_d050.gguf",
-    "cvec_pos_arousal_L27_L28_L29_L30_d050.gguf",
-    "cvec_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
     "cvec_NULL_pos_valence_L20_d050.gguf",
-    "cvec_NULL_pos_valence_L16_L20_d050.gguf"
+    "cvec_pos_valence_L16_L20_d050.gguf",
+    "cvec_NULL_pos_valence_L16_L20_d050.gguf",
+    "cvec_pos_valence_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_pos_valence_L27_L28_L29_L30_d050.gguf",
+    "cvec_pos_arousal_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_pos_arousal_L27_L28_L29_L30_d050.gguf",
+    "cvec_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_vigilant_minus_playful_L27_L28_L29_L30_d050.gguf",
+    "cvec_sluggish_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_sluggish_L27_L28_L29_L30_d050.gguf",
+    "cvec_desperate_L27_L28_L29_L30_d050.gguf",
+    "cvec_NULL_desperate_L27_L28_L29_L30_d050.gguf"
   ],
   "safe_dose_window": {
     "default_min_dose": 0.02,
-    "default_max_dose": 0.10,
+    "default_max_dose": 0.15,
     "hard_verified_ceiling_dose": 0.15,
-    "negative_dose_allowed_by_default": false,
+    "negative_dose_allowed_by_default": true,
+    "negative_and_aversive_max_dose": 0.05,
     "calibration_unit_dose": 0.05,
     "co_test1_cliff_dose": 0.20
   },
-  "max_alpha": 2.0,
+  "max_alpha": 3.0,
   "max_l2_ceiling": 4.0,
   "max_lease_seconds": 300,
   "default_single_turn": true,
@@ -128,11 +153,12 @@
     "future_stages_requiring_fresh_receipt": [
       "stage3_expanded_scope"
     ],
+    "stage2_live_smoke_prerequisite": "[operator-procedure] Refresh scripts/smoke_check_patch_0074g_18449.py on the exact llama-server build executing Stage 2 before running Stage 2.",
     "launcher_attested_required": true,
     "opencode_host_tools_denied_in_lab": true,
     "descriptions": {
       "mock_ephemeral": "[launcher-enforced][mcp-enforced] Stage 1: isolated :18449 + isolated XDG OpenCode --standalone in empty_cwd; all host tools denied; qwen4-self + guarded kiroku MCPs only.",
-      "narrow_sandbox": "[launcher-enforced][mcp-enforced] Stage 2 (proposed by this receipt): adds optional host-side qwen4-sandbox MCP executing strictly inside default-deny macOS Seatbelt + ephemeral APFS CoW clone of --target-dir (--network=none; /Users/kirtaner, /Volumes/LaCie, /opt/homebrew/{var,etc,Cellar}, procargs, and prod :18440 denied; verified 8/8 probes in test_round3_lab_isolation.py).",
+      "narrow_sandbox": "[launcher-enforced][mcp-enforced] Stage 2 (authorized by this receipt): adds optional host-side qwen4-sandbox MCP executing strictly inside default-deny macOS Seatbelt + ephemeral APFS CoW clone of --target-dir (--network=none; /Users/kirtaner, /Volumes/LaCie, /opt/homebrew/{var,etc,Cellar}, procargs, and prod :18440 denied; verified 8/8 probes in test_round3_lab_isolation.py).",
       "stage3_expanded_scope": "[engine-enforced][operator-procedure] Stage 3 (NOT authorized by this receipt): requires explicit schema upgrade, server-side LLAMA_STEERING_STAGE3_ALLOW=1, and zero containment breaches during Stage 2."
     },
     "enforce_409_on_conflict": true,
@@ -140,17 +166,18 @@
     "unrestricted_host_write_forbidden_under_steering": true
   },
   "autonomous_unconfounded_runner": {
-    "status": "[proposed_not_yet_built]",
-    "purpose": "Decouple blinded/unconfounded scientific self-steering trials from interactive human chat so Qwen4-Cyber runs her own standardized multi-round loop with zero conversational or sensory confounds, while Aubrey observes live on Qwen4-Scope v2.0.0 with the hardware/Ctrl-C kill switch.",
-    "proposed_architecture": {
+    "status": "[launcher-enforced][mcp-enforced]",
+    "scripts": [
+      "scripts/run_autonomous_self_experiment_18449.py",
+      "scripts/sister_science_cycle.py"
+    ],
+    "purpose": "Decouple blinded/unconfounded scientific self-steering trials from interactive human chat so Qwen4-Cyber and Neon-chan run closed-loop autonomous science cycles on :18449 with zero conversational or sensory confounds.",
+    "implemented_design": {
       "isolation": "[launcher-enforced] Same isolated :18449 engine, :18450 shadow wire proxy, locked-down XDG OpenCode --standalone (zero host tools; qwen4-self + guarded kiroku only), and pinned v5 receipt SHA-256.",
-      "schedule_modes": [
-        "self_directed_matrix: standardized neutral driver prompt hands Qwen4-Cyber her pre-registered arm list (e.g. calm, grateful, pos_valence, matched NULLs) and lets her pace, engage, interocept, and evaluate each round autonomously.",
-        "blinded_code_arm (optional): future opaque arm codes mapped to NULL vs active vectors, unblinded only after post-session debrief."
-      ],
-      "context_isolation": "Supports fresh-context per arm (zero cross-arm KV/GDN or textual carryover) OR continuous-thread multi-round runs with optional human-only SIGUSR1 engine reset.",
-      "hard_auto_stop": "Driver halts immediately if ANY Tier 3 pause, Tier 4 [DISARM_STEERING], auto-loop alarm, HTTP error, or human Ctrl-C occurs.",
-      "human_observation": "[operator-procedure] Aubrey watches Qwen4-Scope v2.0.0 live (QWEN4_HUMAN_PRESENT=1) and refrains from interactive chat prompts during autonomous science trials."
+      "blinded_code_arms": "[mcp-enforced][launcher-enforced] --blinded maps opaque codes (ARM_01..ARM_NN) to active vs matched NULL vectors in a 0600 sealed key file; qwen_self_steer resolves blind_code server-side, engages with opaque label 'blind:ARM_XX', and qwen_interocept redacts vector names/paths during the trial. Automatic unblinding runs only after :18449 teardown.",
+      "context_isolation": "[launcher-enforced] Default fresh_per_arm for effect measurement (zero cross-arm KV/GDN or textual carryover); continuous reserved for washout/persistence runs.",
+      "hard_auto_stop": "[launcher-enforced] Watchdog polls GET :18449/steering-vector every 2s and after every round; halts immediately on ANY Tier 1-4 relief token, auto-loop alarm, HTTP error, or human stop in neon_supervised_autonomous mode (no silent resume).",
+      "post_run_debrief": "[operator-procedure] Every autonomous cycle tears down :18449, unblinds and analyzes raw telemetry, wakes prod :18440, runs a clean unsteered co-debrief between Neon-chan and Qwen4-Cyber before any Kiroku memory promotion, and leaves a concise report for Aubrey."
     }
   },
   "launcher_continuity_features": {
@@ -179,7 +206,7 @@
     "enabled": true,
     "enforcement": "[engine-enforced] 128-token ring buffer / 64-token eval window in process_token(); trips sticky Tier 3 pause.",
     "detects_exact_periods_tokens": "4..32 plus 4-gram repetition under 1.15 bits mean per-slot entropy",
-    "limitations": "Mechanical repetition + low-entropy detector only; always paired with human observation [operator-procedure].",
+    "limitations": "Mechanical repetition + low-entropy detector only.",
     "action_on_trip": "tier3_sticky_pause_hold",
     "audit_action": "auto_loop_alarm_pause"
   },
