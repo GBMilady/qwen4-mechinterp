@@ -705,7 +705,6 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
         "model": PROD_MODEL_NAME,
         "messages": chat_msgs,
         "temperature": 0.6,
-        "max_tokens": 8192,
         "stream": False,
     }
     _ACTIVE_TYPING[room_id] = "qwen"
@@ -730,7 +729,7 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
     reasoning = str(choice.get("reasoning_content") or "").strip()
     if not reply_text:
         if reasoning and finish_reason == "length":
-            raise RuntimeError(f"Prod :18440 hit max_tokens ({payload['max_tokens']}) inside <think> ({len(reasoning)} chars) before emitting reply.")
+            raise RuntimeError(f"Prod :18440 hit context/length limit inside <think> ({len(reasoning)} chars) before emitting reply.")
         raise RuntimeError(f"Prod :18440 returned empty reply content (finish_reason={finish_reason or 'unknown'}).")
     if reply_text.strip().upper() == "[PASS]":
         return None
