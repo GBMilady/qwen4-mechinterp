@@ -208,8 +208,20 @@
   .comp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .comp-left { display: flex; align-items: center; gap: 10px; }
   .comp-left select { width: 116px; padding: 4px 6px; font-size: 10px; }
-  .chk { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-mid); cursor: pointer; letter-spacing: 0.04em; }
-  .chk input { width: auto; margin: 0; accent-color: var(--col-cyan); }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-mid); cursor: pointer; letter-spacing: 0.04em; user-select: none; }
+  .chk input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none;
+    width: 12px; height: 12px; padding: 0; margin: 0; flex-shrink: 0;
+    background: var(--bg-ctrl); border: 1px solid var(--border-hi); cursor: pointer;
+    position: relative;
+  }
+  .chk input[type="checkbox"]:checked {
+    background: var(--col-cyan); border-color: var(--col-cyan);
+  }
+  .chk input[type="checkbox"]:checked::after {
+    content: ""; position: absolute; left: 3px; top: 1px; width: 4px; height: 7px;
+    border: solid var(--inv-fg); border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
   .composer textarea { min-height: 58px; max-height: 160px; resize: vertical; font-family: var(--font-sans); font-size: 13px; }
 
   /* ── RIGHT RAIL: TELEMETRY / KIROKU / CLOSEOUT ── */
@@ -363,19 +375,11 @@
 
     <div id="tab-forward" class="tab-body">
       <div class="ev-sec">
-        <div class="ev-title"><span>SYNTHESIS &amp; HANDOFF</span></div>
+        <div class="ev-title"><span>HANDOFF TO LAB INBOX</span></div>
         <div class="fwd-box">
-          <div class="seg" id="fwd-author-seg" style="width:100%">
-            <button type="button" data-val="neon" class="active" style="flex:1">NEON-CHAN</button>
-            <button type="button" data-val="qwen" style="flex:1">NEI-CHAN</button>
-          </div>
-          <textarea id="fwd-synth" placeholder="Synthesis…"></textarea>
-          <textarea id="fwd-hyp" placeholder="Next hypothesis…"></textarea>
-          <div class="chk-row">
-            <label class="chk"><input id="fwd-kiroku" type="checkbox" checked/> KIROKU</label>
-            <label class="chk"><input id="fwd-inbox" type="checkbox" checked/> LAB INBOX</label>
-          </div>
-          <button id="btn-forward" class="btn green">FINALIZE</button>
+          <textarea id="fwd-synth" placeholder="Operator synthesis / verdict…"></textarea>
+          <textarea id="fwd-hyp" placeholder="Next pre-registered hypothesis…"></textarea>
+          <button id="btn-forward" class="btn green">FINALIZE &amp; FORWARD</button>
           <div id="fwd-status" class="empty" style="word-break:break-all;"></div>
         </div>
       </div>
@@ -389,13 +393,13 @@ let currentRoom = null;
 let currentReplayCmd = "";
 let discoveredItems = [];
 let postSpeaker = "aubrey";
-let fwdAuthor = "neon";
 let es = null;
 
 const $ = (id) => document.getElementById(id);
 
 function wireSeg(id, onChange) {
   const wrap = $(id);
+  if (!wrap) return;
   wrap.querySelectorAll("button").forEach((b) => {
     b.onclick = () => {
       wrap.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
@@ -405,7 +409,6 @@ function wireSeg(id, onChange) {
   });
 }
 wireSeg("post-mode-seg", (v) => { postSpeaker = v; });
-wireSeg("fwd-author-seg", (v) => { fwdAuthor = v; });
 
 function shortStatus(s) {
   if (s === "ESCALATED_HUMAN_REQUIRED") return { text: "HOLD", cls: "hold", tagCls: "tag-kill" };
@@ -812,26 +815,15 @@ $("btn-clear-esc").onclick = async () => {
 };
 $("btn-forward").onclick = async () => {
   if (!currentRoomId) return;
-  const doKiroku = $("fwd-kiroku").checked;
-  const doInbox = $("fwd-inbox").checked;
-  if (!doKiroku && !doInbox) return;
-  const payload = {
-    synthesis: $("fwd-synth").value,
-    next_hypothesis: $("fwd-hyp").value,
-    author_agent: fwdAuthor,
-    also_record_kiroku: doKiroku,
-  };
-  if (doInbox) {
-    const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/forward`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-    });
-    $("fwd-status").textContent = "FORWARDED" + (res.kiroku ? ` · ${res.kiroku.episode_id}` : "");
-  } else {
-    const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/kiroku-record`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-    });
-    $("fwd-status").textContent = `RECORDED · ${res.episode_id}`;
-  }
+  const res = await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/forward`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      synthesis: $("fwd-synth").value,
+      next_hypothesis: $("fwd-hyp").value,
+      also_record_kiroku: false,
+    }),
+  });
+  $("fwd-status").textContent = `FORWARDED · ${fmtShortTs(new Date().toISOString())}`;
   selectRoom(currentRoomId);
 };
 
