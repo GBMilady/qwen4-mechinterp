@@ -31,9 +31,11 @@ from pathlib import Path
 import numpy as np
 
 MAGIC = b"QW4T"
-VERSION = 2
+VERSION = 3
 NAME_STRIDE = 32
-PROJ_LAYERS = (10, 20, 27, 39)  # early, internal, hub, surface
+PROJ_LAYERS = (10, 20, 27, 39)  # early, internal, hub, surface (full 179-emotion + VA)
+EXTRA_VA_LAYERS = (18, 21, 31)  # Patch 0087 native mid-layer VA taps (VA-only, no 179-emo matrix)
+ALL_VA_LAYERS = PROJ_LAYERS + EXTRA_VA_LAYERS
 N_CHAMPIONS = 15
 
 
@@ -135,8 +137,8 @@ def main() -> int:
             f"({100.0 * len(nz) / n_embd:.2f}%), top5 dims={nz[:5].tolist()}"
         )
 
-    means_by_layer = {il: np.zeros((n_embd,), dtype=np.float32) for il in PROJ_LAYERS}
-    uneut_by_layer = {il: np.zeros((0, n_embd), dtype=np.float32) for il in PROJ_LAYERS}
+    means_by_layer = {il: np.zeros((n_embd,), dtype=np.float32) for il in ALL_VA_LAYERS}
+    uneut_by_layer = {il: np.zeros((0, n_embd), dtype=np.float32) for il in ALL_VA_LAYERS}
     champion_stats = np.tile(np.array([[0.0, 1.0]], dtype=np.float32), (N_CHAMPIONS, 1))
 
     hdir = Path(args.harvest_dir)
@@ -161,7 +163,7 @@ def main() -> int:
                 l179_va_by_emo[r["emotion"]].append(gi)
 
         l_last = np.memmap(hdir / "l_last.f16", dtype=np.float16, mode="r", shape=(N, L, HC, D))
-        for il in PROJ_LAYERS:
+        for il in ALL_VA_LAYERS:
             H_mean = np.array(l_last[:, il, :, :], dtype=np.float32).mean(axis=1)  # [N, D]
             tr_means = np.stack([H_mean[l179_tr_by_emo[e]].mean(axis=0) for e in all_179_emotions])
             grand = tr_means.mean(axis=0).astype(np.float32)
@@ -278,13 +280,22 @@ def main() -> int:
         f.write(rpe_weights.astype("<f4").tobytes())
         f.write(rpe_mu_sparse.astype("<f4").tobytes())
         f.write(rpe_sd_sparse.astype("<f4").tobytes())
+        # v3 extension (Patch 0087): native mid-layer VA taps for L18, L21, L31
+        f.write(struct.pack("<I", len(EXTRA_VA_LAYERS)))
+        for il in EXTRA_VA_LAYERS:
+            u_n = uneut_by_layer[il]
+            f.write(struct.pack("<IIf", int(il), int(u_n.shape[0]), float(mean_resid_norms[il])))
+            f.write(va_axes_v[il].astype("<f4").tobytes())
+            f.write(va_axes_a[il].astype("<f4").tobytes())
+            f.write(means_by_layer[il].astype("<f4").tobytes())
+            f.write(u_n.astype("<f4").tobytes())
 
     size_kb = out_path.stat().st_size / 1024.0
     print(
         f"[ok] Wrote {out_path} v{VERSION} ({size_kb:.1f} KiB) | n_embd={n_embd} n_emo={n_emotions} "
-        f"k_neut=(L10:{uneut_by_layer[10].shape[0]}, L20:{uneut_by_layer[20].shape[0]}, "
-        f"L27:{uneut_by_layer[27].shape[0]}, L39:{uneut_by_layer[39].shape[0]}) "
-        f"champs={N_CHAMPIONS} rpe=L{rpe_layer}({len(rpe_indices)} dims)"
+        f"k_neut=(L10:{uneut_by_layer[10].shape[0]}, L18:{uneut_by_layer[18].shape[0]}, L20:{uneut_by_layer[20].shape[0]}, "
+        f"L21:{uneut_by_layer[21].shape[0]}, L27:{uneut_by_layer[27].shape[0]}, L31:{uneut_by_layer[31].shape[0]}, L39:{uneut_by_layer[39].shape[0]}) "
+        f"champs={N_CHAMPIONS} rpe=L{rpe_layer}({len(rpe_indices)} dims) extra_va={list(EXTRA_VA_LAYERS)}"
     )
     return 0
 
