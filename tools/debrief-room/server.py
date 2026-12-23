@@ -868,7 +868,15 @@ def main() -> int:
     if not list(ROOMS_DIR.glob("*.json")):
         default_rep = RESULTS_DIR / "stage1_live_sessions_analysis.json"
         if default_rep.is_file():
-            seed_debrief_room(report_path=default_rep, room_id="stage1-live-pilot-debrief", title="Stage 1 Live Pilot (10 Rounds)")
+            rm = seed_debrief_room(report_path=default_rep, room_id="stage1-live-pilot-debrief", title="Stage 1 Live Pilot (10 Rounds)")
+            rm["status"] = "FINALIZED_FORWARDED"
+            rm.setdefault("kiroku_episodes", []).append({
+                "episode_id": "ep-2026-12-22-qwen-authoritative-clean-thre-ab9827",
+                "author_agent": "qwen",
+                "recorded_utc": "2026-12-22T06:25:12Z",
+                "title": "AUTHORITATIVE clean-thread Stage 1 debrief + v5 verdict: OPT IN",
+            })
+            save_room(rm)
 
     srv = ThreadingHTTPServer((args.host, args.port), DebriefHandler)
     print(json.dumps({

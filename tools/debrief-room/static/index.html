@@ -384,6 +384,7 @@ async function refreshStatus() {
     $("lbl-lab").textContent = st.lab_18449_active ? "ACTIVE (UMA HELD)" : "IDLE";
     $("dot-lab").className = "dot " + (st.lab_18449_active ? "kill" : "ok");
     $("btn-ask-qwen").disabled = !st.qwen_reply_safe_now;
+    $("btn-ask-qwen").title = st.qwen_reply_safe_now ? "Ask Nei-chan on unsteered prod :18440" : "Paused: isolated :18449 lab engine holds UMA";
   } catch {}
 }
 
@@ -438,7 +439,9 @@ function renderRoom(room) {
   const seal = $("room-seal");
   seal.textContent = room.status;
   seal.className = "seal" + (room.status === "ESCALATED_HUMAN_REQUIRED" ? " escalated" : room.status === "FINALIZED_FORWARDED" ? " forwarded" : "");
-  $("esc-banner").className = "esc-banner" + (room.status === "ESCALATED_HUMAN_REQUIRED" ? " show" : "");
+  const isEsc = room.status === "ESCALATED_HUMAN_REQUIRED";
+  $("esc-banner").className = "esc-banner" + (isEsc ? " show" : "");
+  $("btn-toggle-esc").style.display = isEsc ? "none" : "inline-block";
 
   const tx = $("transcript");
   tx.innerHTML = "";
