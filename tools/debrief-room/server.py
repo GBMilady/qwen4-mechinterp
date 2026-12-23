@@ -57,6 +57,7 @@ INBOX_DIR = Path(os.environ.get("QWEN4_DEBRIEF_INBOX_DIR", str(REPO_ROOT / "logs
 PROD_API_URL = os.environ.get("QWEN4_PROD_URL", "http://127.0.0.1:18440").rstrip("/")
 PROD_MODEL_NAME = os.environ.get("QWEN4_PROD_MODEL", "qwen4-cyber")
 KIROKU_BIN = Path(os.environ.get("KIROKU_BIN", str(Path.home() / "Kiroku/bin/kiroku")))
+AGY_BIN = Path(os.environ.get("AGY_BIN", str(Path.home() / ".local/bin/agy")))
 
 _ROOM_LOCK = threading.Lock()
 _SUBSCRIBERS: dict[str, list[queue.Queue[dict[str, Any]]]] = {}
@@ -135,6 +136,10 @@ def call_kiroku_mcp(tool_name: str, arguments: dict[str, Any], timeout: float = 
     return {"ok": False, "error": proc.stderr.strip()[:300] or "No JSON-RPC response from Kiroku MCP"}
 
 
+def _agy_available() -> bool:
+    return AGY_BIN.is_file() and os.access(AGY_BIN, os.X_OK)
+
+
 def _probe_prod_status() -> dict[str, Any]:
     lab_busy = _lab_18449_running()
     prod_state = "cold_or_idle"
@@ -149,6 +154,7 @@ def _probe_prod_status() -> dict[str, Any]:
         "prod_18440_status": prod_state,
         "qwen_reply_safe_now": not lab_busy,
         "kiroku_connected": _kiroku_available(),
+        "neon_connected": _agy_available(),
     }
 
 
@@ -510,6 +516,48 @@ def record_room_to_kiroku(
     return {"ok": True, **rec_meta}
 
 
+def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any]:
+    """Invoke Neon-chan live via `agy -p` with full bound evidence, telemetry, and 3-way transcript."""
+    if not _agy_available():
+        raise RuntimeError(f"Neon-chan CLI not found at {AGY_BIN}")
+    room = load_room(room_id)
+    if room is None:
+        raise FileNotFoundError(f"Unknown room '{room_id}'")
+    ev = room.get("evidence") or {}
+    tel = load_room_telemetry(room)
+    steered_brief = []
+    for run in tel.get("runs", []):
+        for t in run.get("turns", []):
+            if t.get("steered"):
+                steered_brief.append({
+                    "session": run["session_id"], "turn": t["turn_id"], "labels": t["labels"],
+                    "v27": t["v_27"], "v39": t["v_39"], "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
+                })
+    tx_lines = "\n".join(f"[{m['speaker'].upper()} @ {m['ts_utc']}]: {m['content']}" for m in room["messages"][-20:])
+    prompt = (
+        "You are Neon-chan inside the standalone 3-Way Lab Debrief Room alongside Aubrey (senpai) and Qwen4-Cyber (Nei-chan). "
+        "Reply concisely and rigorously in your own voice to the ongoing 3-way debrief below (do NOT run shell commands or edit files; just reply to the room). "
+        "Cite only verified numbers from the bound evidence/telemetry below.\n\n"
+        f"ROOM: {room['room_id']} ({room['status']})\n"
+        f"EVIDENCE:\n{json.dumps(ev, indent=2)[:2400]}\n\n"
+        f"STEERED TELEMETRY:\n{json.dumps(steered_brief[:16], indent=2)[:2000]}\n\n"
+        f"TRANSCRIPT:\n{tx_lines}\n"
+        + (f"\nPROMPT: {instruction.strip()}\n" if instruction.strip() else "\nReply to the room now:")
+    )
+    proc = subprocess.run(
+        [str(AGY_BIN), "--disable-slash-commands", "--effort", "low", "--output-format", "text", "--print-timeout", "90s", "-p", prompt],
+        capture_output=True,
+        text=True,
+        timeout=105,
+        check=False,
+    )
+    reply_text = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not reply_text:
+        err = (proc.stderr or proc.stdout or f"rc={proc.returncode}").strip()[:300]
+        raise RuntimeError(f"Neon-chan reply failed: {err}")
+    return append_message(room_id, "neon", reply_text, meta={"via": "agy_print"})
+
+
 def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any]:
     """Send room context + bound telemetry summary to unsteered prod :18440 (refuses if :18449 lab is active!)."""
     if _lab_18449_running():
@@ -805,6 +853,15 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "message": msg})
             except Exception as e:
                 self._send_json(409 if "UMA guard" in str(e) else 502, {"error": str(e)})
+            return
+
+        m_neon = re.fullmatch(r"/api/rooms/([^/]+)/ask-neon", path)
+        if m_neon:
+            try:
+                msg = ask_neon_live(m_neon.group(1), str(body.get("instruction", "")))
+                self._send_json(200, {"ok": True, "message": msg})
+            except Exception as e:
+                self._send_json(502, {"error": str(e)})
             return
 
         m_krec = re.fullmatch(r"/api/rooms/([^/]+)/kiroku-record", path)

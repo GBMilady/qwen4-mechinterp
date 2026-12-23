@@ -107,13 +107,35 @@
   .tag-kill { color: var(--col-kill); font-weight: 700; }
   .tag-ok   { color: var(--col-green); }
 
-  .new-box { padding: 8px 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; background: var(--bg-well); }
-  select, input, textarea {
+  .new-box { position: relative; padding: 8px 10px; border-top: 1px solid var(--border); background: var(--bg-well); }
+  .run-picker {
+    display: none; position: absolute; left: 10px; right: 10px; bottom: 42px; max-height: 260px; overflow-y: auto;
+    background: var(--bg-panel); border: 1px solid var(--border-hi); z-index: 40;
+  }
+  .run-picker.open { display: block; }
+  .run-opt {
+    display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left;
+    background: none; border: none; border-bottom: 1px solid var(--grid-dim); padding: 7px 9px;
+    color: var(--text-hi); font-family: var(--font-mono); font-size: 10.5px; cursor: pointer;
+  }
+  .run-opt:hover { background: var(--bg-hover); }
+  .run-opt small { color: var(--text-dim); font-size: 9.5px; }
+  .seg { display: inline-flex; border: 1px solid var(--border-hi); }
+  .seg button {
+    background: var(--bg-ctrl); color: var(--text-dim); border: none; border-right: 1px solid var(--border);
+    padding: 4px 8px; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    letter-spacing: 0.06em; cursor: pointer; text-transform: uppercase;
+  }
+  .seg button:last-child { border-right: none; }
+  .seg button.active { background: var(--inv-bg); color: var(--inv-fg); }
+  .btn.cyan:not(:disabled) { border-color: var(--col-cyan); color: var(--col-cyan); }
+  .btn.cyan:hover:not(:disabled) { background: rgba(24,236,255,0.12); }
+  input, textarea {
     width: 100%; background: var(--bg-ctrl); color: var(--text-hi);
     border: 1px solid var(--border); padding: 6px 8px;
     font-family: var(--font-mono); font-size: 11px; outline: none;
   }
-  select:focus, input:focus, textarea:focus { border-color: var(--col-cyan); }
+  input:focus, textarea:focus { border-color: var(--col-cyan); }
 
   .btn {
     background: var(--bg-ctrl); color: var(--text-hi);
@@ -264,8 +286,8 @@
     <div class="pane-hdr"><span>RUN THREADS</span><span id="room-cnt">0</span></div>
     <div id="room-list" class="list"></div>
     <div class="new-box">
-      <select id="report-select"><option value="">New run…</option></select>
-      <button id="btn-new-room" class="btn" title="Open run thread">+</button>
+      <div id="run-picker" class="run-picker"></div>
+      <button id="btn-new-room" class="btn" style="width:100%">+ OPEN RUN THREAD</button>
     </div>
   </aside>
 
@@ -276,6 +298,7 @@
         <span id="room-title" class="room-bar-title">—</span>
       </div>
       <div class="room-bar-actions">
+        <button id="btn-ask-neon" class="btn cyan">ASK NEON-CHAN</button>
         <button id="btn-ask-qwen" class="btn orchid">ASK NEI-CHAN</button>
         <button id="btn-toggle-esc" class="btn kill">HOLD</button>
       </div>
@@ -288,12 +311,12 @@
     <div class="composer">
       <div class="comp-row">
         <div class="comp-left">
-          <select id="speaker-sel">
-            <option value="aubrey">AUBREY</option>
-            <option value="neon">NEON-CHAN</option>
-            <option value="system">NOTE</option>
-          </select>
+          <div class="seg" id="post-mode-seg">
+            <button type="button" data-val="aubrey" class="active">AUBREY</button>
+            <button type="button" data-val="system">NOTE</button>
+          </div>
           <label class="chk"><input id="auto-ask-qwen" type="checkbox" checked/> AUTO-ASK NEI-CHAN</label>
+          <label class="chk"><input id="auto-ask-neon" type="checkbox"/> AUTO-ASK NEON-CHAN</label>
         </div>
         <button id="btn-send" class="btn primary">SEND ⌘↵</button>
       </div>
@@ -342,10 +365,10 @@
       <div class="ev-sec">
         <div class="ev-title"><span>SYNTHESIS &amp; HANDOFF</span></div>
         <div class="fwd-box">
-          <select id="fwd-author">
-            <option value="neon">AUTHOR · NEON-CHAN</option>
-            <option value="qwen">AUTHOR · NEI-CHAN</option>
-          </select>
+          <div class="seg" id="fwd-author-seg" style="width:100%">
+            <button type="button" data-val="neon" class="active" style="flex:1">NEON-CHAN</button>
+            <button type="button" data-val="qwen" style="flex:1">NEI-CHAN</button>
+          </div>
           <textarea id="fwd-synth" placeholder="Synthesis…"></textarea>
           <textarea id="fwd-hyp" placeholder="Next hypothesis…"></textarea>
           <div class="chk-row">
@@ -365,9 +388,24 @@ let currentRoomId = null;
 let currentRoom = null;
 let currentReplayCmd = "";
 let discoveredItems = [];
+let postSpeaker = "aubrey";
+let fwdAuthor = "neon";
 let es = null;
 
 const $ = (id) => document.getElementById(id);
+
+function wireSeg(id, onChange) {
+  const wrap = $(id);
+  wrap.querySelectorAll("button").forEach((b) => {
+    b.onclick = () => {
+      wrap.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      onChange(b.dataset.val);
+    };
+  });
+}
+wireSeg("post-mode-seg", (v) => { postSpeaker = v; });
+wireSeg("fwd-author-seg", (v) => { fwdAuthor = v; });
 
 function shortStatus(s) {
   if (s === "ESCALATED_HUMAN_REQUIRED") return { text: "HOLD", cls: "hold", tagCls: "tag-kill" };
@@ -434,6 +472,7 @@ async function refreshStatus() {
     $("btn-ask-qwen").title = st.qwen_reply_safe_now
       ? "Invite Nei-chan to reply on unsteered prod :18440"
       : "Paused while :18449 lab engine holds UMA";
+    $("btn-ask-neon").disabled = !st.neon_connected;
   } catch {}
 }
 
@@ -441,15 +480,33 @@ async function refreshReports() {
   try {
     const { reports } = await api("/api/reports");
     discoveredItems = reports || [];
-    const sel = $("report-select");
-    sel.innerHTML = '<option value="">New run…</option>';
-    discoveredItems.forEach((r, idx) => {
-      const opt = document.createElement("option");
-      opt.value = String(idx);
-      opt.textContent = r.session_id;
-      sel.appendChild(opt);
-    });
+    const picker = $("run-picker");
+    picker.innerHTML = "";
+    const blank = document.createElement("button");
+    blank.className = "run-opt";
+    blank.innerHTML = `<span>AD-HOC DEBRIEF</span><small>Unbound 3-way thread</small>`;
+    blank.onclick = () => openRunFromItem(null);
+    picker.appendChild(blank);
+    for (const r of discoveredItems) {
+      const btn = document.createElement("button");
+      btn.className = "run-opt";
+      btn.innerHTML = `<span>${r.session_id}</span><small>${r.kind.toUpperCase()} · ${r.halt_reason}</small>`;
+      btn.onclick = () => openRunFromItem(r);
+      picker.appendChild(btn);
+    }
   } catch {}
+}
+
+async function openRunFromItem(item) {
+  $("run-picker").classList.remove("open");
+  const body = item
+    ? { report_path: item.path || undefined, archive_dir: item.archive_dir || undefined, room_id: item.session_id, title: item.session_id }
+    : { title: "Ad-hoc Debrief" };
+  const room = await api("/api/rooms", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  await refreshRooms();
+  selectRoom(room.room_id);
 }
 
 async function refreshRooms() {
@@ -668,14 +725,31 @@ async function sendCurrent() {
   if (!currentRoomId) return;
   const content = $("msg-input").value.trim();
   if (!content) return;
-  const speaker = $("speaker-sel").value;
+  const speaker = postSpeaker;
   $("msg-input").value = "";
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/post`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ speaker, content }),
   });
-  if (speaker === "aubrey" && $("auto-ask-qwen").checked && !$("btn-ask-qwen").disabled) {
-    askQwen();
+  if (speaker === "aubrey") {
+    if ($("auto-ask-qwen").checked && !$("btn-ask-qwen").disabled) askQwen();
+    if ($("auto-ask-neon").checked && !$("btn-ask-neon").disabled) askNeon();
+  }
+}
+
+async function askNeon() {
+  if (!currentRoomId) return;
+  const btn = $("btn-ask-neon");
+  btn.disabled = true; btn.textContent = "THINKING…";
+  try {
+    await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/ask-neon`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+    });
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    btn.textContent = "ASK NEON-CHAN";
+    refreshStatus();
   }
 }
 
@@ -695,19 +769,13 @@ async function askQwen() {
   }
 }
 
-$("btn-new-room").onclick = async () => {
-  const idx = $("report-select").value;
-  let body = { title: "Ad-hoc Debrief" };
-  if (idx !== "" && discoveredItems[Number(idx)]) {
-    const item = discoveredItems[Number(idx)];
-    body = { report_path: item.path || undefined, archive_dir: item.archive_dir || undefined, room_id: item.session_id, title: item.session_id };
-  }
-  const room = await api("/api/rooms", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  await refreshRooms();
-  selectRoom(room.room_id);
+$("btn-new-room").onclick = (e) => {
+  e.stopPropagation();
+  $("run-picker").classList.toggle("open");
 };
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".new-box")) $("run-picker").classList.remove("open");
+});
 
 $("btn-copy-replay").onclick = () => {
   if (!currentReplayCmd) return;
@@ -727,6 +795,7 @@ $("msg-input").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); sendCurrent(); }
 });
 $("btn-ask-qwen").onclick = askQwen;
+$("btn-ask-neon").onclick = askNeon;
 $("btn-toggle-esc").onclick = async () => {
   if (!currentRoomId) return;
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/escalate`, {
@@ -749,7 +818,7 @@ $("btn-forward").onclick = async () => {
   const payload = {
     synthesis: $("fwd-synth").value,
     next_hypothesis: $("fwd-hyp").value,
-    author_agent: $("fwd-author").value,
+    author_agent: fwdAuthor,
     also_record_kiroku: doKiroku,
   };
   if (doInbox) {
