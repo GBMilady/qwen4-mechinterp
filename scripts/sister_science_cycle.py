@@ -244,7 +244,22 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
         "Inspect the raw unblinded JSON and session digest from this clean unsteered `:18440` thread, record your authoritative debrief in Kiroku, and propose our next hypothesis!",
     ])
     rep_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return {"report_json": str(rep_json), "debrief_prompt_md": str(rep_md), "report": report}
+
+    # Auto-seed standalone 3-Way Debrief Room (auto-escalating on any relief token or non-clean halt!)
+    room_info: dict[str, Any] = {}
+    debrief_srv = REPO_ROOT / "tools/debrief-room/server.py"
+    if debrief_srv.is_file():
+        try:
+            out_seed = subprocess.check_output(
+                [sys.executable, str(debrief_srv), "--seed-report", str(rep_json)],
+                text=True,
+                timeout=10,
+            )
+            room_info = json.loads(out_seed)
+        except Exception:
+            pass
+
+    return {"report_json": str(rep_json), "debrief_prompt_md": str(rep_md), "debrief_room": room_info, "report": report}
 
 
 def main() -> int:
