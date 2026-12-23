@@ -143,7 +143,10 @@ def main() -> int:
 
     hdir = Path(args.harvest_dir)
     ppath = Path(args.prompts)
-    if (hdir / "l_last.f16").exists() and (hdir / "manifest.json").exists() and ppath.exists():
+    missing = [str(p) for p in (hdir / "l_last.f16", hdir / "manifest.json", ppath) if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"Fail-closed basis export: required harvest inputs missing (refusing to emit zero means): {missing}")
+    if True:
         manifest = json.loads((hdir / "manifest.json").read_text(encoding="utf-8"))
         rows = [json.loads(ln) for ln in ppath.read_text(encoding="utf-8").splitlines() if ln.strip()]
         N = int(manifest["n_prompts"])
@@ -184,6 +187,8 @@ def main() -> int:
                     if e in atlas_l27
                 )
                 print(f"[verify] L27 held-out VA projection max_abs_err vs atlas = {max_err:.6f} (k_neut={u_neut.shape[0]})")
+                if max_err > 1e-3:
+                    raise RuntimeError(f"Fail-closed basis export: L27 atlas max_abs_err={max_err:.6f} exceeds 1e-3")
             else:
                 print(f"[proj]   L{il:02d} grand_mean & U_neut ready (k_neut={u_neut.shape[0]}, resid_norm={mean_resid_norms[il]:.2f})")
 
@@ -228,7 +233,7 @@ def main() -> int:
         off = i * NAME_STRIDE
         names_buf[off : off + len(enc)] = enc
 
-    # Header (64 bytes, backwards-identifying via version=2):
+    # Header (64 bytes, version=3; backwards-compatible header with appended extra VA layers L18/L21/L31):
     # magic[4], version, n_embd, n_emotions, layer_l10, layer_l27, k_neut_l10, k_neut_l27,
     # name_stride, n_champions, resid_norm_l10, resid_norm_l27,
     # v2 extension fields in former reserved[4]:

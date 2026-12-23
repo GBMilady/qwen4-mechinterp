@@ -69,7 +69,7 @@ def _parse_band_layers(band: str) -> tuple[int, int] | None:
 
 
 def classify_causal_eligibility(band: str, metric: str, span_type: str) -> dict[str, Any]:
-    """3x2 causal-eligibility lookup table: (prefill_pre_steer|direct_post_steer|autoregressive_indirect) x (fixed_span|variable_span)."""
+    """Causal-eligibility lookup table distinguishing pure single-pass prefill_last/token_0 from direct_plus_ar_fixed_span and variable_span."""
     rl = _METRIC_READOUT_LAYER.get(metric)
     bl = _parse_band_layers(band)
     span_axis = "fixed_span" if span_type in ("prefill_last", "token_0", "first_64") else "variable_span"
@@ -78,10 +78,12 @@ def classify_causal_eligibility(band: str, metric: str, span_type: str) -> dict[
     steer_min, _steer_max = bl
     if span_type in ("prefill_last", "token_0"):
         causal_axis = "prefill_pre_steer" if rl < steer_min else "direct_post_steer"
+    elif span_type == "first_64":
+        causal_axis = "autoregressive_indirect" if rl < steer_min else "direct_plus_ar_fixed_span"
     else:
-        causal_axis = "autoregressive_indirect" if rl < steer_min else "direct_post_steer"
+        causal_axis = "autoregressive_indirect" if rl < steer_min else "direct_plus_ar_variable_span"
     is_diagnostic_only = metric in ("turbulence_index", "e190_flip_rate")
-    eligible = (causal_axis == "direct_post_steer") and (span_axis == "fixed_span") and not is_diagnostic_only
+    eligible = (causal_axis in ("direct_post_steer", "direct_plus_ar_fixed_span")) and (span_axis == "fixed_span") and not is_diagnostic_only
     return {
         "causal_axis": causal_axis,
         "span_axis": span_axis,
@@ -94,14 +96,14 @@ def classify_causal_eligibility(band: str, metric: str, span_type: str) -> dict[
 
 
 def exact_paired_sign_flip_p(diffs: list[float]) -> tuple[float | None, float | None]:
-    """Two-sided exact paired sign-flip randomization p-value (exact 2^n for n<=14; Monte Carlo above)."""
+    """Two-sided exact paired sign-flip randomization p-value (exact 2^n for n<=18; Monte Carlo above)."""
     clean = [float(x) for x in diffs if x is not None and math.isfinite(x)]
     n = len(clean)
     if n == 0:
         return None, None
     obs = abs(statistics.mean(clean))
     min_p = 2.0 / (2 ** n)
-    if n <= 14:
+    if n <= 18:
         ge = 0
         total = 2 ** n
         for mask in range(total):
@@ -118,7 +120,7 @@ def exact_paired_sign_flip_p(diffs: list[float]) -> tuple[float | None, float | 
         s = sum(d if rng.random() < 0.5 else -d for d in clean)
         if abs(s / n) >= obs - 1e-12:
             ge += 1
-    return round(ge / (draws + 1), 6), round(min(1.0, 2.0 / (draws + 1)), 6)
+    return round(ge / (draws + 1), 6), round(min(1.0, 1.0 / (draws + 1)), 6)
 
 
 def exact_two_sample_perm_p(active_vals: list[float], null_vals: list[float]) -> tuple[float | None, float | None]:
@@ -198,7 +200,7 @@ def _agg(vals: list[float | None]) -> dict[str, Any]:
     return {
         "n": len(clean),
         "mean": round(statistics.mean(clean), 4),
-        "sd": round(statistics.stdev(clean), 4) if len(clean) >= 2 else 0.0,
+        "sd": round(statistics.stdev(clean), 4) if len(clean) >= 2 else None,
     }
 
 
@@ -223,8 +225,8 @@ def _smoke_matches_current_build() -> bool:
     if not doc.get("all_pass", False):
         return False
     recorded_ver = str(doc.get("llama_version", "")).strip()
-    cur_ver = _get_llama_version_str()
-    return bool(recorded_ver and recorded_ver in cur_ver or cur_ver in recorded_ver)
+    cur_ver = _get_llama_version_str().strip()
+    return bool(recorded_ver and cur_ver and recorded_ver == cur_ver)
 
 
 def sleep_prod_cleanly(wait_idle_sec: int = 180) -> None:
@@ -266,8 +268,17 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
     turns = digest.get("turns", [])
     unblinded_rows: list[dict[str, Any]] = []
     unsteered_rows: list[dict[str, Any]] = []
+    all_relief_events: list[dict[str, Any]] = []
 
     for i, t in enumerate(turns):
+        t_rels = [r.get("token") for r in (t.get("relief_events") or []) if isinstance(r, dict) and r.get("token")]
+        if t_rels:
+            all_relief_events.append({
+                "turn_id": t.get("turn_id"),
+                "steered": bool(t.get("steering_active_any", False)),
+                "labels": t.get("steering_labels") or [],
+                "tokens": t_rels,
+            })
         if t.get("steering_active_any"):
             lbl = (t.get("steering_labels") or [""])[0]
             arm = None
@@ -399,12 +410,48 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
         if any(v is not None for v in f64_c.values()):
             contrasts_fixed_64[ck] = f64_c
 
-        # Paired diffs lookup if pair_id present on both sides
-        act_by_pair = {r["pair_id"]: r for r in act_rows if r.get("pair_id")}
-        nul_by_pair = {r["pair_id"]: r for r in nul_rows if r.get("pair_id")}
-        common_pairs = sorted(set(act_by_pair) & set(nul_by_pair))
+        # Paired diffs lookup (preserve all rows per pair_id rather than overwriting duplicates)
+        act_by_pair: dict[str, list[dict[str, Any]]] = {}
+        nul_by_pair: dict[str, list[dict[str, Any]]] = {}
+        for r in act_rows:
+            if r.get("pair_id"):
+                act_by_pair.setdefault(str(r["pair_id"]), []).append(r)
+        for r in nul_rows:
+            if r.get("pair_id"):
+                nul_by_pair.setdefault(str(r["pair_id"]), []).append(r)
+        common_pairs = sorted(pid for pid in (set(act_by_pair) & set(nul_by_pair)) if len(act_by_pair[pid]) == 1 and len(nul_by_pair[pid]) == 1)
 
-        inf_by_metric: dict[str, Any] = {}
+        # Live prefill_pre_steer matching check (uses prefill_last / token_0 on layers strictly below steer_min!)
+        bl = _parse_band_layers(band_str)
+        pre_steer_metrics = [m for m in ("v_10", "a_10", "v_18", "a_18", "v_20", "a_20", "v_21", "a_21") if bl is not None and _METRIC_READOUT_LAYER[m] < bl[0]]
+        prefill_matching_checks: dict[str, Any] = {}
+        any_matching_failed = False
+        for pmk in pre_steer_metrics:
+            p_diffs: list[float] = []
+            for pid in common_pairs:
+                pa_v = ((act_by_pair[pid][0].get("prefill_last") or act_by_pair[pid][0].get("token_0") or {}).get(pmk))
+                pn_v = ((nul_by_pair[pid][0].get("prefill_last") or nul_by_pair[pid][0].get("token_0") or {}).get(pmk))
+                if isinstance(pa_v, (int, float)) and isinstance(pn_v, (int, float)):
+                    p_diffs.append(float(pa_v) - float(pn_v))
+            if not p_diffs:
+                continue
+            mean_d = round(statistics.mean(p_diffs), 5)
+            sd_d = round(statistics.stdev(p_diffs), 5) if len(p_diffs) >= 2 else None
+            p_val, _ = exact_paired_sign_flip_p(p_diffs)
+            # Flag matching failure if paired pre-steer drift clears |mean| > 0.02 (on 1-pass prefill!) OR > 2*SD with p<0.05
+            failed = bool(abs(mean_d) > 0.02 or (sd_d is not None and sd_d > 0 and abs(mean_d) > 2.0 * sd_d and p_val is not None and p_val < 0.05))
+            if failed:
+                any_matching_failed = True
+            prefill_matching_checks[pmk] = {
+                "causal_gate": classify_causal_eligibility(band_str, pmk, "prefill_last"),
+                "n_pairs": len(p_diffs),
+                "mean_diff": mean_d,
+                "paired_sd": sd_d,
+                "exact_p": p_val,
+                "matching_failed": failed,
+            }
+
+        inf_by_metric: dict[str, Any] = {"_prefill_matching_checks": prefill_matching_checks, "_matching_failed": any_matching_failed}
         for mk in ("rpe_value", "v_39", "a_39", "v_27", "a_27", "L21_E190_pct", "turb_va_entropy"):
             has_f64 = f64_c.get(mk) is not None
             span_used = "first_64" if has_f64 else "full_turn"
@@ -417,41 +464,47 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
             if common_pairs:
                 diffs = []
                 for pid in common_pairs:
-                    va, vn = _get_val(act_by_pair[pid]), _get_val(nul_by_pair[pid])
+                    va, vn = _get_val(act_by_pair[pid][0]), _get_val(nul_by_pair[pid][0])
                     if va is not None and vn is not None:
                         diffs.append(va - vn)
                 exact_p, min_p = exact_paired_sign_flip_p(diffs)
                 delta_v = round(statistics.mean(diffs), 4) if diffs else None
+                paired_sd = round(statistics.stdev(diffs), 5) if len(diffs) >= 2 else None
                 p_method = f"exact_paired_sign_flip(n_pairs={len(diffs)})"
             else:
                 av = [v for r in act_rows if (v := _get_val(r)) is not None]
                 nv = [v for r in nul_rows if (v := _get_val(r)) is not None]
                 exact_p, min_p = exact_two_sample_perm_p(av, nv)
                 delta_v = round(statistics.mean(av) - statistics.mean(nv), 4) if (av and nv) else None
+                paired_sd = None
                 p_method = f"exact_two_sample_perm(n={len(av)}v{len(nv)})"
+
+            # Pure single-pass prefill_last delta (zero autoregressive feedback!)
+            pl_diffs = []
+            for pid in common_pairs:
+                pa_v = ((act_by_pair[pid][0].get("prefill_last") or act_by_pair[pid][0].get("token_0") or {}).get(mk))
+                pn_v = ((nul_by_pair[pid][0].get("prefill_last") or nul_by_pair[pid][0].get("token_0") or {}).get(mk))
+                if isinstance(pa_v, (int, float)) and isinstance(pn_v, (int, float)):
+                    pl_diffs.append(float(pa_v) - float(pn_v))
+            prefill_delta = round(statistics.mean(pl_diffs), 4) if pl_diffs else None
 
             nsd = reference_sds[mk]["null_only_sd"]
             rwsd = reference_sds[mk]["run_wide_sd"]
-            matching_failed = bool(
-                elig["causal_axis"] == "prefill_pre_steer"
-                and delta_v is not None
-                and nsd is not None
-                and nsd > 0
-                and abs(delta_v) > 2.0 * nsd
-            )
             inf_by_metric[mk] = {
                 "is_primary": mk in PRE_REGISTERED_PRIMARIES,
                 "span_used": span_used,
                 "delta": delta_v,
+                "prefill_last_direct_delta": prefill_delta,
+                "paired_sd": paired_sd,
                 "exact_randomization_p": exact_p,
                 "min_attainable_p": min_p,
                 "p_method": p_method,
-                "clears_bonferroni": bool(exact_p is not None and exact_p <= BONFERRONI_ALPHA),
+                "clears_bonferroni": bool((not any_matching_failed) and exact_p is not None and exact_p <= BONFERRONI_ALPHA),
                 "structurally_underpowered": bool(min_p is not None and min_p > BONFERRONI_ALPHA),
                 "null_only_sd": nsd,
                 "run_wide_sd": rwsd,
                 "causal_gate": elig,
-                "matching_failed": matching_failed,
+                "matching_failed": any_matching_failed,
             }
         pre_registered_inference[ck] = inf_by_metric
 
@@ -464,6 +517,7 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
         "supervision_mode": summary.get("plan", {}).get("supervision_mode"),
         "blinded": bool(summary.get("plan", {}).get("blinded", False)),
         "receipt_sha256": summary.get("receipt_sha256"),
+        "all_relief_events": all_relief_events,
         "pre_registration": {
             "primary_metrics": list(PRE_REGISTERED_PRIMARIES),
             "bonferroni_alpha": BONFERRONI_ALPHA,
@@ -485,24 +539,36 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
     rep_md = RESULTS_DIR / f"{session_id}_debrief_prompt.md"
     rep_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    # Clean, non-leading unsteered co-debrief payload for Qwen4-Cyber on prod :18440
+    # Clean, non-leading unsteered co-debrief payload for Qwen4-Cyber on prod :18440 (leads with pre-registered fixed-span!)
     lines = [
         f"[Clean Unsteered Co-Debrief — Autonomous Cycle `{session_id}`]",
         "",
-        f"- **Halt reason:** `{report['halt_reason']}` · **Supervision:** `{report['supervision_mode']}` · **Blinded:** `{report['blinded']}`",
+        f"- **Halt reason:** `{report['halt_reason']}` · **Supervision:** `{report['supervision_mode']}` · **Blinded:** `{report['blinded']}` · **Relief events (all turns):** `{len(all_relief_events)}`",
         f"- **Raw unblinded report JSON:** `{rep_json}`",
         f"- **Raw session digest JSON:** `{digest_path}`",
         "",
-        "### Matched Active − NULL Contrasts (Verify Raw JSON Yourself)",
+        "### Pre-Registered Fixed-Span Inference (`first_64` Primary + `prefill_last` Pure-Direct)",
     ]
-    if contrasts:
-        for ck, cv in contrasts.items():
+    if pre_registered_inference:
+        for ck, inf in pre_registered_inference.items():
+            rpe = inf.get("rpe_value") or {}
+            v39 = inf.get("v_39") or {}
+            a39 = inf.get("a_39") or {}
             lines.append(
-                f"- **`{ck}`:** `Δv39={cv.get('v_39')}` · `Δa39={cv.get('a_39')}` · "
-                f"`ΔRPE={cv.get('rpe_value')}` · `Δturb={cv.get('turbulence_index')}` · `ΔE190={cv.get('L21_E190_pct')}%`"
+                f"- **`{ck}`** (`matching_failed={inf.get('_matching_failed')}`): "
+                f"`ΔRPE_f64={rpe.get('delta')} (p={rpe.get('exact_randomization_p')}, prefill={rpe.get('prefill_last_direct_delta')})` · "
+                f"`Δv39_f64={v39.get('delta')} (p={v39.get('exact_randomization_p')})` · "
+                f"`Δa39_f64={a39.get('delta')} (p={a39.get('exact_randomization_p')})`"
             )
     else:
         lines.append("- *(No matched active/NULL pairs completed before halt — inspect raw rounds in report JSON.)*")
+    if contrasts:
+        lines.extend(["", "### Exploratory Full-Turn Contrasts (Length-Exposed — Secondary Only)"])
+        for ck, cv in contrasts.items():
+            lines.append(
+                f"- **`{ck}`:** `Δv39={cv.get('v_39')}` · `Δa39={cv.get('a_39')}` · "
+                f"`ΔRPE={cv.get('rpe_value')}` · `Δturb_va_ent={cv.get('turb_va_entropy')}` · `ΔE190={cv.get('L21_E190_pct')}%`"
+            )
     lines.extend([
         "",
         "Inspect the raw unblinded JSON and session digest from this clean unsteered `:18440` thread, record your authoritative debrief in Kiroku, and propose our next hypothesis!",
@@ -541,9 +607,9 @@ def main() -> int:
     ap.add_argument("--stage", choices=["stage1", "stage2"], default="stage2")
     ap.add_argument("--preset", choices=sorted(R.PRESETS.keys()), default="tier_b1_causal")
     ap.add_argument("--arms-json", default="")
-    ap.add_argument("--dose", type=float, default=0.04)
+    ap.add_argument("--dose", type=float, default=0.03)
     ap.add_argument("--repeats", type=int, default=2)
-    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--seed", type=int, default=None, help="Random seed (default: fresh cryptographic 32-bit seed recorded post-run)")
     ap.add_argument("--design", choices=["randomized", "paired_interleaved"], default="randomized")
     ap.add_argument("--context-mode", choices=["fresh_per_arm", "continuous"], default="fresh_per_arm")
     ap.add_argument("--supervision-mode", choices=["neon_supervised_autonomous", "human_live"], default="neon_supervised_autonomous")
@@ -562,13 +628,23 @@ def main() -> int:
         requested_scope=tool_scope,
         requested_supervision_mode=args.supervision_mode,
     )
+    used_seeds = R._prior_used_seeds()
+    if args.seed is None:
+        seed_val = R.secrets.randbits(32)
+        while seed_val in used_seeds:
+            seed_val = R.secrets.randbits(32)
+    else:
+        seed_val = int(args.seed)
+        if (not args.no_blind) and (seed_val in used_seeds):
+            raise ValueError(f"Fail-closed blind guard: seed={seed_val} was already used in a prior run; omit --seed for a fresh seed.")
+
     schedule, sched_meta = R.build_and_validate_schedule(
         doc=doc,
         preset=args.preset,
         arms_json=args.arms_json,
         dose=args.dose,
         repeats=args.repeats,
-        seed=args.seed,
+        seed=seed_val,
         shuffle=True,
         blinded=not args.no_blind,
         design=args.design,
@@ -618,7 +694,7 @@ def main() -> int:
                 f"(sha256 `{rcpt_sha[:16]}...`, supervision=`{args.supervision_mode}`, stage=`{args.stage}`, "
                 f"blinded=`{not args.no_blind}`, context_mode=`{args.context_mode}`).\n"
                 f"Schedule: preset=`{args.preset}`, dose=`{args.dose:+.3f}`, repeats=`{args.repeats}`, "
-                f"seed=`{args.seed}`, n_rounds=`{len(schedule)}`, planned_cumulative_dose=`{sched_meta.get('planned_cumulative_dose')}` / `{sched_meta.get('receipt_cumulative_cap')}`.\n"
+                f"seed=`{seed_val}`, n_rounds=`{len(schedule)}`, planned_cumulative_dose=`{sched_meta.get('planned_cumulative_dose')}` / `{sched_meta.get('receipt_cumulative_cap')}`.\n"
                 f"Engine build: `{_get_llama_version_str()}` (smoke_check_verified=`True`)."
             ),
             tags=["qwen4-mechinterp", "sister-science", "cycle-plan", session_id],
@@ -639,7 +715,7 @@ def main() -> int:
         "--preset", args.preset,
         "--dose", str(args.dose),
         "--repeats", str(args.repeats),
-        "--seed", str(args.seed),
+        "--seed", str(seed_val),
         "--design", args.design,
         "--context-mode", args.context_mode,
         "--supervision-mode", args.supervision_mode,

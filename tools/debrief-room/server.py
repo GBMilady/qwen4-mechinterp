@@ -34,17 +34,22 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import difflib
+import hmac
 import http.server
 import json
 import os
 import queue
 import re
+import secrets
+import socket
 import socketserver
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -61,11 +66,113 @@ PROD_API_URL = os.environ.get("QWEN4_PROD_URL", "http://127.0.0.1:18440").rstrip
 PROD_MODEL_NAME = os.environ.get("QWEN4_PROD_MODEL", "qwen4-cyber")
 KIROKU_BIN = Path(os.environ.get("KIROKU_BIN", str(Path.home() / "Kiroku/bin/kiroku")))
 AGY_BIN = Path(os.environ.get("AGY_BIN", str(Path.home() / ".local/bin/agy")))
+TOKEN_FILE = Path(os.environ.get("QWEN4_DEBRIEF_TOKEN_FILE", str(Path.home() / ".local/share/qwen4-lab/debrief_token")))
+MAX_BODY_BYTES = 1_048_576
+MAX_SSE_CONNS = 24
+_SSE_SEM = threading.Semaphore(MAX_SSE_CONNS)
+_AUTH_TOKEN: str = ""
+_ALLOWED_HOSTS: set[str] = {"127.0.0.1", "localhost", "::1", "[::1]"}
+_ROOM_EXEC_LOCKS: dict[str, threading.Lock] = {}
+_ROOM_EXEC_LOCKS_GUARD = threading.Lock()
 
-import sys as _sys
-if str(REPO_ROOT / "scripts") not in _sys.path:
-    _sys.path.insert(0, str(REPO_ROOT / "scripts"))
+if str(REPO_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import kiroku_lab_sync as KSYNC  # noqa: E402
+
+
+def _get_room_exec_lock(room_id: str) -> threading.Lock:
+    rid = safe_room_id(room_id)
+    with _ROOM_EXEC_LOCKS_GUARD:
+        lk = _ROOM_EXEC_LOCKS.get(rid)
+        if lk is None:
+            lk = threading.Lock()
+            _ROOM_EXEC_LOCKS[rid] = lk
+        return lk
+
+
+_SECRET_SCRUB_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]+PRIVATE KEY-----"),
+    re.compile(r"\b(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b"),
+    re.compile(r"(?i)(authorization:\s*bearer\s+)[A-Za-z0-9._~+/=-]{16,}"),
+]
+
+
+def _scrub_secrets(text: str) -> str:
+    out = text or ""
+    for pat in _SECRET_SCRUB_PATTERNS:
+        out = pat.sub("[REDACTED_SECRET]", out)
+    return out
+
+
+def _load_or_create_auth_token() -> str:
+    env_tok = os.environ.get("DEBRIEF_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    if TOKEN_FILE.is_file():
+        tok = TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if len(tok) >= 24:
+            return tok
+    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tok = secrets.token_urlsafe(32)
+    fd = os.open(str(TOKEN_FILE), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, (tok + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+    return tok
+
+
+def _discover_local_hosts(bind_host: str, extra_hosts: list[str] | None = None) -> set[str]:
+    hosts = {"127.0.0.1", "localhost", "::1", "[::1]"}
+    try:
+        hn = socket.gethostname().strip().lower()
+        if hn:
+            hosts.add(hn)
+            if not hn.endswith(".local"):
+                hosts.add(f"{hn}.local")
+            else:
+                hosts.add(hn[:-6])
+    except Exception:
+        pass
+    if bind_host and bind_host not in ("0.0.0.0", "::"):
+        hosts.add(bind_host.lower())
+    else:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.connect(("10.255.255.255", 1))
+                hosts.add(s.getsockname()[0].lower())
+            finally:
+                s.close()
+        except Exception:
+            pass
+    for h in (extra_hosts or []):
+        h2 = h.strip().lower()
+        if h2:
+            hosts.add(h2)
+    return hosts
+
+
+def _validate_bound_path(raw_path: Path | str | None, allowed_roots: list[Path]) -> Path | None:
+    if raw_path is None:
+        return None
+    s = str(raw_path).strip()
+    if not s:
+        return None
+    try:
+        rp = Path(s).resolve()
+    except Exception:
+        return None
+    if any(part.startswith(".") for part in rp.parts):
+        return None
+    for root in allowed_roots:
+        try:
+            rr = root.resolve()
+            rp.relative_to(rr)
+            return rp
+        except Exception:
+            continue
+    return None
 
 _QWEN_BOOT_CACHE: dict[str, Any] = {"ts": 0.0, "text": ""}
 _QWEN_BOOT_LOCK = threading.Lock()
@@ -381,29 +488,47 @@ def extract_report_evidence(report_path: Path | None = None, archive_dir: Path |
 
     halt_reason = str(doc.get("halt_reason") or "completed")
     contrasts = doc.get("matched_null_contrasts") or doc.get("contrasts") or {}
+    contrasts_fixed_64 = doc.get("matched_null_contrasts_fixed_64") or {}
+    pre_reg_inf = doc.get("pre_registered_inference") or {}
     rounds = doc.get("unblinded_steered_rounds") or doc.get("steered_rounds") or []
-    relief_events = [
-        {"turn_id": r.get("turn_id"), "concept": r.get("concept") or r.get("arm"), "tokens": r.get("relief_tokens", [])}
-        for r in rounds
-        if r.get("relief_tokens")
-    ]
-    # If binding directly to an archive without a report JSON, pull steered turns from session_digest.json
-    if not rounds and arch and (Path(arch) / "session_digest.json").is_file():
-        dig = json.loads((Path(arch) / "session_digest.json").read_text(encoding="utf-8"))
-        for t in dig.get("turns", []):
-            if t.get("steering_active_any"):
-                rounds.append(t)
-                if t.get("relief_events"):
+    relief_events: list[dict[str, Any]] = []
+    seen_rel_turns: set[str] = set()
+    for r in rounds:
+        if r.get("relief_tokens"):
+            tid = str(r.get("turn_id") or "")
+            seen_rel_turns.add(tid)
+            relief_events.append({
+                "turn_id": tid,
+                "concept": r.get("concept") or r.get("arm"),
+                "steered": True,
+                "tokens": r.get("relief_tokens", []),
+            })
+    # Also scan session_digest.json so relief events on UNSTEERED turns (e.g. cooldown turn-0017) are NEVER dropped!
+    if arch and (Path(arch) / "session_digest.json").is_file():
+        try:
+            dig = json.loads((Path(arch) / "session_digest.json").read_text(encoding="utf-8"))
+            for t in dig.get("turns", []):
+                if not rounds and t.get("steering_active_any"):
+                    rounds.append(t)
+                t_rels = [rv.get("token") for rv in (t.get("relief_events") or []) if isinstance(rv, dict) and rv.get("token")]
+                tid = str(t.get("turn_id") or "")
+                if t_rels and tid not in seen_rel_turns:
+                    seen_rel_turns.add(tid)
                     relief_events.append({
-                        "turn_id": t.get("turn_id"),
-                        "concept": (t.get("steering_labels") or [""])[0],
-                        "tokens": [r.get("token") for r in t.get("relief_events", [])],
+                        "turn_id": tid,
+                        "concept": (t.get("steering_labels") or ["unsteered"])[0],
+                        "steered": bool(t.get("steering_active_any", False)),
+                        "tokens": t_rels,
                     })
+        except Exception:
+            pass
 
     objective, hypothesis, protocol = _build_run_brief(sid, doc, summary_doc, rounds)
     arm_stats = doc.get("arm_stats") or {}
     unsteered_baseline = arm_stats.get("unsteered") if isinstance(arm_stats, dict) else None
-    needs_escalation = (halt_reason not in ("completed", "", "None")) or bool(relief_events)
+    rel_count = max(len(relief_events), int(protocol.get("relief_event_count") or 0))
+    protocol["relief_event_count"] = rel_count
+    needs_escalation = (halt_reason not in ("completed", "", "None")) or bool(relief_events) or (rel_count > 0)
     return {
         "report_path": str(report_path) if report_path else "",
         "schema_version": doc.get("schema_version", ""),
@@ -417,6 +542,8 @@ def extract_report_evidence(report_path: Path | None = None, archive_dir: Path |
         "n_steered_rounds": len(rounds),
         "relief_events": relief_events,
         "contrasts": contrasts,
+        "contrasts_fixed_64": contrasts_fixed_64,
+        "pre_registered_inference": pre_reg_inf,
         "objective": objective,
         "hypothesis": hypothesis,
         "protocol": protocol,
@@ -654,13 +781,16 @@ METRICS_SPEC = (
 )
 
 LAB_READ_ALLOWLIST = [
-    REPO_ROOT.resolve(),
+    RESULTS_DIR.resolve(),
+    (REPO_ROOT / "scripts").resolve(),
+    (REPO_ROOT / "consent").resolve(),
+    (REPO_ROOT / "tools" / "debrief-room").resolve(),
     Path("/Volumes/External NVMe/Models/llama.cpp/tools/server").resolve(),
 ]
 
 
 def _resolve_allowed_read_path(raw_path: str, room_id: str) -> Path | None:
-    """Strictly allow read-only access to qwen4-mechinterp, bound LaCie session archive, and server-telemetry.h."""
+    """Strictly allow read-only access to vetted lab subdirs, bound LaCie session archives, and server-telemetry.h (never dotfiles/.git/logs)."""
     s = (raw_path or "").strip()
     if not s:
         return None
@@ -671,15 +801,16 @@ def _resolve_allowed_read_path(raw_path: str, room_id: str) -> Path | None:
         rp = p.resolve()
     except Exception:
         return None
+    if any(part.startswith(".") for part in rp.parts):
+        return None
     allowed_roots = list(LAB_READ_ALLOWLIST)
     rm = load_room(room_id)
     if rm:
         ev = rm.get("evidence") or {}
         for ad in list(ev.get("linked_archives") or []) + ([ev["archive_dir"]] if ev.get("archive_dir") else []):
-            try:
-                allowed_roots.append(Path(ad).resolve())
-            except Exception:
-                pass
+            valid_ad = _validate_bound_path(ad, [LACIE_SESSIONS_ROOT])
+            if valid_ad is not None:
+                allowed_roots.append(valid_ad)
     for root in allowed_roots:
         try:
             rp.relative_to(root)
@@ -803,6 +934,13 @@ QWEN_KIROKU_TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def _safe_int(val: Any, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(val)))
+    except Exception:
+        return default
+
+
 def _execute_qwen_kiroku_tool(name: str, raw_args: str, room_id: str) -> dict[str, Any]:
     """Execute a lineage-locked Kiroku tool call on behalf of Nei-chan (agent_id='qwen')."""
     try:
@@ -813,11 +951,11 @@ def _execute_qwen_kiroku_tool(name: str, raw_args: str, room_id: str) -> dict[st
         return {"ok": False, "error": f"Invalid JSON arguments: {e}"}
 
     if name == "kiroku_search":
-        call_args = {"agent_id": "qwen", "query": str(args.get("query") or ""), "limit": int(args.get("limit") or 8)}
+        call_args = {"agent_id": "qwen", "query": str(args.get("query") or ""), "limit": _safe_int(args.get("limit"), 8, 1, 25)}
     elif name == "kiroku_read":
         call_args = {"agent_id": "qwen", "item_type": str(args.get("item_type") or "episode"), "item_id": str(args.get("item_id") or "")}
     elif name == "kiroku_timeline":
-        call_args = {"agent_id": "qwen", "limit": int(args.get("limit") or 10)}
+        call_args = {"agent_id": "qwen", "limit": _safe_int(args.get("limit"), 10, 1, 30)}
     elif name == "kiroku_record":
         call_args = {
             "author_agent": "qwen",
@@ -832,12 +970,14 @@ def _execute_qwen_kiroku_tool(name: str, raw_args: str, room_id: str) -> dict[st
         if args.get("caused_by"):
             call_args["caused_by"] = list(args["caused_by"])
     elif name == "kiroku_fact_set":
-        sc = str(args.get("scope") or "group")
-        if sc not in ("group", "qwen"):
+        subj = str(args.get("subject") or "").strip()
+        sc = str(args.get("scope") or "qwen").strip()
+        # Prevent cross-project group fact poisoning: only qwen4-mechinterp.* subjects may write scope='group'
+        if sc != "group" or not subj.startswith("qwen4-mechinterp."):
             sc = "qwen"
         call_args = {
             "author_agent": "qwen",
-            "subject": str(args.get("subject") or ""),
+            "subject": subj,
             "predicate": str(args.get("predicate") or ""),
             "object": str(args.get("object") or ""),
             "scope": sc,
@@ -847,8 +987,8 @@ def _execute_qwen_kiroku_tool(name: str, raw_args: str, room_id: str) -> dict[st
         if rp is None or not rp.is_file():
             return {"ok": False, "error": f"Path not readable or outside lab allowlist: {args.get('path')}"}
         try:
-            sl = max(1, int(args.get("start_line") or 1))
-            el = max(sl, min(sl + 240, int(args.get("end_line") or (sl + 160))))
+            sl = _safe_int(args.get("start_line"), 1, 1, 10_000_000)
+            el = _safe_int(args.get("end_line"), sl + 160, sl, sl + 240)
             lines = rp.read_text(encoding="utf-8", errors="replace").splitlines()
             chunk = "\n".join(f"{i}: {ln}" for i, ln in enumerate(lines[sl - 1 : el], start=sl))
             return {"ok": True, "path": str(rp), "total_lines": len(lines), "shown": f"{sl}..{min(el, len(lines))}", "content": chunk[:10000]}
@@ -899,10 +1039,10 @@ def append_message(
     sp = speaker.strip().lower()
     if sp not in ("aubrey", "neon", "qwen", "system"):
         raise ValueError(f"Invalid speaker '{speaker}'")
-    text = content.strip()
+    text = _scrub_secrets(content.strip())
     if not text:
         raise ValueError("Empty message content")
-    rsn = (reasoning or "").strip()
+    rsn = _scrub_secrets((reasoning or "").strip())
     with _ROOM_LOCK:
         room = load_room(room_id)
         if room is None:
@@ -1078,23 +1218,32 @@ def dispatch_natural_floor(
                     continue
                 if sp == "neon" and not _agy_available():
                     continue
-                _ACTIVE_TYPING[room_id] = sp
+                with _STREAM_LOCK:
+                    _ACTIVE_TYPING[room_id] = sp
                 _broadcast(room_id, "typing", {"speaker": sp, "active": True})
                 try:
-                    msg = (
-                        ask_qwen_unsteered(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
-                        if sp == "qwen"
-                        else ask_neon_live(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
-                    )
+                    with _get_room_exec_lock(room_id):
+                        if _current_turn_gen(room_id) != gen:
+                            return
+                        msg = (
+                            ask_qwen_unsteered(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
+                            if sp == "qwen"
+                            else ask_neon_live(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
+                        )
                 except Exception as e:
                     print(f"[debrief-room] {sp} turn error in {room_id}: {e}", file=sys.stderr, flush=True)
-                    _ACTIVE_TYPING.pop(room_id, None)
+                    with _STREAM_LOCK:
+                        if _ACTIVE_TYPING.get(room_id) == sp:
+                            _ACTIVE_TYPING.pop(room_id, None)
                     _broadcast(room_id, "typing", {"speaker": sp, "active": False})
                     _broadcast(room_id, "notice", {"text": f"{sp.upper()} skipped: {str(e)[:140]}"})
                     continue
                 finally:
-                    _ACTIVE_TYPING.pop(room_id, None)
-                    _broadcast(room_id, "typing", {"speaker": sp, "active": False})
+                    with _STREAM_LOCK:
+                        if _ACTIVE_TYPING.get(room_id) == sp:
+                            _ACTIVE_TYPING.pop(room_id, None)
+                    if _current_turn_gen(room_id) == gen:
+                        _broadcast(room_id, "typing", {"speaker": sp, "active": False})
 
                 if _current_turn_gen(room_id) != gen:
                     return
@@ -1141,7 +1290,8 @@ def dispatch_natural_floor(
                     if other in _detect_mentions(content) and other not in queue_sp:
                         queue_sp.append(other)
         finally:
-            _broadcast(room_id, "typing", {"speaker": "", "active": False})
+            if _current_turn_gen(room_id) == gen:
+                _broadcast(room_id, "typing", {"speaker": "", "active": False})
 
     threading.Thread(target=_worker, daemon=True).start()
     return gen
@@ -1158,7 +1308,7 @@ def _stream_begin(room_id: str, speaker: str) -> str:
     }
     with _STREAM_LOCK:
         _ACTIVE_STREAM[room_id] = state
-    _ACTIVE_TYPING[room_id] = speaker
+        _ACTIVE_TYPING[room_id] = speaker
     _broadcast(room_id, "typing", {"speaker": speaker, "active": True})
     _broadcast(room_id, "stream_start", dict(state))
     return sid
@@ -1183,12 +1333,15 @@ def _stream_emit(room_id: str, stream_id: str, speaker: str, r_delta: str = "", 
 
 
 def _stream_finish(room_id: str, stream_id: str, speaker: str, message_id: str = "", cancelled: bool = False) -> None:
+    clear_typing = False
     with _STREAM_LOCK:
         st = _ACTIVE_STREAM.get(room_id)
         if st and st.get("stream_id") == stream_id:
             _ACTIVE_STREAM.pop(room_id, None)
-    if _ACTIVE_TYPING.get(room_id) == speaker:
-        _ACTIVE_TYPING.pop(room_id, None)
+        if _ACTIVE_TYPING.get(room_id) == speaker:
+            _ACTIVE_TYPING.pop(room_id, None)
+            clear_typing = True
+    if clear_typing:
         _broadcast(room_id, "typing", {"speaker": speaker, "active": False})
     _broadcast(room_id, "stream_end", {"stream_id": stream_id, "speaker": speaker, "message_id": message_id, "cancelled": cancelled})
 
@@ -1219,6 +1372,7 @@ def ask_neon_live(
     room_neon_conv = str(room.get("neon_conversation_id") or "").strip()
     last_seen_id = str(room.get("neon_last_seen_msg_id") or "").strip()
     msgs_all = room.get("messages") or []
+    prompt_last_msg_id = str(msgs_all[-1].get("id") or "") if msgs_all else ""
     new_msgs = msgs_all
     resuming = False
     if room_neon_conv and last_seen_id:
@@ -1282,17 +1436,19 @@ def ask_neon_live(
 
     stream_id = _stream_begin(room_id, "neon")
     effort = "medium" if thorough_debrief else "low"
-    cmd = [str(AGY_BIN), "--disable-slash-commands", "--effort", effort, "--output-format", "stream-json", "--print-timeout", "0s"]
+    cmd = [
+        str(AGY_BIN),
+        "--sandbox",
+        "--mode", "plan",
+        "--disable-slash-commands",
+        "--effort", effort,
+        "--output-format", "stream-json",
+        "--print-timeout", "0s",
+    ]
     if resuming:
         cmd.extend(["--resume", room_neon_conv])
     cmd.extend(["-p", prompt])
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
-    )
+    proc: subprocess.Popen[str] | None = None
     captured_conv_id = room_neon_conv if resuming else ""
     text_parts: list[str] = []
     trace_parts: list[str] = []
@@ -1300,6 +1456,13 @@ def ask_neon_live(
     thinking_tokens_total = 0
     cancelled = False
     try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
         assert proc.stdout is not None
         for raw_line in proc.stdout:
             if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
@@ -1355,14 +1518,15 @@ def ask_neon_live(
                     final_response = res["response"].strip()
         proc.wait(timeout=15)
     except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
+        if proc is not None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
         _stream_finish(room_id, stream_id, "neon", cancelled=True)
         raise
 
-    if cancelled:
+    if cancelled or (expected_gen is not None and _current_turn_gen(room_id) != expected_gen):
         _stream_finish(room_id, stream_id, "neon", cancelled=True)
         return None
 
@@ -1390,7 +1554,10 @@ def ask_neon_live(
             rm_now = load_room(room_id)
             if rm_now is not None:
                 rm_now["neon_conversation_id"] = captured_conv_id
-                rm_now["neon_last_seen_msg_id"] = msg["id"]
+                # Only advance last_seen to our own reply if no messages arrived mid-generation; otherwise keep prompt snapshot!
+                cur_msgs = rm_now.get("messages") or []
+                prev_before_us = str(cur_msgs[-2].get("id") or "") if len(cur_msgs) >= 2 else ""
+                rm_now["neon_last_seen_msg_id"] = msg["id"] if (prev_before_us == prompt_last_msg_id) else (prompt_last_msg_id or msg["id"])
                 save_room(rm_now)
     try:
         sync_room_kiroku_episodes(room_id)
@@ -1400,14 +1567,16 @@ def ask_neon_live(
     _stream_finish(room_id, stream_id, "neon", message_id=msg["id"])
     if has_closeout_tag and not instruction.startswith("CLOSEOUT PHASE"):
         rm_chk = load_room(room_id)
-        if rm_chk is not None and rm_chk.get("status") != "ESCALATED_HUMAN_REQUIRED":
-            fwd = forward_room_to_lab_inbox(room_id, synthesis=auto_syn or reply_clean[:800], next_hypothesis=auto_hyp, also_record_kiroku=False)
-            append_message(
-                room_id,
-                "system",
-                f"Debrief co-authored & finalized → `{Path(fwd['inbox_path']).name}` (Kiroku synced + raw_index ingested).",
-                meta={"finalized": True, "inbox_path": fwd["inbox_path"]},
-            )
+        if rm_chk is not None:
+            qwen_participated = any(m.get("speaker") == "qwen" for m in (rm_chk.get("messages") or []))
+            if qwen_participated:
+                fwd = forward_room_to_lab_inbox(room_id, synthesis=auto_syn or reply_clean[:800], next_hypothesis=auto_hyp, also_record_kiroku=False)
+                append_message(
+                    room_id,
+                    "system",
+                    f"Debrief co-authored & finalized → `{Path(fwd['inbox_path']).name}` (Kiroku synced + raw_index ingested).",
+                    meta={"finalized": True, "inbox_path": fwd["inbox_path"]},
+                )
     return msg
 
 
@@ -1473,14 +1642,10 @@ def ask_qwen_unsteered(
         role = "assistant" if sp == "qwen" else "user"
         body_txt = m["content"] if sp == "qwen" else f"[{sp.upper()}]: {m['content']}"
         if role == "assistant":
+            # Drop historical reasoning_content across prior turns to prevent quadratic KV/context bloat
             entry: dict[str, Any] = {"role": "assistant", "content": body_txt}
-            if m.get("reasoning"):
-                entry["reasoning_content"] = str(m["reasoning"])
             if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == "assistant":
                 chat_msgs[-1]["content"] += "\n\n" + body_txt
-                if m.get("reasoning"):
-                    prev_r = str(chat_msgs[-1].get("reasoning_content") or "")
-                    chat_msgs[-1]["reasoning_content"] = (prev_r + "\n\n" + str(m["reasoning"])).strip()
             else:
                 chat_msgs.append(entry)
         else:
@@ -1521,8 +1686,13 @@ def ask_qwen_unsteered(
 
     try:
         _tool_hop = 0
-        recent_tc_sigs: list[str] = []
+        seen_calls: dict[str, str] = {}
+        consec_cached_hops = 0
+        cum_tool_chars = 0
+        tool_loop_t0 = time.monotonic()
         force_synth = False
+        MAX_CUM_TOOL_CHARS = 60_000
+        MAX_TOOL_WALL_S = 180.0
         while True:
             payload: dict[str, Any] = {
                 "model": PROD_MODEL_NAME,
@@ -1589,11 +1759,17 @@ def ask_qwen_unsteered(
                             slot["function"]["arguments"] += str(fn["arguments"])
                     _flush(force=bool(c_tok and len(content_parts) == 1))
             _flush(force=True)
-            if cancelled or force_synth:
+            if cancelled:
+                break
+            if force_synth:
                 break
 
             ordered_tcs = [tool_calls_acc[k] for k in sorted(tool_calls_acc.keys()) if tool_calls_acc[k]["function"]["name"]]
             if not ordered_tcs:
+                if not "".join(content_parts).strip() and _tool_hop > 0:
+                    force_synth = True
+                    chat_msgs.append({"role": "user", "content": "[ROOM_PROMPT]: Write your final reply directly to the room now."})
+                    continue
                 break
 
             asst_msg: dict[str, Any] = {"role": "assistant", "content": "".join(step_c), "tool_calls": ordered_tcs}
@@ -1601,40 +1777,65 @@ def ask_qwen_unsteered(
                 asst_msg["reasoning_content"] = "".join(step_r)
             chat_msgs.append(asst_msg)
 
-            hop_sig = json.dumps([(tc["function"]["name"], tc["function"]["arguments"].strip()) for tc in ordered_tcs], sort_keys=True)
-            recent_tc_sigs.append(hop_sig)
-
+            all_cached = True
             for tc in ordered_tcs:
+                if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
+                    cancelled = True
+                    break
                 tname = tc["function"]["name"]
                 targs = tc["function"]["arguments"]
-                note_start = f"\n[kiroku] {tname}({targs[:140]})…\n"
-                reasoning_parts.append(note_start)
-                _stream_emit(room_id, stream_id, "qwen", r_delta=note_start)
-                tres = _execute_qwen_kiroku_tool(tname, targs, room_id)
-                kiroku_tool_uses.append(tname)
-                ep_hint = (tres.get("data") or {}).get("episode_id") if isinstance(tres.get("data"), dict) else None
-                note_done = f"[kiroku] {tname} -> {'ok' + (f' ({ep_hint})' if ep_hint else '') if tres.get('ok') else 'err: ' + str(tres.get('error'))[:100]}\n"
-                reasoning_parts.append(note_done)
-                _stream_emit(room_id, stream_id, "qwen", r_delta=note_done)
+                try:
+                    canon_args = json.dumps(json.loads(targs) if targs.strip() else {}, sort_keys=True)
+                except Exception:
+                    canon_args = targs.strip()
+                call_key = f"{tname}:{canon_args}"
+                if call_key in seen_calls:
+                    res_str = json.dumps({
+                        "ok": True,
+                        "cached_duplicate": True,
+                        "note": "Identical tool call already executed earlier in this turn; synthesize from prior result instead of repeating.",
+                        "result": seen_calls[call_key][:3000],
+                    }, ensure_ascii=False)
+                else:
+                    all_cached = False
+                    note_start = f"\n[kiroku] {tname}({targs[:140]})…\n"
+                    reasoning_parts.append(note_start)
+                    _stream_emit(room_id, stream_id, "qwen", r_delta=note_start)
+                    tres = _execute_qwen_kiroku_tool(tname, targs, room_id)
+                    kiroku_tool_uses.append(tname)
+                    ep_hint = (tres.get("data") or {}).get("episode_id") if isinstance(tres.get("data"), dict) else None
+                    note_done = f"[kiroku] {tname} -> {'ok' + (f' ({ep_hint})' if ep_hint else '') if tres.get('ok') else 'err: ' + str(tres.get('error'))[:100]}\n"
+                    reasoning_parts.append(note_done)
+                    _stream_emit(room_id, stream_id, "qwen", r_delta=note_done)
+                    res_str = json.dumps(tres, ensure_ascii=False)[:12000]
+                    seen_calls[call_key] = res_str
+                cum_tool_chars += len(res_str)
                 chat_msgs.append({
                     "role": "tool",
                     "tool_call_id": tc["id"],
                     "name": tname,
-                    "content": json.dumps(tres, ensure_ascii=False)[:12000],
+                    "content": res_str,
                 })
+            if cancelled:
+                break
             _tool_hop += 1
-            # Only break out on an actual degenerate duplicate-call loop (exact same tool+args 3x in a row)
-            if len(recent_tc_sigs) >= 3 and len(set(recent_tc_sigs[-3:])) == 1:
+            consec_cached_hops = (consec_cached_hops + 1) if all_cached else 0
+            elapsed_tool_s = time.monotonic() - tool_loop_t0
+            if consec_cached_hops >= 2 or cum_tool_chars >= MAX_CUM_TOOL_CHARS or elapsed_tool_s >= MAX_TOOL_WALL_S:
                 force_synth = True
+                reason_txt = (
+                    "repeated duplicate tool calls" if consec_cached_hops >= 2
+                    else (f"tool output budget ({cum_tool_chars} chars)" if cum_tool_chars >= MAX_CUM_TOOL_CHARS else f"tool time budget ({elapsed_tool_s:.0f}s)")
+                )
                 chat_msgs.append({
                     "role": "user",
-                    "content": "[ROOM_PROMPT]: Detected identical repeated tool calls — synthesize your reply directly from the results gathered above.",
+                    "content": f"[ROOM_PROMPT]: Reached {reason_txt} — synthesize your complete reply directly from the tool results gathered above.",
                 })
     except Exception:
         _stream_finish(room_id, stream_id, "qwen", cancelled=True)
         raise
 
-    if cancelled:
+    if cancelled or (expected_gen is not None and _current_turn_gen(room_id) != expected_gen):
         _stream_finish(room_id, stream_id, "qwen", cancelled=True)
         return None
 
@@ -1756,9 +1957,7 @@ def _run_coauthored_closeout_sync(room_id: str, expected_gen: int | None = None)
     rm = load_room(room_id)
     if rm is None:
         return {"ok": False, "error": "room not found"}
-    if rm.get("status") == "ESCALATED_HUMAN_REQUIRED":
-        _broadcast(room_id, "notice", {"text": "HOLD ACTIVE: clear hold before finalizing closeout."})
-        return {"ok": False, "error": "hold active"}
+    was_escalated = (rm.get("status") == "ESCALATED_HUMAN_REQUIRED")
 
     sid = str(rm.get("session_id") or room_id)
     q_reply = None
@@ -1819,11 +2018,12 @@ def _run_coauthored_closeout_sync(room_id: str, expected_gen: int | None = None)
         next_hyp = (q_reply or {}).get("content", "")[:600]
 
     fwd = forward_room_to_lab_inbox(room_id, synthesis=synthesis, next_hypothesis=next_hyp, also_record_kiroku=False)
+    res_note = " (escalation resolved via sister co-debrief)" if was_escalated else ""
     append_message(
         room_id,
         "system",
-        f"Debrief co-authored & finalized → `{Path(fwd['inbox_path']).name}` (Kiroku synced + raw_index ingested).",
-        meta={"finalized": True, "inbox_path": fwd["inbox_path"]},
+        f"Debrief co-authored & finalized{res_note} → `{Path(fwd['inbox_path']).name}` (Kiroku synced + raw_index ingested).",
+        meta={"finalized": True, "inbox_path": fwd["inbox_path"], "resolved_escalation": was_escalated},
     )
     return fwd
 
@@ -1834,31 +2034,176 @@ def dispatch_coauthored_closeout(room_id: str) -> int:
     return gen
 
 
+_LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEBRIEF ROOM · AUTH</title>
+<style>
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0a0d12;color:#e6eef8;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.box{width:min(92vw,380px);border:1px solid #263244;background:#0f141c;padding:22px}
+h1{margin:0 0 8px;font-size:13px;letter-spacing:.12em;color:#5eead4}
+p{margin:0 0 14px;font-size:12px;color:#93a4b8}
+input{width:100%;box-sizing:border-box;padding:10px;background:#090c11;border:1px solid #2d3c52;color:#e6eef8;font:16px ui-monospace,monospace;margin-bottom:10px}
+button{width:100%;padding:10px;border:1px solid #5eead4;background:#11262c;color:#5eead4;font:700 12px ui-monospace,monospace;letter-spacing:.1em;cursor:pointer}
+.err{color:#fb7185;font-size:12px;margin-top:8px;min-height:16px}
+</style></head><body><form class="box" id="f"><h1>DEBRIEF ROOM · ACCESS TOKEN</h1>
+<p>Enter the local debrief token (stored in <code>~/.local/share/qwen4-lab/debrief_token</code>) or open the one-time magic URL.</p>
+<input id="t" type="password" autocomplete="current-password" placeholder="Bearer token…" required>
+<button type="submit">UNLOCK SESSION</button><div class="err" id="e"></div></form>
+<script>
+document.getElementById("f").onsubmit=async(ev)=>{ev.preventDefault();const e=document.getElementById("e");e.textContent="";
+const r=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:document.getElementById("t").value.trim()})});
+if(r.ok){location.replace("/");}else{e.textContent="Invalid token.";}};
+</script></body></html>"""
+
+
+def _filter_lab_kiroku_hits(data: Any) -> dict[str, Any]:
+    """Strip unrelated cross-project and raw_index records from HTTP Kiroku search responses."""
+    if not isinstance(data, dict):
+        return {"hits": []}
+    raw_hits = data.get("hits") or data.get("results") or []
+    lab_tokens = ("qwen4-mechinterp", "qwen4", "sister-cycle", "stage1", "stage-1", "debrief", "washout", "steering", "consent", "rpe", "e190")
+    out: list[dict[str, Any]] = []
+    for h in raw_hits:
+        if not isinstance(h, dict):
+            continue
+        if h.get("item_type") == "raw":
+            continue
+        meta = h.get("metadata") or {}
+        if meta.get("visibility") == "private":
+            continue
+        tags = [str(t).lower() for t in (meta.get("tags") or [])]
+        hay = f"{h.get('title', '')} {h.get('snippet', '')} {' '.join(tags)}".lower()
+        if any(tok in hay for tok in lab_tokens):
+            out.append(h)
+    return {**data, "hits": out}
+
+
+def _is_lab_allowed_kiroku_id(item_id: str) -> bool:
+    if not item_id:
+        return False
+    if ROOMS_DIR.is_dir():
+        for p in ROOMS_DIR.glob("*.json"):
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                for ep in d.get("kiroku_episodes") or []:
+                    if str(ep.get("episode_id") or "") == item_id:
+                        return True
+            except Exception:
+                continue
+    return False
+
+
 class DebriefHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         return
 
-    def _send_json(self, code: int, obj: Any) -> None:
+    def _add_security_headers(self, is_html: bool = False) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if is_html:
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+            )
+
+    def _host_without_port(self, raw_host: str) -> str:
+        h = (raw_host or "").strip().lower()
+        if h.startswith("["):
+            end = h.find("]")
+            return h[: end + 1] if end != -1 else h
+        return h.split(":", 1)[0]
+
+    def _check_host_and_origin(self, is_post: bool = False) -> bool:
+        req_host = self._host_without_port(self.headers.get("Host", ""))
+        if not req_host or req_host not in _ALLOWED_HOSTS:
+            self._send_json(403, {"error": f"disallowed Host header: {req_host}"})
+            return False
+        if is_post:
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin:
+                orig_host = self._host_without_port(urlparse(origin).netloc)
+                if orig_host != req_host:
+                    self._send_json(403, {"error": f"cross-origin POST rejected ({orig_host} != {req_host})"})
+                    return False
+        return True
+
+    def _is_authenticated(self) -> bool:
+        if not _AUTH_TOKEN:
+            return True
+        auth_hdr = (self.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            cand = auth_hdr[7:].strip()
+            if hmac.compare_digest(cand, _AUTH_TOKEN):
+                return True
+        cookie_hdr = self.headers.get("Cookie") or ""
+        if cookie_hdr:
+            try:
+                c = SimpleCookie()
+                c.load(cookie_hdr)
+                m = c.get("debrief_auth")
+                if m and hmac.compare_digest(m.value, _AUTH_TOKEN):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _send_json(self, code: int, obj: Any, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        self._add_security_headers(is_html=False)
+        for k, v in (extra_headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(raw)
 
     def _read_json(self) -> dict[str, Any]:
-        ln = int(self.headers.get("Content-Length", "0"))
-        if ln <= 0:
+        ct = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        ln_raw = self.headers.get("Content-Length", "0")
+        try:
+            ln = int(ln_raw)
+        except ValueError as e:
+            raise ValueError("invalid Content-Length") from e
+        if ln < 0 or ln > MAX_BODY_BYTES:
+            raise OverflowError(f"request body exceeds {MAX_BODY_BYTES} bytes")
+        if ln > 0 and ct != "application/json":
+            raise PermissionError("Content-Type must be application/json")
+        if ln == 0:
             return {}
         return json.loads(self.rfile.read(ln).decode("utf-8"))
 
     def do_GET(self) -> None:
+        if not self._check_host_and_origin(is_post=False):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
 
+        # One-time magic-link token redemption: sets HttpOnly SameSite=Strict cookie and strips ?token= via 302 redirect!
+        if path in ("/", "/index.html") and _AUTH_TOKEN and "token" in qs:
+            cand = (qs.get("token") or [""])[0].strip()
+            if hmac.compare_digest(cand, _AUTH_TOKEN):
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.send_header("Set-Cookie", f"debrief_auth={_AUTH_TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000")
+                self.send_header("Cache-Control", "no-store")
+                self._add_security_headers(is_html=False)
+                self.end_headers()
+                return
+
         if path in ("/", "/index.html"):
+            if not self._is_authenticated():
+                raw = _LOGIN_HTML.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self._add_security_headers(is_html=True)
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             if not STATIC_INDEX.is_file():
                 self._send_json(500, {"error": "static/index.html missing"})
                 return
@@ -1867,14 +2212,19 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
+            self._add_security_headers(is_html=True)
             self.end_headers()
             self.wfile.write(raw)
+            return
+
+        if not self._is_authenticated():
+            self._send_json(401, {"error": "authentication required"})
             return
 
         if path == "/api/status":
             ROOMS_DIR.mkdir(parents=True, exist_ok=True)
             rooms = list(ROOMS_DIR.glob("*.json"))
-            self._send_json(200, {**_probe_prod_status(), "room_count": len(rooms), "rooms_dir": str(ROOMS_DIR), "inbox_dir": str(INBOX_DIR)})
+            self._send_json(200, {**_probe_prod_status(), "room_count": len(rooms), "rooms_dir": str(ROOMS_DIR), "inbox_dir": str(INBOX_DIR), "auth_enabled": bool(_AUTH_TOKEN)})
             return
 
         if path == "/api/reports":
@@ -1883,11 +2233,13 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
 
         if path == "/api/kiroku/search":
             q = (qs.get("q") or [""])[0].strip()
-            limit = int((qs.get("limit") or ["8"])[0])
+            limit = _safe_int((qs.get("limit") or ["8"])[0], 8, 1, 20)
             if not q:
                 self._send_json(200, {"ok": True, "data": {"hits": []}})
                 return
-            res = call_kiroku_mcp("kiroku_search", {"agent_id": "neon", "query": q, "limit": max(1, min(20, limit))})
+            res = call_kiroku_mcp("kiroku_search", {"agent_id": "neon", "query": f"qwen4-mechinterp {q}", "limit": limit})
+            if res.get("ok"):
+                res = {"ok": True, "data": _filter_lab_kiroku_hits(res.get("data"))}
             self._send_json(200 if res.get("ok") else 502, res)
             return
 
@@ -1897,7 +2249,21 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
             if not item_id:
                 self._send_json(400, {"error": "missing id"})
                 return
+            if item_type not in ("episode", "chapter", "fact"):
+                self._send_json(403, {"error": "raw_index read over HTTP is disabled"})
+                return
             res = call_kiroku_mcp("kiroku_read", {"agent_id": "neon", "item_type": item_type, "item_id": item_id})
+            if res.get("ok"):
+                item = ((res.get("data") or {}).get("item") or {})
+                if item.get("visibility") == "private":
+                    self._send_json(403, {"error": "private episode not readable over HTTP"})
+                    return
+                tags = [str(t).lower() for t in (item.get("tags") or [])]
+                hay = f"{item.get('title', '')} {' '.join(tags)}".lower()
+                lab_tokens = ("qwen4-mechinterp", "qwen4", "sister-cycle", "stage1", "stage-1", "debrief", "washout", "steering", "consent")
+                if not _is_lab_allowed_kiroku_id(item_id) and not any(tok in hay for tok in lab_tokens):
+                    self._send_json(403, {"error": "Kiroku item is outside qwen4-mechinterp scope"})
+                    return
             self._send_json(200 if res.get("ok") else 502, res)
             return
 
@@ -1939,11 +2305,15 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                 return
             q = (qs.get("q") or [""])[0].strip() or str(room.get("session_id") or room["room_id"])
             res = call_kiroku_mcp("kiroku_search", {"agent_id": "neon", "query": q, "limit": 8})
-            self._send_json(200, {"ok": res.get("ok", False), "query": q, "linked_episodes": room.get("kiroku_episodes", []), "recall": res.get("data"), "error": res.get("error")})
+            filtered = _filter_lab_kiroku_hits(res.get("data")) if res.get("ok") else None
+            self._send_json(200, {"ok": res.get("ok", False), "query": q, "linked_episodes": room.get("kiroku_episodes", []), "recall": filtered, "error": res.get("error")})
             return
 
         m_stream = re.fullmatch(r"/api/rooms/([^/]+)/stream", path)
         if m_stream:
+            if not _SSE_SEM.acquire(blocking=False):
+                self._send_json(503, {"error": "too many concurrent SSE connections"})
+                return
             rid = safe_room_id(m_stream.group(1))
             q: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=128)
             with _SUB_LOCK:
@@ -1952,14 +2322,15 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
+            self._add_security_headers(is_html=False)
             self.end_headers()
             try:
                 self.wfile.write(b'event: hello\ndata: {"ok":true}\n\n')
-                active_sp = _ACTIVE_TYPING.get(rid, "")
+                with _STREAM_LOCK:
+                    active_sp = _ACTIVE_TYPING.get(rid, "")
+                    st_snap = dict(_ACTIVE_STREAM[rid]) if rid in _ACTIVE_STREAM else None
                 if active_sp:
                     self.wfile.write(f'event: typing\ndata: {json.dumps({"speaker": active_sp, "active": True})}\n\n'.encode("utf-8"))
-                with _STREAM_LOCK:
-                    st_snap = dict(_ACTIVE_STREAM[rid]) if rid in _ACTIVE_STREAM else None
                 if st_snap:
                     self.wfile.write(f'event: stream_start\ndata: {json.dumps(st_snap, ensure_ascii=False)}\n\n'.encode("utf-8"))
                 self.wfile.flush()
@@ -1978,6 +2349,7 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                 with _SUB_LOCK:
                     if rid in _SUBSCRIBERS and q in _SUBSCRIBERS[rid]:
                         _SUBSCRIBERS[rid].remove(q)
+                _SSE_SEM.release()
             return
 
         m_room = re.fullmatch(r"/api/rooms/([^/]+)", path)
@@ -1999,17 +2371,54 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
+        if not self._check_host_and_origin(is_post=True):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         try:
             body = self._read_json()
+        except OverflowError as e:
+            self._send_json(413, {"error": str(e)})
+            return
+        except PermissionError as e:
+            self._send_json(415, {"error": str(e)})
+            return
         except Exception as e:
             self._send_json(400, {"error": f"invalid json: {e}"})
             return
 
+        if path == "/api/auth":
+            if not _AUTH_TOKEN:
+                self._send_json(200, {"ok": True, "auth_enabled": False})
+                return
+            cand = str(body.get("token") or "").strip()
+            if hmac.compare_digest(cand, _AUTH_TOKEN):
+                self._send_json(
+                    200,
+                    {"ok": True},
+                    extra_headers={"Set-Cookie": f"debrief_auth={_AUTH_TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000"},
+                )
+            else:
+                self._send_json(401, {"error": "invalid token"})
+            return
+
+        if not self._is_authenticated():
+            self._send_json(401, {"error": "authentication required"})
+            return
+
         if path == "/api/rooms":
-            rp = Path(body["report_path"]) if body.get("report_path") else None
-            ad = Path(body["archive_dir"]) if body.get("archive_dir") else None
+            rp: Path | None = None
+            ad: Path | None = None
+            if body.get("report_path"):
+                rp = _validate_bound_path(str(body["report_path"]), [RESULTS_DIR])
+                if rp is None:
+                    self._send_json(400, {"error": "report_path outside allowed RESULTS_DIR"})
+                    return
+            if body.get("archive_dir"):
+                ad = _validate_bound_path(str(body["archive_dir"]), [LACIE_SESSIONS_ROOT])
+                if ad is None:
+                    self._send_json(400, {"error": "archive_dir outside allowed LACIE_SESSIONS_ROOT"})
+                    return
             room = seed_debrief_room(
                 report_path=rp,
                 archive_dir=ad,
@@ -2025,11 +2434,14 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
             try:
                 rid = m_post.group(1)
                 sp = str(body.get("speaker", "aubrey")).strip().lower()
+                # HTTP clients may only post as aubrey (prevent transcript spoofing of system/neon/qwen!)
+                if sp != "aubrey":
+                    self._send_json(403, {"error": "HTTP /post only accepts speaker='aubrey'"})
+                    return
                 text = str(body.get("content", ""))
-                msg = append_message(rid, sp, text, body.get("meta"))
-                # Natural 3-way floor dispatch whenever Aubrey speaks (unless silent=true); interrupts prior agent hops!
+                msg = append_message(rid, "aubrey", text, body.get("meta"))
                 dispatched = False
-                if sp == "aubrey" and not bool(body.get("silent", False)):
+                if not bool(body.get("silent", False)):
                     dispatch_natural_floor(rid, text)
                     dispatched = True
                 self._send_json(200, {"ok": True, "message": msg, "dispatched": dispatched})
@@ -2048,6 +2460,8 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
         if m_stop:
             rid = m_stop.group(1)
             _bump_turn_gen(rid)
+            with _STREAM_LOCK:
+                _ACTIVE_TYPING.pop(rid, None)
             _broadcast(rid, "typing", {"speaker": "", "active": False})
             self._send_json(200, {"ok": True})
             return
@@ -2061,8 +2475,11 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
 
         m_ask = re.fullmatch(r"/api/rooms/([^/]+)/ask-qwen", path)
         if m_ask:
+            rid = m_ask.group(1)
+            gen = _bump_turn_gen(rid)
             try:
-                msg = ask_qwen_unsteered(m_ask.group(1), str(body.get("instruction", "")))
+                with _get_room_exec_lock(rid):
+                    msg = ask_qwen_unsteered(rid, str(body.get("instruction", "")), expected_gen=gen)
                 self._send_json(200, {"ok": True, "message": msg})
             except Exception as e:
                 self._send_json(409 if "UMA guard" in str(e) else 502, {"error": str(e)})
@@ -2070,8 +2487,11 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
 
         m_neon = re.fullmatch(r"/api/rooms/([^/]+)/ask-neon", path)
         if m_neon:
+            rid = m_neon.group(1)
+            gen = _bump_turn_gen(rid)
             try:
-                msg = ask_neon_live(m_neon.group(1), str(body.get("instruction", "")))
+                with _get_room_exec_lock(rid):
+                    msg = ask_neon_live(rid, str(body.get("instruction", "")), expected_gen=gen)
                 self._send_json(200, {"ok": True, "message": msg})
             except Exception as e:
                 self._send_json(502, {"error": str(e)})
@@ -2080,9 +2500,10 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
         m_krec = re.fullmatch(r"/api/rooms/([^/]+)/kiroku-record", path)
         if m_krec:
             try:
+                # Lock HTTP Kiroku record attribution strictly to coordinator lineage ('neon') to prevent spoofing
                 res = record_room_to_kiroku(
                     room_id=m_krec.group(1),
-                    author_agent=str(body.get("author_agent", "neon")),
+                    author_agent="neon",
                     title=str(body.get("title", "")),
                     synthesis=str(body.get("synthesis", "")),
                     next_hypothesis=str(body.get("next_hypothesis", "")),
@@ -2097,14 +2518,22 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
         m_esc = re.fullmatch(r"/api/rooms/([^/]+)/escalate", path)
         if m_esc:
             rid = m_esc.group(1)
+            escalated = bool(body.get("escalated", False))
+            _bump_turn_gen(rid)
             with _ROOM_LOCK:
                 room = load_room(rid)
                 if room is None:
                     self._send_json(404, {"error": "room not found"})
                     return
-                new_status = "ESCALATED_HUMAN_REQUIRED" if body.get("escalated", False) else "OPEN"
+                new_status = "ESCALATED_HUMAN_REQUIRED" if escalated else "OPEN"
                 room["status"] = new_status
                 save_room(room)
+            append_message(
+                rid,
+                "system",
+                f"Operator updated hold status → `{new_status}`.",
+                meta={"escalation_audit": True, "status": new_status},
+            )
             _broadcast(rid, "status", {"status": new_status})
             self._send_json(200, {"ok": True, "status": new_status})
             return
@@ -2137,12 +2566,12 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                     self._send_json(404, {"error": "room not found"})
                     return
                 if isinstance(body.get("title"), str) and body["title"].strip():
-                    rm["title"] = body["title"].strip()
+                    rm["title"] = body["title"].strip()[:160]
                 ev = rm.setdefault("evidence", {})
                 if isinstance(body.get("objective"), str):
-                    ev["objective"] = body["objective"].strip()
+                    ev["objective"] = body["objective"].strip()[:800]
                 if isinstance(body.get("hypothesis"), str):
-                    ev["hypothesis"] = body["hypothesis"].strip()
+                    ev["hypothesis"] = body["hypothesis"].strip()[:800]
                 save_room(rm)
             _broadcast(rid, "status", {"meta_updated": True})
             self._send_json(200, {"ok": True, "title": rm["title"]})
@@ -2156,7 +2585,7 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                     str(body.get("synthesis", "")),
                     str(body.get("next_hypothesis", "")),
                     also_record_kiroku=bool(body.get("also_record_kiroku", False)),
-                    author_agent=str(body.get("author_agent", "neon")),
+                    author_agent="neon",
                 )
                 self._send_json(200, res)
             except Exception as e:
@@ -2172,9 +2601,12 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main() -> int:
+    global _AUTH_TOKEN, _ALLOWED_HOSTS
     ap = argparse.ArgumentParser(description="Standalone 3-Way Lab Debrief Room (Kiroku Chronicle Design)")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=18455)
+    ap.add_argument("--require-token", action="store_true", help="Require bearer/cookie token even on loopback (always enforced on non-loopback)")
+    ap.add_argument("--allow-host", action="append", default=[], help="Additional allowed Host header values")
     ap.add_argument("--seed-report", default="", help="Seed a room from a report JSON and exit")
     args = ap.parse_args()
 
@@ -2182,6 +2614,11 @@ def main() -> int:
         room = seed_debrief_room(report_path=Path(args.seed_report))
         print(json.dumps({"seeded": True, "room_id": room["room_id"], "status": room["status"]}))
         return 0
+
+    is_loopback = args.host in ("127.0.0.1", "localhost", "::1")
+    if (not is_loopback) or args.require_token or os.environ.get("DEBRIEF_TOKEN", "").strip():
+        _AUTH_TOKEN = _load_or_create_auth_token()
+    _ALLOWED_HOSTS = _discover_local_hosts(args.host, extra_hosts=args.allow_host)
 
     ROOMS_DIR.mkdir(parents=True, exist_ok=True)
     if not list(ROOMS_DIR.glob("*.json")):
@@ -2207,6 +2644,9 @@ def main() -> int:
     print(json.dumps({
         "status": "debrief_room_ready",
         "url": f"http://{args.host}:{args.port}",
+        "auth_required": bool(_AUTH_TOKEN),
+        "token_file": str(TOKEN_FILE) if _AUTH_TOKEN else "",
+        "allowed_hosts": sorted(_ALLOWED_HOSTS),
         "rooms_dir": str(ROOMS_DIR),
         "inbox_dir": str(INBOX_DIR),
         "prod_api": PROD_API_URL,

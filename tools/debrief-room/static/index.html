@@ -721,7 +721,7 @@ async function refreshReports() {
     for (const r of discoveredItems) {
       const btn = document.createElement("button");
       btn.className = "run-opt";
-      btn.innerHTML = `<span>${r.session_id}</span><small>${r.kind.toUpperCase()} · ${r.halt_reason}</small>`;
+      btn.innerHTML = `<span>${escHtml(r.session_id)}</span><small>${escHtml((r.kind || "").toUpperCase())} · ${escHtml(r.halt_reason)}</small>`;
       btn.onclick = () => openRunFromItem(r);
       picker.appendChild(btn);
     }
@@ -750,10 +750,10 @@ async function refreshRooms() {
     const el = document.createElement("div");
     el.className = "room-item" + (r.room_id === currentRoomId ? " active" : "") + (st.cls === "hold" ? " hold" : "");
     el.innerHTML = `
-      <div class="room-name">${r.title}</div>
+      <div class="room-name">${escHtml(r.title)}</div>
       <div class="room-meta">
-        <span class="${st.tagCls}">${st.text}</span>
-        <span>${r.message_count}m · ${r.kiroku_count || 0}k</span>
+        <span class="${st.tagCls}">${escHtml(st.text)}</span>
+        <span>${Number(r.message_count) || 0}m · ${Number(r.kiroku_count) || 0}k</span>
       </div>`;
     el.onclick = () => { closeDrawers(); selectRoom(r.room_id); };
     list.appendChild(el);
@@ -979,7 +979,7 @@ function renderDossier(room) {
   const objText = ev.objective || `Bound run ${ev.session_id || room.session_id} (${ev.n_steered_rounds || 0} steered rounds).`;
   $("dos-obj-line").textContent = objText;
 
-  const relTurns = (ev.relief_events || []).length;
+  const relTurns = Math.max((ev.relief_events || []).length, Number(proto.relief_event_count || 0));
   const kCount = (room.kiroku_episodes || []).length;
   const tokStr = proto.total_tokens ? `${(Number(proto.total_tokens) / 1000).toFixed(1)}k tok` : "";
   const kpis = [
@@ -991,22 +991,29 @@ function renderDossier(room) {
   ].filter(Boolean);
   $("dos-kpis").innerHTML = kpis.join("");
 
-  const contrasts = ev.contrasts || {};
+  const preInf = ev.pre_registered_inference || {};
+  const contrasts = ev.contrasts_fixed_64 && Object.keys(ev.contrasts_fixed_64).length ? ev.contrasts_fixed_64 : (ev.contrasts || {});
+  const contrastLabel = (ev.contrasts_fixed_64 && Object.keys(ev.contrasts_fixed_64).length)
+    ? "PRE-REGISTERED FIXED-SPAN (FIRST-64) · ACTIVE − NULL"
+    : "ACTIVE − MATCHED NULL CONTRASTS (EXPLORATORY FULL-TURN)";
   const cKeys = Object.keys(contrasts);
   const contrastHtml = cKeys.length
     ? `<div class="pm-scroll"><table class="pm-table">
         <thead><tr><th>Contrast (Active − NULL)</th><th>Δv27</th><th>Δa27</th><th>Δv39</th><th>Δa39</th><th>ΔRPE</th><th>ΔE190</th><th>ΔTurb</th></tr></thead>
         <tbody>${cKeys.map((k) => {
           const c = contrasts[k] || {};
+          const inf = preInf[k] || {};
+          const rpeP = inf.rpe_value && inf.rpe_value.exact_randomization_p !== null && inf.rpe_value.exact_randomization_p !== undefined
+            ? ` (p=${inf.rpe_value.exact_randomization_p})` : "";
           return `<tr>
-            <td style="color:var(--col-cyan);font-weight:700">${escHtml(fmtContrastName(k))}</td>
+            <td style="color:var(--col-cyan);font-weight:700">${escHtml(fmtContrastName(k))}${escHtml(rpeP)}</td>
             <td class="${pmSignCls(c.v_27)}">${fmtVal(c.v_27)}</td>
             <td class="${pmSignCls(c.a_27, true)}">${fmtVal(c.a_27)}</td>
             <td class="${pmSignCls(c.v_39)}">${fmtVal(c.v_39)}</td>
             <td class="${pmSignCls(c.a_39, true)}">${fmtVal(c.a_39)}</td>
             <td class="${Math.abs(Number(c.rpe_value || 0)) >= 0.15 ? "pm-hi" : pmSignCls(c.rpe_value)}">${fmtVal(c.rpe_value)}</td>
             <td>${fmtVal(c.L21_E190_pct, true)}</td>
-            <td>${fmtVal(c.turbulence_index)}</td>
+            <td>${fmtVal(c.turb_va_entropy !== undefined ? c.turb_va_entropy : c.turbulence_index)}</td>
           </tr>`;
         }).join("")}</tbody>
       </table></div>`
@@ -1064,7 +1071,7 @@ function renderDossier(room) {
         <div class="dos-meta-strip">${metaBits.join("")}</div>
       </div>
       <div class="dos-card">
-        <div class="dos-card-hdr"><span>ACTIVE − MATCHED NULL CONTRASTS</span><span>POST-MORTEM</span></div>
+        <div class="dos-card-hdr"><span>${escHtml(contrastLabel)}</span><span>POST-MORTEM</span></div>
         ${contrastHtml}
       </div>
     </div>
@@ -1173,20 +1180,20 @@ async function loadTelemetryForRoom(roomId) {
       const cite = `[${t.run_id}/${t.turn_id} · ${lbl} · v39=${fmtVal(t.v_39)} · a39=${fmtVal(t.a_39)} · RPE=${fmtVal(t.rpe)} · E190=${t.E190 ?? "—"}%${t.relief.length ? " · RELIEF:" + t.relief.join(",") : ""}]`;
       card.innerHTML = `
         <div class="row-hdr">
-          <b style="color:var(--col-cyan)">${t.turn_id.replace("turn-00", "T")} · ${lbl}</b>
+          <b style="color:var(--col-cyan)">${escHtml(String(t.turn_id || "").replace("turn-00", "T"))} · ${escHtml(lbl)}</b>
           <button class="btn sm">CITE</button>
         </div>
         <div class="contrast-grid">
           <span>v39 <b>${fmtVal(t.v_39)}</b></span>
           <span>RPE <b>${fmtVal(t.rpe)}</b></span>
           <span>E190 <b>${t.E190 ?? "—"}%</b></span>
-          <span style="color:${t.relief.length ? "var(--col-kill)" : "var(--text-dim)"}">${t.relief.length ? t.relief.join(" ") : `${t.n_tokens} tok`}</span>
+          <span style="color:${t.relief.length ? "var(--col-kill)" : "var(--text-dim)"}">${t.relief.length ? escHtml(t.relief.join(" ")) : `${Number(t.n_tokens) || 0} tok`}</span>
         </div>`;
       card.querySelector("button").onclick = () => insertCitation(cite);
       box.appendChild(card);
     }
   } catch (e) {
-    box.innerHTML = `<div class="empty" style="color:var(--col-kill)">${e.message}</div>`;
+    box.innerHTML = `<div class="empty" style="color:var(--col-kill)">${escHtml(e.message)}</div>`;
   }
 }
 
@@ -1204,10 +1211,10 @@ function renderKirokuHits(data) {
     card.className = "ep-card";
     card.innerHTML = `
       <div class="row-hdr">
-        <b style="color:var(--col-green)">${(h.author_agent || "?").toUpperCase()} · ${h.date || ""}</b>
+        <b style="color:var(--col-green)">${escHtml((h.author_agent || "?").toUpperCase())} · ${escHtml(h.date || "")}</b>
         <button class="btn sm">CITE</button>
       </div>
-      <button class="ep-title-btn">${h.title || id}</button>
+      <button class="ep-title-btn">${escHtml(h.title || id)}</button>
       <div class="ep-snip">${escHtml((h.snippet || "").slice(0, 160))}</div>
       <div class="ep-full md"></div>`;
     card.querySelector(".btn").onclick = () => insertCitation(`[Kiroku ${id}: ${h.title || ""}]`);
@@ -1242,7 +1249,7 @@ async function loadKirokuForRoom(roomId, customQuery="") {
     const res = await api(url);
     renderKirokuHits(customQuery ? res.data : res.recall);
   } catch (e) {
-    $("kiroku-results").innerHTML = `<div class="empty" style="color:var(--col-kill)">${e.message}</div>`;
+    $("kiroku-results").innerHTML = `<div class="empty" style="color:var(--col-kill)">${escHtml(e.message)}</div>`;
   }
 }
 
@@ -1311,7 +1318,24 @@ async function selectRoom(roomId) {
       }
       activeStreams.clear();
     });
-    es.addEventListener("status", () => selectRoom(roomId));
+    es.addEventListener("status", async () => {
+      try {
+        const fresh = await api(`/api/rooms/${encodeURIComponent(roomId)}`);
+        if (currentRoomId !== roomId) return;
+        currentRoom = fresh;
+        $("room-title").textContent = fresh.title || fresh.room_id;
+        const st = shortStatus(fresh.status);
+        const seal = $("room-seal");
+        seal.textContent = st.text;
+        seal.className = "seal" + (st.cls ? " " + st.cls : "");
+        const isHold = st.cls === "hold";
+        $("esc-banner").className = "esc-banner" + (isHold ? " show" : "");
+        $("btn-toggle-esc").style.display = isHold ? "none" : "inline-block";
+        renderDossier(fresh);
+        renderLinkedKiroku(fresh);
+        refreshRooms();
+      } catch {}
+    });
     es.addEventListener("typing", (e) => {
       const t = JSON.parse(e.data);
       const bar = $("typing-bar");
@@ -1334,12 +1358,12 @@ async function sendCurrent() {
   if (!currentRoomId) return;
   const content = $("msg-input").value.trim();
   if (!content) return;
-  const speaker = postSpeaker;
+  const isSilent = (postSpeaker !== "aubrey");
   $("msg-input").value = "";
   $("room-notice").textContent = "";
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/post`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ speaker, content }),
+    body: JSON.stringify({ speaker: "aubrey", silent: isSilent, content }),
   });
 }
 

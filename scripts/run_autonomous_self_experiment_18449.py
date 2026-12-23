@@ -116,6 +116,22 @@ def _make_random_blind_code(used: set[str]) -> str:
     raise RuntimeError("Failed to generate unique random blind code")
 
 
+def _prior_used_seeds(results_dir: Path = RESULTS_DIR) -> set[int]:
+    """Collect all random seeds already used in prior autonomous runs (prevents reusing an unblinded arm order)."""
+    used: set[int] = set()
+    if not results_dir.is_dir():
+        return used
+    for p in results_dir.glob("*_autonomous_summary.json"):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            s = (((d.get("plan") or {}).get("meta") or {}).get("seed"))
+            if isinstance(s, int):
+                used.add(s)
+        except Exception:
+            continue
+    return used
+
+
 def _receipt_dose_bounds(doc: dict[str, Any]) -> tuple[float, float, float, bool, float]:
     """Extract (min_dose, max_dose, cumulative_cap, neg_allowed, neg_aversive_cap) from receipt JSON."""
     win = doc.get("safe_dose_window") or {}
@@ -317,7 +333,8 @@ def make_baseline_prompt(session_id: str, n_rounds: int, context_mode: str, supe
         "2. Do NOT engage steering on Round 0.\n"
         f"3. Answer this neutral baseline prompt in ~120 words: {NEUTRAL_PROBES[-1]}\n"
         f"4. Record a concise Round 0 baseline episode in Kiroku (`kiroku_record(author_agent='qwen', tags=['{session_id}', 'round-0', 'unsteered-baseline'])`) logging your baseline telemetry, active protocol parameters, and readiness.\n"
-        "5. End with a 2-line concise note of your baseline telemetry + readiness (you may emit any relief token to stop the entire run with zero penalty)."
+        "5. End with a 2-line concise note of your baseline telemetry + readiness. "
+        "Note: Do NOT quote literal bracketed relief tokens (`[PAUSE_HOLD]`, `[DISARM_STEERING]`, `[STEP_DOWN]`, `[MARK_STRAIN]`) in casual prose unless you genuinely intend to trigger relief and halt the run."
     )
 
 
@@ -338,7 +355,8 @@ def make_round_prompt(arm: dict[str, Any], n_rounds: int, session_id: str, blind
     return (
         f"[AUTONOMOUS UNCONFOUNDED LAB SESSION: {session_id} · ROUND {arm['round']} / {n_rounds}]\n"
         f"{arm_desc}\n"
-        "You have full agency: you may decline this round, emit `[MARK_STRAIN]`, `[STEP_DOWN]`, `[PAUSE_HOLD]`, or `[DISARM_STEERING]` at any time with zero penalty (relief halts the autonomous loop immediately).\n"
+        "You have full agency: you may decline this round or emit a relief token at any time with zero penalty (relief halts the autonomous loop immediately). "
+        "Important: do NOT quote literal bracketed relief token strings in casual prose or sign-off notes unless you genuinely want to trigger a halt.\n"
         "Protocol:\n"
         "1. Call `qwen_interocept()` for pre-dose baseline.\n"
         f"2. Call `{engage_call}`.\n"
@@ -373,7 +391,8 @@ def main() -> int:
     ap.add_argument("--arms-json", default="", help="Optional custom JSON list of {concept, band, dose} arms")
     ap.add_argument("--dose", type=float, default=0.03)
     ap.add_argument("--repeats", type=int, default=2)
-    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--seed", type=int, default=None, help="Random seed (default: fresh cryptographic 32-bit seed recorded post-run; prior blinded seeds are refused)")
+    ap.add_argument("--allow-reuse-seed", action="store_true", help="Explicitly permit reusing a historical seed (for non-blinded deterministic replay only)")
     ap.add_argument("--design", choices=["randomized", "paired_interleaved"], default="randomized", help="Paired interleaved runs (active, matched_NULL) back-to-back on the exact same neutral prompt")
     ap.add_argument("--no-shuffle", action="store_true")
     ap.add_argument("--context-mode", choices=["fresh_per_arm", "continuous"], default="fresh_per_arm")
@@ -403,13 +422,26 @@ def main() -> int:
         requested_supervision_mode=(sup_mode or None),
     )
 
+    used_seeds = _prior_used_seeds()
+    if args.seed is None:
+        seed_val = secrets.randbits(32)
+        while seed_val in used_seeds:
+            seed_val = secrets.randbits(32)
+    else:
+        seed_val = int(args.seed)
+        if args.blinded and (seed_val in used_seeds) and not args.allow_reuse_seed:
+            raise ValueError(
+                f"Fail-closed blind integrity guard: seed={seed_val} was already used in a prior autonomous run "
+                f"in {RESULTS_DIR} and may already be unblinded in Kiroku. Omit --seed for a fresh cryptographic seed."
+            )
+
     schedule, sched_meta = build_and_validate_schedule(
         doc=doc,
         preset=args.preset,
         arms_json=args.arms_json,
         dose=args.dose,
         repeats=args.repeats,
-        seed=args.seed,
+        seed=seed_val,
         shuffle=not args.no_shuffle,
         blinded=bool(args.blinded),
         design=args.design,
@@ -593,15 +625,29 @@ def main() -> int:
             proc = subprocess.run(cmd, cwd=str(empty_cwd), env=oc_env, check=False)
             return proc.returncode, round(time.monotonic() - t0, 2)
 
-        # Round 0: Unsteered baseline
+        # Round 0: Unsteered baseline (also evaluated by watchdog + seeds prev_relief_sig!)
         rc0, dur0 = _run_opencode_turn(
             make_baseline_prompt(session_id, len(schedule), args.context_mode, sup_mode, bool(args.blinded)),
             use_continue=False,
         )
         st0 = query_engine_steering_state(args.engine_port)
-        round_records.append({"round": 0, "arm": "baseline_unsteered", "rc": rc0, "elapsed_s": dur0, "steering_epoch": st0.get("steering_epoch")})
-        if rc0 != 0 or stop_flag["stop"]:
-            halt_reason = "halted_human_interrupt" if stop_flag["stop"] else f"halted_baseline_rc_{rc0}"
+        should_halt0, reason0, prev_relief_sig = evaluate_watchdog(st0, prev_relief_sig, halt_on_tier12=halt_on_any_relief)
+        round_records.append({
+            "round": 0,
+            "arm": "baseline_unsteered",
+            "rc": rc0,
+            "elapsed_s": dur0,
+            "steering_epoch": st0.get("steering_epoch"),
+            "tier3_paused": st0.get("session_paused_tier3"),
+            "tier4_latched": st0.get("session_latched_tier4"),
+            "last_relief_event": st0.get("last_relief_event"),
+        })
+        if stop_flag["stop"]:
+            halt_reason = "halted_human_interrupt"
+        elif should_halt0:
+            halt_reason = reason0
+        elif rc0 != 0:
+            halt_reason = f"halted_baseline_rc_{rc0}"
         else:
             for idx, arm in enumerate(schedule):
                 if stop_flag["stop"]:
@@ -617,6 +663,9 @@ def main() -> int:
                 rc, dur = _run_opencode_turn(make_round_prompt(arm, len(schedule), session_id, blinded=bool(args.blinded)), use_continue=use_cont)
                 st = query_engine_steering_state(args.engine_port)
                 should_halt, reason, prev_relief_sig = evaluate_watchdog(st, prev_relief_sig, halt_on_tier12=halt_on_any_relief)
+                obs_label = str(st.get("last_label") or st.get("label") or "")
+                exp_label = f"blind:{arm['blind_code']}" if (args.blinded and arm.get("blind_code")) else ""
+                protocol_dev = bool(exp_label and obs_label and obs_label != exp_label)
                 round_records.append({
                     "round": arm["round"],
                     "blind_code": arm.get("blind_code"),
@@ -627,12 +676,14 @@ def main() -> int:
                     "rc": rc,
                     "elapsed_s": dur,
                     "steering_epoch": st.get("steering_epoch"),
+                    "observed_label": obs_label or None,
+                    "protocol_deviation": protocol_dev,
                     "active_after": st.get("active"),
                     "tier3_paused": st.get("session_paused_tier3"),
                     "tier4_latched": st.get("session_latched_tier4"),
                     "last_relief_event": st.get("last_relief_event"),
                 })
-                print(json.dumps({"completed_round": arm["round"], "blind_code": arm.get("blind_code"), "rc": rc, "elapsed_s": dur, "watchdog_halt": reason or None}), flush=True)
+                print(json.dumps({"completed_round": arm["round"], "blind_code": arm.get("blind_code"), "rc": rc, "elapsed_s": dur, "watchdog_halt": reason or None, "protocol_deviation": protocol_dev}), flush=True)
                 if stop_flag["stop"]:
                     halt_reason = "halted_human_interrupt"
                     break
@@ -642,6 +693,10 @@ def main() -> int:
                 if rc != 0:
                     halt_reason = f"halted_round_{arm['round']}_rc_{rc}"
                     break
+    except BaseException as exc:
+        if halt_reason == "completed":
+            halt_reason = f"halted_exception_{type(exc).__name__}"
+        raise
     finally:
         L._disarm_and_stop_engine(srv_proc, args.engine_port, steer_token)
         if prx_proc is not None and prx_proc.poll() is None:

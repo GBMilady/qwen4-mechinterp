@@ -270,29 +270,57 @@ def ingest_experiment_turns_to_kiroku(archive_dir: Path, session_id: str | None 
 
 
 def ingest_debrief_room_to_kiroku(room: dict[str, Any], out_dir: Path, embed: bool = True) -> dict[str, Any]:
-    """Export a 3-Way Debrief Room transcript (incl. thinking traces!) and import into Kiroku raw_index."""
+    """Incrementally export a 3-Way Debrief Room transcript with per-speaker Kiroku lineage attribution."""
     rid = str(room.get("room_id") or "debrief")
     sid = str(room.get("session_id") or rid)
     title = str(room.get("title") or rid)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_p = out_dir / f"debrief_{rid}.jsonl"
-    records: list[dict[str, Any]] = []
-    for m in room.get("messages") or []:
+    state_p = out_dir / f"debrief_{rid}.ingested_ids.json"
+    ingested_ids: set[str] = set()
+    if state_p.is_file():
+        try:
+            ingested_ids = set(json.loads(state_p.read_text(encoding="utf-8")))
+        except Exception:
+            ingested_ids = set()
+
+    by_author: dict[str, list[dict[str, Any]]] = {"qwen": [], "neon": []}
+    new_ids: list[str] = []
+    for idx, m in enumerate(room.get("messages") or [], start=1):
+        mid = str(m.get("id") or f"idx-{idx}")
+        if mid in ingested_ids:
+            continue
         sp = str(m.get("speaker") or "system").lower()
+        target_author = "qwen" if sp == "qwen" else "neon"
         role = "user" if sp in ("aubrey", "system") else "assistant"
         ts = str(m.get("ts_utc") or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-        hdr = f"[debrief_room:{rid} · session:{sid} · title:{title} · {m.get('id', '')} · speaker:{sp.upper()}]"
+        hdr = f"[debrief_room:{rid} · session:{sid} · title:{title} · {mid} · speaker:{sp.upper()}]"
         parts = [hdr]
         rsn = str(m.get("reasoning") or "").strip()
         if rsn:
             parts.append(f"<think>\n{rsn[:8000]}\n</think>")
         parts.append(str(m.get("content") or ""))
-        records.append({"role": role, "timestamp": ts, "content": "\n".join(parts)})
-    if not records:
-        return {"ok": False, "records": 0, "error": "No messages in room"}
-    with out_p.open("w", encoding="utf-8") as fh:
-        for r in records:
-            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-    res = ingest_jsonl_to_kiroku(out_p, author="neon", embed=embed)
-    res["records"] = len(records)
-    return res
+        by_author[target_author].append({"role": role, "timestamp": ts, "content": "\n".join(parts)})
+        new_ids.append(mid)
+
+    if not new_ids:
+        return {"ok": True, "records": len(ingested_ids), "new_records": 0, "skipped_already_ingested": True}
+
+    results: dict[str, Any] = {}
+    all_ok = True
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    for author, recs in by_author.items():
+        if not recs:
+            continue
+        out_p = out_dir / f"debrief_{rid}_{author}_{stamp}.jsonl"
+        with out_p.open("w", encoding="utf-8") as fh:
+            for r in recs:
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        r_imp = ingest_jsonl_to_kiroku(out_p, author=author, embed=embed)
+        results[author] = {"count": len(recs), **r_imp}
+        if not r_imp.get("ok"):
+            all_ok = False
+
+    if all_ok:
+        ingested_ids.update(new_ids)
+        state_p.write_text(json.dumps(sorted(ingested_ids), indent=2) + "\n", encoding="utf-8")
+    return {"ok": all_ok, "records": len(ingested_ids), "new_records": len(new_ids), "by_author": results}

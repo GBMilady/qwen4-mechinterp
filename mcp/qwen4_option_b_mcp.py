@@ -141,6 +141,7 @@ _SESSION_STATE: dict[str, Any] = {
     "last_engage_wall": 0.0,
     "cumulative_dose": 0.0,
     "last_audit_sha256": "0" * 64,
+    "consumed_blind_codes": [],
 }
 
 
@@ -171,6 +172,9 @@ def _load_persisted_session_state() -> None:
                 _SESSION_STATE["cumulative_dose"] = max(float(_SESSION_STATE["cumulative_dose"]), float(data["cumulative_dose"]))
             if isinstance(data.get("last_audit_sha256"), str) and len(data["last_audit_sha256"]) == 64:
                 _SESSION_STATE["last_audit_sha256"] = data["last_audit_sha256"]
+            if isinstance(data.get("consumed_blind_codes"), list):
+                merged = list(dict.fromkeys(list(_SESSION_STATE.get("consumed_blind_codes") or []) + [str(c) for c in data["consumed_blind_codes"]]))
+                _SESSION_STATE["consumed_blind_codes"] = merged
     except Exception:
         pass
 
@@ -740,6 +744,14 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
 
     blind_code = str(args.get("blind_code", "")).strip()
     is_blinded_call = False
+    if BLINDED_KEY_FILE:
+        # Strict single-blind mode: reject by-name concept engages and enforce single-use ARM_XXXX codes!
+        if not blind_code:
+            _append_audit({"action": "rejected_unblinded_engage_during_blinded_session", "agent_id": "qwen", "reason": reason})
+            return {"ok": False, "error": "Blinded session active: must specify single-use 'blind_code' (by-name concept engage is disabled)."}
+        if blind_code in (_SESSION_STATE.get("consumed_blind_codes") or []):
+            _append_audit({"action": "rejected_reused_blind_code", "agent_id": "qwen", "blind_code": blind_code, "reason": reason})
+            return {"ok": False, "error": f"Blind code '{blind_code}' was already consumed in this session (single-use enforcement)."}
     if blind_code:
         resolved = _resolve_blind_code(blind_code)
         if resolved is None:
@@ -896,6 +908,11 @@ def handle_qwen_self_steer(args: dict[str, Any]) -> dict[str, Any]:
     if code == 200:
         _SESSION_STATE["last_engage_wall"] = time.time()
         _SESSION_STATE["cumulative_dose"] = round(_SESSION_STATE["cumulative_dose"] + abs(dose), 4)
+        if is_blinded_call and blind_code:
+            consumed = list(_SESSION_STATE.get("consumed_blind_codes") or [])
+            if blind_code not in consumed:
+                consumed.append(blind_code)
+            _SESSION_STATE["consumed_blind_codes"] = consumed
         _save_persisted_session_state()
 
     _append_audit({
