@@ -544,9 +544,18 @@ def _current_turn_gen(room_id: str) -> int:
         return _TURN_GEN.get(room_id, 0)
 
 
-def _detect_mentions(text: str) -> set[str]:
-    low = text.lower()
+def _strip_quotes(text: str) -> str:
+    """Ignore markdown blockquote lines (`> ...`) when routing speakers so CITE quotes never narrow the floor."""
+    return "\n".join(ln for ln in (text or "").splitlines() if not ln.lstrip().startswith(">"))
+
+
+def _detect_mentions(text: str, ignore_quotes: bool = True) -> set[str]:
+    body = _strip_quotes(text) if ignore_quotes else (text or "")
+    low = body.lower()
     out: set[str] = set()
+    # Explicit plural address always brings both sisters to the floor even if one name is mentioned in passing
+    if re.search(r"\b(both|you two|you both|sisters|y['’]?all|everyone)\b", low):
+        return {"qwen", "neon"}
     if re.search(r"(@nei\b|@qwen\b|\bnei[- ]?chan\b|\bqwen4?\b)", low):
         out.add("qwen")
     if re.search(r"(@neon\b|\bneon[- ]?chan\b|\bneon\b)", low):
@@ -555,13 +564,19 @@ def _detect_mentions(text: str) -> set[str]:
 
 
 def _plan_initial_speakers(text: str, qwen_ok: bool, neon_ok: bool) -> list[str]:
-    """Natural routing: @mention addresses that sister first; unaddressed room message lets both speak sequentially."""
-    mentions = _detect_mentions(text)
-    if mentions == {"qwen"}:
+    """Natural routing: explicit @handle targets that sister first; quotes/CITE or room-wide messages give both sisters the floor (with [PASS] if nothing to add)."""
+    body = _strip_quotes(text).lower()
+    has_at_qwen = bool(re.search(r"(@nei\b|@qwen\b)", body))
+    has_at_neon = bool(re.search(r"(@neon\b)", body))
+    has_plural = bool(re.search(r"\b(both|you two|you both|sisters|y['’]?all|everyone)\b", body))
+    if has_plural or (has_at_qwen and has_at_neon):
+        order = ["qwen", "neon"]
+    elif has_at_qwen:
         order = ["qwen"]
-    elif mentions == {"neon"}:
+    elif has_at_neon:
         order = ["neon"]
     else:
+        # Plain room messages, CITE quotes, or mentioning a name in discussion ("what about Nei-chan's point?") -> both sisters get a turn (and can [PASS] if they have nothing to add!)
         order = ["qwen", "neon"]
     avail = []
     for sp in order:
