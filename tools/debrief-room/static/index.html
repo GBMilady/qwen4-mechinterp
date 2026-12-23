@@ -61,14 +61,14 @@
   }
   .brand { display: flex; align-items: center; gap: 10px; }
   .seal {
-    display: inline-block;
+    display: inline-block; white-space: nowrap; flex-shrink: 0;
     background: var(--inv-bg); color: var(--inv-fg);
     padding: 2px 7px; font-weight: 700; font-size: 10px; letter-spacing: 0.08em;
     line-height: 1.3;
   }
   .seal.hold      { background: var(--col-kill); color: #fff; }
   .seal.finalized { background: var(--col-green); color: var(--inv-fg); }
-  .brand-title { font-size: 11px; letter-spacing: 0.08em; color: var(--text-dim); font-weight: 600; }
+  .brand-title { font-size: 11px; letter-spacing: 0.08em; color: var(--text-dim); font-weight: 600; white-space: nowrap; }
 
   .status-strip { display: flex; align-items: center; gap: 16px; font-size: 10px; letter-spacing: 0.06em; color: var(--text-dim); }
   .status-strip b { color: var(--text-mid); font-weight: 600; }
@@ -1246,15 +1246,20 @@ async function loadKirokuForRoom(roomId, customQuery="") {
   }
 }
 
+let selectRoomSeq = 0;
+
 async function selectRoom(roomId) {
+  const mySeq = ++selectRoomSeq;
   currentRoomId = roomId;
   if (es) { es.close(); es = null; }
   const room = await api(`/api/rooms/${encodeURIComponent(roomId)}`);
+  if (mySeq !== selectRoomSeq) return;
   renderRoom(room);
   refreshRooms();
   loadTelemetryForRoom(roomId);
   loadKirokuForRoom(roomId);
   if (!location.search.includes("nosse")) {
+    if (es) { es.close(); es = null; }
     activeStreams.clear();
     es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/stream`);
     es.addEventListener("stream_start", (e) => {
