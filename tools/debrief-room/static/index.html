@@ -160,7 +160,7 @@
   .btn.kill:hover:not(:disabled) { background: rgba(255,51,102,0.14); }
 
   /* ── CENTER: 3-WAY TRANSCRIPT + COMPOSER ── */
-  .main { display: flex; flex-direction: column; min-height: 0; background: var(--bg-well); }
+  .main { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--bg-well); }
   .room-bar {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 8px 12px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
@@ -179,7 +179,7 @@
   /* ── MAIN-PANE RUN DOSSIER & POST-MORTEM ── */
   .dossier {
     border-bottom: 1px solid var(--border); background: var(--bg-panel);
-    flex-shrink: 0;
+    flex-shrink: 0; min-width: 0; overflow: hidden;
   }
   .dossier > summary {
     list-style: none; cursor: pointer; user-select: none;
@@ -294,8 +294,8 @@
   }
   .think-box > summary::-webkit-details-marker { display: none; }
   .think-box > summary:hover { color: var(--text-mid); }
-  .think-box > summary::before { content: "▸"; margin-right: 6px; color: var(--text-dim); }
-  .think-box[open] > summary::before { content: "▾"; }
+  .think-sum-l::before { content: "▸"; margin-right: 6px; color: var(--text-dim); }
+  .think-box[open] .think-sum-l::before { content: "▾"; }
   .think-box.live > summary { color: var(--col-orchid); }
   .msg.neon .think-box.live > summary { color: var(--col-cyan); }
   .think-sum-l { display: flex; align-items: center; }
