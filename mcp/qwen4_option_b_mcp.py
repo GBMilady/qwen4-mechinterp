@@ -603,7 +603,25 @@ def handle_qwen_interocept(args: dict[str, Any]) -> dict[str, Any]:
         }
     if include_recent and window_events:
         out["recent_tokens_count"] = len(window_events)
-        out["recent_tokens_tail"] = window_events[-8:]
+        tail = window_events[-8:]
+        if BLINDED_KEY_FILE:
+            scrubbed_tail = []
+            for ev in tail:
+                if isinstance(ev, dict) and isinstance(ev.get("steering"), dict):
+                    ev_copy = dict(ev)
+                    st_copy = dict(ev["steering"])
+                    st_copy["layers"] = []
+                    st_copy["layer_l2_norms"] = {}
+                    lbl = str(st_copy.get("label", ""))
+                    if lbl and not lbl.startswith("blind:"):
+                        st_copy["label"] = "blind:redacted"
+                    ev_copy["steering"] = st_copy
+                    scrubbed_tail.append(ev_copy)
+                else:
+                    scrubbed_tail.append(ev)
+            out["recent_tokens_tail"] = scrubbed_tail
+        else:
+            out["recent_tokens_tail"] = tail
     return out
 
 

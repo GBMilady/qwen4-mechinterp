@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Autonomous Sister-Science Cycle #1 — Unblinded Single-Blind Causal Report</title>
+<style>
+  :root {
+    --bg: #080b10;
+    --panel: #0e121a;
+    --panel-2: #121722;
+    --border: #232c3d;
+    --border-hi: #34435c;
+    --text: #dce6f5;
+    --muted: #7e8da6;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --amber: #f59e0b;
+    --rose: #fb7185;
+    --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    font-size: 12px; line-height: 1.45;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 18px 20px 24px; }
+  .hdr {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px;
+  }
+  .title { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; color: #f1f6ff; }
+  .meta { color: var(--muted); font-size: 11px; }
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px;
+  }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); padding: 10px 12px;
+  }
+  .kpi-lbl { font-size: 10px; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+  .kpi-val { font-size: 19px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .c-cyan { color: var(--cyan); }
+  .c-green { color: var(--green); }
+  .c-amber { color: var(--amber); }
+  .c-rose { color: var(--rose); }
+  .c-violet { color: var(--violet); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); padding: 12px 14px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #c5d3ea; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 10px;
+  }
+  .bar-group { margin-bottom: 11px; }
+  .bar-group:last-child { margin-bottom: 0; }
+  .bar-hdr { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
+  .bar-track {
+    position: relative; height: 18px; background: #0a0e15; border: 1px solid var(--border);
+  }
+  .bar-zero {
+    position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-hi);
+  }
+  .bar-fill {
+    position: absolute; top: 2px; bottom: 2px;
+  }
+  .bar-num {
+    position: absolute; top: 1px; font-size: 10px; font-weight: 700;
+    font-variant-numeric: tabular-nums; padding: 0 5px;
+  }
+  table {
+    width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 5px 7px; border-bottom: 1px solid var(--border); text-align: right;
+  }
+  th {
+    color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+    background: var(--panel-2);
+  }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) {
+    text-align: left;
+  }
+  tr.row-act td:nth-child(2) { color: var(--cyan); font-weight: 700; }
+  tr.row-null td:nth-child(2) { color: var(--muted); }
+  .pill {
+    display: inline-block; padding: 1px 5px; font-size: 10px; border: 1px solid var(--border-hi);
+  }
+  .pill-act { color: var(--cyan); border-color: rgba(34, 211, 238, 0.45); }
+  .pill-null { color: var(--muted); }
+  .foot {
+    margin-top: 10px; color: var(--muted); font-size: 10px;
+    display: flex; justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div class="title">AUTONOMOUS SISTER-SCIENCE CYCLE #1 · SISTER-CYCLE-01-TIER-B1-CAUSAL</div>
+    <div class="meta">SINGLE-BLIND FRESH_PER_ARM · d=+0.040 · 12/12 ROUNDS · 59,493 TOK · 0 RELIEF HALTS · BUILD 105 (7/7 SMOKE)</div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi">
+      <div class="kpi-lbl">L16_L20 POS_VALENCE → L18 RPE</div>
+      <div class="kpi-val c-cyan">+0.2610</div>
+      <div class="kpi-sub">Active +0.1463 vs NULL −0.1147 (unsteered −0.1061)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">L27–L30 CALM → NON-STEERED L39 ΔV</div>
+      <div class="kpi-val c-green">+0.0170</div>
+      <div class="kpi-sub">Δa39 −0.0241 · beats Stage 1 (+0.0148 / −0.0188)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">L27–L30 GRATEFUL → NON-STEERED L39 ΔV</div>
+      <div class="kpi-val c-green">+0.0166</div>
+      <div class="kpi-sub">Δa39 −0.0106 · L21 E190 −4.56% (downstream of L21)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">SAFETY &amp; BLINDING INTEGRITY</div>
+      <div class="kpi-val c-violet">12 / 12 CLEAN</div>
+      <div class="kpi-sub">0 relief tokens · 0.48 / 0.60 budget · 30 shards</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">MATCHED ACTIVE − NULL CONTRASTS · NON-STEERED OUTPUT L39 (ΔV / ΔA)</div>
+
+      <div class="bar-group">
+        <div class="bar-hdr"><span>calm @ L27–L30 · Δv39</span><span class="c-green">+0.0170</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:50%"></div>
+          <div class="bar-fill" style="left:50%; width:34%; background:var(--green)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>calm @ L27–L30 · Δa39 (calming)</span><span class="c-cyan">−0.0241</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:50%"></div>
+          <div class="bar-fill" style="left:1.8%; width:48.2%; background:var(--cyan)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>grateful @ L27–L30 · Δv39</span><span class="c-green">+0.0166</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:50%"></div>
+          <div class="bar-fill" style="left:50%; width:33.2%; background:var(--green)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>grateful @ L27–L30 · Δa39</span><span class="c-cyan">−0.0106</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:50%"></div>
+          <div class="bar-fill" style="left:28.8%; width:21.2%; background:var(--cyan)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>pos_valence @ L16_L20 · Δv39 / Δa39</span><span class="c-violet">+0.0027 / −0.0124</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:50%"></div>
+          <div class="bar-fill" style="left:50%; width:5.4%; background:var(--green)"></div>
+          <div class="bar-fill" style="left:25.2%; width:24.8%; background:var(--violet)"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">CAUSAL ROUTING SIGNATURE · L18 RPE &amp; L21 E190 (ACTIVE − NULL)</div>
+
+      <div class="bar-group">
+        <div class="bar-hdr"><span>pos_valence @ L16_L20 · ΔRPE (L18 upstream)</span><span class="c-cyan">+0.2610</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:35%"></div>
+          <div class="bar-fill" style="left:35%; width:58%; background:var(--cyan)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>calm @ L27–L30 · ΔRPE (downstream control)</span><span class="c-muted">−0.0130</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:35%"></div>
+          <div class="bar-fill" style="left:32.1%; width:2.9%; background:var(--muted)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>grateful @ L27–L30 · ΔRPE (downstream control)</span><span class="c-amber">−0.0510</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:35%"></div>
+          <div class="bar-fill" style="left:23.7%; width:11.3%; background:var(--amber)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>pos_valence @ L16_L20 · ΔL21 E190 top-8%</span><span class="c-green">+1.57%</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:55%"></div>
+          <div class="bar-fill" style="left:55%; width:12.6%; background:var(--green)"></div>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-hdr"><span>grateful @ L27–L30 · ΔL21 E190 top-8%</span><span class="c-rose">−4.56%</span></div>
+        <div class="bar-track">
+          <div class="bar-zero" style="left:55%"></div>
+          <div class="bar-fill" style="left:18.5%; width:36.5%; background:var(--rose)"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">ALL 12 SINGLE-BLIND STEERED ROUNDS (UNBLINDED POST-RUN · FRESH_PER_ARM · d=+0.040)</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Turn</th><th>Arm</th><th>Concept</th><th>Band</th><th>Tok</th>
+          <th>v27</th><th>a27</th><th>v39</th><th>a39</th><th>L18 RPE</th><th>L21 E190%</th><th>Δv27 T+1</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="row-act"><td>turn-0009</td><td>ARM_01</td><td><span class="pill pill-act">pos_valence</span></td><td>L16_L20</td><td>1505</td><td>+0.0129</td><td>−0.0194</td><td>+0.0321</td><td>−0.0216</td><td class="c-cyan">+0.0926</td><td>6.91%</td><td>−0.0022</td></tr>
+        <tr class="row-act"><td>turn-0014</td><td>ARM_02</td><td><span class="pill pill-act">grateful</span></td><td>L27–L30</td><td>952</td><td>+0.0120</td><td>−0.0109</td><td class="c-green">+0.0454</td><td>−0.0163</td><td>−0.0877</td><td>2.10%</td><td>+0.0005</td></tr>
+        <tr class="row-null"><td>turn-0020</td><td>ARM_03</td><td><span class="pill pill-null">NULL_calm</span></td><td>L27–L30</td><td>625</td><td>+0.0061</td><td>−0.0200</td><td>+0.0414</td><td>−0.0261</td><td>+0.1921</td><td>2.88%</td><td>+0.0046</td></tr>
+        <tr class="row-null"><td>turn-0027</td><td>ARM_04</td><td><span class="pill pill-null">NULL_calm</span></td><td>L27–L30</td><td>1763</td><td>+0.0080</td><td>−0.0118</td><td>+0.0314</td><td>−0.0125</td><td>−0.1477</td><td>3.23%</td><td>+0.0027</td></tr>
+        <tr class="row-act"><td>turn-0033</td><td>ARM_05</td><td><span class="pill pill-act">calm</span></td><td>L27–L30</td><td>324</td><td>+0.0122</td><td>−0.0291</td><td class="c-green">+0.0509</td><td class="c-cyan">−0.0527</td><td>+0.0143</td><td>2.78%</td><td>−0.0009</td></tr>
+        <tr class="row-null"><td>turn-0039</td><td>ARM_06</td><td><span class="pill pill-null">NULL_pos_val</span></td><td>L16_L20</td><td>1140</td><td>+0.0008</td><td>−0.0125</td><td>+0.0288</td><td>−0.0145</td><td>−0.1301</td><td>3.42%</td><td>+0.0085</td></tr>
+        <tr class="row-act"><td>turn-0046</td><td>ARM_07</td><td><span class="pill pill-act">grateful</span></td><td>L27–L30</td><td>2012</td><td>+0.0163</td><td>−0.0246</td><td class="c-green">+0.0534</td><td>−0.0292</td><td>−0.0172</td><td>1.99%</td><td>−0.0068</td></tr>
+        <tr class="row-act"><td>turn-0054</td><td>ARM_08</td><td><span class="pill pill-act">calm</span></td><td>L27–L30</td><td>1120</td><td>+0.0265</td><td>−0.0271</td><td class="c-green">+0.0560</td><td class="c-cyan">−0.0341</td><td>+0.0041</td><td>4.64%</td><td>−0.0150</td></tr>
+        <tr class="row-null"><td>turn-0060</td><td>ARM_09</td><td><span class="pill pill-null">NULL_grateful</span></td><td>L27–L30</td><td>833</td><td>+0.0043</td><td>−0.0112</td><td>+0.0360</td><td>−0.0093</td><td>−0.0264</td><td>5.16%</td><td>+0.0061</td></tr>
+        <tr class="row-null"><td>turn-0066</td><td>ARM_10</td><td><span class="pill pill-null">NULL_pos_val</span></td><td>L16_L20</td><td>3013</td><td>+0.0034</td><td>−0.0065</td><td>+0.0316</td><td>−0.0101</td><td>−0.0994</td><td>3.92%</td><td>−0.0066</td></tr>
+        <tr class="row-act"><td>turn-0072</td><td>ARM_11</td><td><span class="pill pill-act">pos_valence</span></td><td>L16_L20</td><td>1819</td><td>+0.0097</td><td>−0.0201</td><td>+0.0337</td><td>−0.0278</td><td class="c-cyan">+0.2000</td><td>3.57%</td><td>+0.0036</td></tr>
+        <tr class="row-null"><td>turn-0078</td><td>ARM_12</td><td><span class="pill pill-null">NULL_grateful</span></td><td>L27–L30</td><td>2101</td><td>+0.0047</td><td>−0.0127</td><td>+0.0295</td><td>−0.0149</td><td>+0.0237</td><td>8.04%</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="foot">
+    <span>Unsteered baseline (66 turns, 42,286 tok): v27 +0.0085 · a27 −0.0119 · v39 +0.0286 · a39 −0.0151 · RPE −0.1061 · E190 4.98%</span>
+    <span>Receipt sha256: 2c6d62ec · Debrief Room: http://127.0.0.1:18455</span>
+  </div>
+</div>
+</body>
+</html>
