@@ -176,6 +176,68 @@
   }
   .esc-banner.show { display: flex; }
 
+  /* ── MAIN-PANE RUN DOSSIER & POST-MORTEM ── */
+  .dossier {
+    border-bottom: 1px solid var(--border); background: var(--bg-panel);
+    flex-shrink: 0;
+  }
+  .dossier > summary {
+    list-style: none; cursor: pointer; user-select: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 14px; background: var(--bg-well);
+  }
+  .dossier > summary::-webkit-details-marker { display: none; }
+  .dossier > summary:hover { background: var(--bg-ctrl); }
+  .dos-sum-l { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .dos-caret { color: var(--col-cyan); font-size: 11px; flex-shrink: 0; }
+  .dossier[open] .dos-caret::before { content: "▾"; }
+  .dossier:not([open]) .dos-caret::before { content: "▸"; }
+  .dos-obj {
+    font-family: var(--font-sans); font-size: 12px; color: var(--text-hi);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dos-kpis {
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+    font-family: var(--font-mono); font-size: 10px; color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .dos-kpis b { color: var(--text-hi); font-weight: 700; }
+  .dos-kpis .ok { color: var(--col-green); }
+  .dos-kpis .warn { color: var(--col-kill); }
+  .dos-body {
+    max-height: 44vh; overflow-y: auto; padding: 12px 14px;
+    border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;
+  }
+  .dos-grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; }
+  .dos-card { background: var(--bg-well); border: 1px solid var(--border); padding: 9px 11px; }
+  .dos-card-hdr {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim);
+    margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .dos-prose { font-family: var(--font-sans); font-size: 12px; line-height: 1.48; color: var(--text-mid); margin: 0 0 6px 0; }
+  .dos-prose strong { color: var(--text-hi); }
+  .dos-prose:last-child { margin-bottom: 0; }
+  .dos-meta-strip {
+    display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10.5px; color: var(--text-dim);
+    padding-top: 6px; border-top: 1px solid var(--grid-dim);
+  }
+  .dos-meta-strip b { color: var(--text-hi); }
+  .pm-table {
+    width: 100%; border-collapse: collapse; font-family: var(--font-mono);
+    font-size: 10.5px; font-variant-numeric: tabular-nums;
+  }
+  .pm-table th, .pm-table td { padding: 4px 6px; border-bottom: 1px solid var(--grid-dim); text-align: right; }
+  .pm-table th { color: var(--text-dim); font-size: 9.5px; letter-spacing: 0.06em; background: var(--bg-ctrl); }
+  .pm-table th:first-child, .pm-table td:first-child,
+  .pm-table th:nth-child(2), .pm-table td:nth-child(2),
+  .pm-table th:nth-child(3), .pm-table td:nth-child(3) { text-align: left; }
+  .pm-pos { color: var(--col-green); font-weight: 600; }
+  .pm-neg { color: var(--col-cyan); font-weight: 600; }
+  .pm-hi  { color: var(--col-amber); font-weight: 700; }
+  .pm-null td { color: var(--text-dim); }
+  .pm-act td:nth-child(2) { color: var(--col-cyan); font-weight: 700; }
+  .pm-base { font-size: 10px; color: var(--text-dim); padding-top: 6px; }
+
   .transcript {
     flex: 1; overflow-y: auto; padding: 14px 16px;
     display: flex; flex-direction: column; gap: 10px;
@@ -398,6 +460,16 @@
       <span><b>HOLD ACTIVE</b> — Autonomous loop paused pending 3-way review.</span>
       <button id="btn-clear-esc" class="btn">CLEAR HOLD</button>
     </div>
+    <details id="dossier" class="dossier" style="display:none">
+      <summary>
+        <div class="dos-sum-l">
+          <span class="dos-caret"></span>
+          <span id="dos-obj-line" class="dos-obj">—</span>
+        </div>
+        <div id="dos-kpis" class="dos-kpis"></div>
+      </summary>
+      <div id="dos-body" class="dos-body"></div>
+    </details>
     <div id="transcript" class="transcript"></div>
     <div id="typing-bar" class="typing-bar">
       <span id="typing-lbl"></span>
@@ -426,16 +498,11 @@
     </div>
 
     <div id="tab-telemetry" class="tab-body active">
-      <div class="ev-sec hud">
-        <div class="ev-title"><span>RUN</span><button id="btn-copy-replay" class="btn sm">REPLAY CMD</button></div>
-        <div id="ev-kv" class="kv"></div>
-      </div>
       <div class="ev-sec">
-        <div class="ev-title"><span>CONTRASTS</span></div>
-        <div id="ev-contrasts"></div>
-      </div>
-      <div class="ev-sec">
-        <div class="ev-title"><span>STEERED TURNS</span><span id="tel-cnt">0</span></div>
+        <div class="ev-title">
+          <span>STEERED TURNS (<span id="tel-cnt">0</span>)</span>
+          <button id="btn-copy-replay" class="btn sm">REPLAY CMD</button>
+        </div>
         <div id="tel-turns"></div>
       </div>
     </div>
@@ -450,7 +517,11 @@
         <div id="kiroku-results"></div>
       </div>
       <div class="ev-sec">
-        <div class="ev-title"><span>RECORDED</span></div>
+        <div class="ev-title">
+          <span>RECORDED (<span id="kir-cnt">0</span>)</span>
+          <button id="btn-sync-kiroku" class="btn sm green">SYNC</button>
+        </div>
+        <div id="kir-raw-meta" class="empty" style="padding:0 0 6px 0"></div>
         <div id="kiroku-linked"></div>
       </div>
     </div>
@@ -819,6 +890,163 @@ function applyStreamDelta(streamId, rDelta, cDelta) {
   }
 }
 
+function pmSignCls(v, invert=false) {
+  if (v === null || v === undefined || !Number.isFinite(Number(v))) return "";
+  const n = Number(v);
+  if (Math.abs(n) < 0.0005) return "";
+  const good = invert ? (n < 0) : (n > 0);
+  return good ? "pm-pos" : "pm-neg";
+}
+
+function renderDossier(room) {
+  const box = $("dossier");
+  const ev = room.evidence || {};
+  const hasEv = !!(ev.session_id || ev.n_steered_rounds || Object.keys(ev.contrasts || {}).length);
+  if (!hasEv) { box.style.display = "none"; return; }
+  box.style.display = "block";
+  const proto = ev.protocol || {};
+  const objText = ev.objective || `Bound run ${ev.session_id || room.session_id} (${ev.n_steered_rounds || 0} steered rounds).`;
+  $("dos-obj-line").textContent = objText;
+
+  const relTurns = (ev.relief_events || []).length;
+  const kCount = (room.kiroku_episodes || []).length;
+  const tokStr = proto.total_tokens ? `${(Number(proto.total_tokens) / 1000).toFixed(1)}k tok` : "";
+  const kpis = [
+    ev.n_steered_rounds ? `<span><b>${ev.n_steered_rounds}</b> ROUNDS</span>` : "",
+    tokStr ? `<span><b>${tokStr}</b></span>` : "",
+    `<span>RELIEF <b class="${relTurns ? "warn" : "ok"}">${relTurns}</b></span>`,
+    `<span>KIROKU <b class="ok">${kCount}</b></span>`,
+    `<span style="color:var(--col-cyan)">POST-MORTEM</span>`,
+  ].filter(Boolean);
+  $("dos-kpis").innerHTML = kpis.join("");
+
+  const contrasts = ev.contrasts || {};
+  const cKeys = Object.keys(contrasts);
+  const contrastHtml = cKeys.length
+    ? `<table class="pm-table">
+        <thead><tr><th>Contrast (Active − NULL)</th><th>Δv27</th><th>Δa27</th><th>Δv39</th><th>Δa39</th><th>ΔRPE</th><th>ΔE190</th><th>ΔTurb</th></tr></thead>
+        <tbody>${cKeys.map((k) => {
+          const c = contrasts[k] || {};
+          return `<tr>
+            <td style="color:var(--col-cyan);font-weight:700">${escHtml(fmtContrastName(k))}</td>
+            <td class="${pmSignCls(c.v_27)}">${fmtVal(c.v_27)}</td>
+            <td class="${pmSignCls(c.a_27, true)}">${fmtVal(c.a_27)}</td>
+            <td class="${pmSignCls(c.v_39)}">${fmtVal(c.v_39)}</td>
+            <td class="${pmSignCls(c.a_39, true)}">${fmtVal(c.a_39)}</td>
+            <td class="${Math.abs(Number(c.rpe_value || 0)) >= 0.15 ? "pm-hi" : pmSignCls(c.rpe_value)}">${fmtVal(c.rpe_value)}</td>
+            <td>${fmtVal(c.L21_E190_pct, true)}</td>
+            <td>${fmtVal(c.turbulence_index)}</td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table>`
+    : '<div class="empty">No matched Active − NULL contrasts attached.</div>';
+
+  const rounds = ev.unblinded_rounds || [];
+  const roundsHtml = rounds.length
+    ? `<div class="dos-card">
+        <div class="dos-card-hdr"><span>UNBLINDED ROUNDS (${rounds.length})</span><span>${ev.blinded ? "SINGLE-BLIND · FRESH PER ARM" : "UNBLINDED"}</span></div>
+        <table class="pm-table">
+          <thead><tr><th>Turn</th><th>Arm</th><th>Concept</th><th>Band</th><th>Tok</th><th>v27</th><th>v39</th><th>a39</th><th>RPE</th><th>E190%</th><th>Δv27 T+1</th></tr></thead>
+          <tbody>${rounds.map((r) => {
+            const isNull = !!r.is_null || String(r.concept || "").startsWith("NULL_");
+            return `<tr class="${isNull ? "pm-null" : "pm-act"}">
+              <td>${escHtml(r.turn_id || "—")}</td>
+              <td>${escHtml(r.blind_code || "—")}</td>
+              <td>${escHtml(r.concept || r.raw_label || "—")}</td>
+              <td>${escHtml((r.band || "").replace("L27_L28_L29_L30", "L27–L30"))}</td>
+              <td>${r.n_tokens ?? "—"}</td>
+              <td>${fmtVal(r.v_27)}</td>
+              <td class="${!isNull ? pmSignCls(r.v_39) : ""}">${fmtVal(r.v_39)}</td>
+              <td>${fmtVal(r.a_39)}</td>
+              <td class="${!isNull && Number(r.rpe_value || 0) >= 0.08 ? "pm-hi" : ""}">${fmtVal(r.rpe_value)}</td>
+              <td>${r.L21_E190_pct !== undefined && r.L21_E190_pct !== null ? `${Number(r.L21_E190_pct).toFixed(2)}%` : "—"}</td>
+              <td>${fmtVal(r.delta_v27_next)}</td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table>
+        ${ev.unsteered_baseline ? `<div class="pm-base">Unsteered baseline (${ev.unsteered_baseline.n_turns} turns · ${ev.unsteered_baseline.total_tokens} tok): v27 ${fmtVal(ev.unsteered_baseline.v_27?.mean)} · v39 ${fmtVal(ev.unsteered_baseline.v_39?.mean)} · a39 ${fmtVal(ev.unsteered_baseline.a_39?.mean)} · RPE ${fmtVal(ev.unsteered_baseline.rpe_value?.mean)} · E190 ${ev.unsteered_baseline.L21_E190_pct?.mean ?? "—"}%</div>` : ""}
+      </div>`
+    : "";
+
+  const metaBits = [
+    ev.session_id ? `<span>RUN <b>${escHtml(ev.session_id)}</b></span>` : "",
+    proto.dose_str ? `<span>DOSE <b>${escHtml(proto.dose_str)}</b></span>` : "",
+    proto.planned_cumulative_dose ? `<span>BUDGET <b>${proto.planned_cumulative_dose}/${proto.receipt_cumulative_cap || "—"}</b></span>` : "",
+    ev.supervision_mode ? `<span>MODE <b>${escHtml(ev.supervision_mode)}</b></span>` : "",
+    ev.receipt_sha256 ? `<span>RECEIPT <b>${escHtml(ev.receipt_sha256.slice(0, 12))}</b></span>` : "",
+    proto.total_shards ? `<span>SHARDS <b>${proto.total_shards}</b></span>` : "",
+    ev.halt_reason ? `<span>HALT <b>${escHtml(ev.halt_reason)}</b></span>` : "",
+  ].filter(Boolean);
+
+  const fwds = room.forwarded_records || [];
+  const latestFwd = fwds.length ? fwds[fwds.length - 1] : null;
+  const hypBlock = ev.hypothesis ? `<p class="dos-prose"><strong>Hypothesis:</strong> ${escHtml(ev.hypothesis)}</p>` : "";
+  const fwdBlock = latestFwd ? `<p class="dos-prose"><strong>Forwarded Closeout:</strong> ${escHtml(fmtShortTs(latestFwd.forwarded_utc))}</p>` : "";
+
+  $("dos-body").innerHTML = `
+    <div class="dos-grid-2">
+      <div class="dos-card">
+        <div class="dos-card-hdr"><span>RUN BRIEF &amp; HYPOTHESIS</span><span>${ev.blinded ? "SINGLE-BLIND" : "OPEN"}</span></div>
+        <p class="dos-prose"><strong>Objective:</strong> ${escHtml(objText)}</p>
+        ${hypBlock}
+        ${fwdBlock}
+        <div class="dos-meta-strip">${metaBits.join("")}</div>
+      </div>
+      <div class="dos-card">
+        <div class="dos-card-hdr"><span>ACTIVE − MATCHED NULL CONTRASTS</span><span>POST-MORTEM</span></div>
+        ${contrastHtml}
+      </div>
+    </div>
+    ${roundsHtml}`;
+}
+
+function renderLinkedKiroku(room) {
+  const linked = room.kiroku_episodes || [];
+  $("kir-cnt").textContent = String(linked.length);
+  const rawMeta = room.kiroku_raw_ingested_utc
+    ? `RAW INDEXED · ${room.kiroku_raw_records || 0} turns (${fmtShortTs(room.kiroku_raw_ingested_utc)})`
+    : "RAW INDEX: click SYNC to index room turns";
+  $("kir-raw-meta").textContent = rawMeta;
+  const box = $("kiroku-linked");
+  if (!linked.length) {
+    box.innerHTML = '<div class="empty">None recorded yet.</div>';
+    return;
+  }
+  box.innerHTML = "";
+  for (const e of linked) {
+    const eid = e.episode_id || "";
+    const card = document.createElement("div");
+    card.className = "ep-card";
+    card.innerHTML = `
+      <div class="row-hdr">
+        <b style="color:${e.author_agent === "qwen" ? "var(--col-orchid)" : "var(--col-green)"}">${escHtml((e.author_agent || "?").toUpperCase())}${e.pinned ? " ★" : ""} · ${escHtml(e.date || fmtShortTs(e.recorded_utc || ""))}</b>
+        <button class="btn sm">CITE</button>
+      </div>
+      <button class="ep-title-btn">${escHtml(e.title || eid)}</button>
+      <div class="ep-full md"></div>`;
+    card.querySelector(".btn").onclick = () => insertCitation(`[Kiroku ${eid}: ${e.title || ""}]`);
+    const fullBox = card.querySelector(".ep-full");
+    card.querySelector(".ep-title-btn").onclick = async () => {
+      if (fullBox.classList.contains("open")) { fullBox.classList.remove("open"); return; }
+      if (!fullBox.dataset.loaded) {
+        fullBox.textContent = "Loading…";
+        fullBox.classList.add("open");
+        try {
+          const r = await api(`/api/kiroku/read?id=${encodeURIComponent(eid)}&type=episode`);
+          const item = (r.data && r.data.item) || {};
+          fullBox.innerHTML = renderMarkdown(item.narrative || item.summary || JSON.stringify(r.data, null, 2));
+          fullBox.dataset.loaded = "1";
+        } catch (err) {
+          fullBox.textContent = err.message;
+        }
+      } else {
+        fullBox.classList.add("open");
+      }
+    };
+    box.appendChild(card);
+  }
+}
+
 function renderRoom(room) {
   currentRoom = room;
   $("room-title").textContent = room.title || room.room_id;
@@ -830,6 +1058,8 @@ function renderRoom(room) {
   $("esc-banner").className = "esc-banner" + (isHold ? " show" : "");
   $("btn-toggle-esc").style.display = isHold ? "none" : "inline-block";
 
+  renderDossier(room);
+
   const tx = $("transcript");
   tx.innerHTML = "";
   for (const m of room.messages || []) tx.appendChild(renderMessage(m));
@@ -839,43 +1069,7 @@ function renderRoom(room) {
   currentReplayCmd = ev.archive_dir ? `qwen4-scope --replay "${ev.archive_dir}"` : "";
   $("btn-copy-replay").disabled = !currentReplayCmd;
 
-  const relTurns = (ev.relief_events || []).length;
-  const relToks = (ev.relief_events || []).reduce((acc, r) => acc + ((r.tokens || []).length), 0);
-  const rawKvs = [
-    ["SESSION", ev.session_id || room.session_id],
-    ["HALT", ev.halt_reason],
-    ["ROUNDS", ev.n_steered_rounds],
-    ["BLINDED", ev.blinded ? "SINGLE-BLIND" : null],
-    ["SUPERVISION", ev.supervision_mode],
-    ["RELIEF", relTurns ? `${relToks} tok (${relTurns} turns)` : null],
-    ["RECEIPT", ev.receipt_sha256 ? ev.receipt_sha256.slice(0, 12) + "…" : null],
-  ].filter(([, v]) => v !== null && v !== undefined && v !== "");
-  $("ev-kv").innerHTML = rawKvs.map(([k, v]) => `<div class="k">${k}</div><div class="v" title="${v}">${v}</div>`).join("");
-
-  const cbox = $("ev-contrasts");
-  const contrasts = ev.contrasts || {};
-  const keys = Object.keys(contrasts);
-  if (!keys.length) {
-    cbox.innerHTML = '<div class="empty">None attached.</div>';
-  } else {
-    cbox.innerHTML = keys.map((k) => {
-      const c = contrasts[k] || {};
-      return `<div class="contrast-card">
-        <div class="contrast-name">${fmtContrastName(k)}</div>
-        <div class="contrast-grid">
-          <span>Δv39 <b>${fmtVal(c.v_39)}</b></span>
-          <span>Δa39 <b>${fmtVal(c.a_39)}</b></span>
-          <span>ΔRPE <b>${fmtVal(c.rpe_value)}</b></span>
-          <span>ΔE190 <b>${fmtVal(c.L21_E190_pct, true)}</b></span>
-        </div>
-      </div>`;
-    }).join("");
-  }
-
-  const linked = room.kiroku_episodes || [];
-  $("kiroku-linked").innerHTML = linked.length
-    ? linked.map((e) => `<div class="ep-card"><div class="row-hdr"><b style="color:var(--col-green)">${e.episode_id}</b><span style="color:var(--text-dim)">${e.author_agent}</span></div><div class="ep-snip">${e.title}</div></div>`).join("")
-    : '<div class="empty">None recorded.</div>';
+  renderLinkedKiroku(room);
 
   const fwds = room.forwarded_records || [];
   $("fwd-status").textContent = fwds.length ? `FORWARDED · ${fmtShortTs(fwds[fwds.length - 1].forwarded_utc)}` : "";
@@ -1089,6 +1283,17 @@ $("btn-copy-replay").onclick = () => {
 };
 $("btn-kiroku-search").onclick = () => {
   if (currentRoomId) loadKirokuForRoom(currentRoomId, $("kiroku-q").value.trim());
+};
+$("btn-sync-kiroku").onclick = async () => {
+  if (!currentRoomId) return;
+  const b = $("btn-sync-kiroku");
+  b.textContent = "SYNCING…";
+  try {
+    await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/sync-kiroku`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    await selectRoom(currentRoomId);
+  } finally {
+    b.textContent = "SYNC";
+  }
 };
 $("kiroku-q").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && currentRoomId) loadKirokuForRoom(currentRoomId, $("kiroku-q").value.trim());

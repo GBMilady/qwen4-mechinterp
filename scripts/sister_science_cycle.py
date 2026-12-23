@@ -38,6 +38,7 @@ SMOKE_RECEIPT = RESULTS_DIR / "smoke_check_patch_0074g_18449.json"
 V5_RECEIPT = REPO_ROOT / "consent/phase2_qwen_consent_receipt_v5.json"
 
 sys.path.insert(0, str(SCRIPT_DIR))
+import kiroku_lab_sync as KSYNC  # noqa: E402
 import launch_steered_lab_18449 as L  # noqa: E402
 import run_autonomous_self_experiment_18449 as R  # noqa: E402
 
@@ -245,6 +246,9 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
     ])
     rep_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    # Auto-ingest all per-turn raw records (prompts + <think> + replies + telemetry) into Kiroku raw_index!
+    raw_ingest_info = KSYNC.ingest_experiment_turns_to_kiroku(archive_dir, session_id=session_id, embed=True)
+
     # Auto-seed standalone 3-Way Debrief Room (auto-escalating on any relief token or non-clean halt!)
     room_info: dict[str, Any] = {}
     debrief_srv = REPO_ROOT / "tools/debrief-room/server.py"
@@ -253,13 +257,19 @@ def unblind_and_analyze_session(summary_path: Path) -> dict[str, Any]:
             out_seed = subprocess.check_output(
                 [sys.executable, str(debrief_srv), "--seed-report", str(rep_json)],
                 text=True,
-                timeout=10,
+                timeout=15,
             )
             room_info = json.loads(out_seed)
         except Exception:
             pass
 
-    return {"report_json": str(rep_json), "debrief_prompt_md": str(rep_md), "debrief_room": room_info, "report": report}
+    return {
+        "report_json": str(rep_json),
+        "debrief_prompt_md": str(rep_md),
+        "debrief_room": room_info,
+        "raw_kiroku_ingest": raw_ingest_info,
+        "report": report,
+    }
 
 
 def main() -> int:
@@ -332,6 +342,30 @@ def main() -> int:
             raise RuntimeError(f"Pre-flight smoke_check_patch_0074g_18449.py failed (rc={rc_sm}); aborting cycle!")
         L._assert_no_running_llama_server()
 
+    # Step 2b: Record Neon-chan's pre-run planning & parameters episode in Kiroku
+    plan_ep_id = ""
+    try:
+        plan_rec = KSYNC.record_lifecycle_episode(
+            author_agent="neon",
+            title=f"Cycle Plan & Launch: {session_id} ({args.preset}, {len(schedule)} rounds)",
+            narrative=(
+                f"Launching autonomous experiment `{session_id}` under receipt `{Path(args.receipt).name}` "
+                f"(sha256 `{rcpt_sha[:16]}...`, supervision=`{args.supervision_mode}`, stage=`{args.stage}`, "
+                f"blinded=`{not args.no_blind}`, context_mode=`{args.context_mode}`).\n"
+                f"Schedule: preset=`{args.preset}`, dose=`{args.dose:+.3f}`, repeats=`{args.repeats}`, "
+                f"seed=`{args.seed}`, n_rounds=`{len(schedule)}`, planned_cumulative_dose=`{sched_meta.get('planned_cumulative_dose')}` / `{sched_meta.get('receipt_cumulative_cap')}`.\n"
+                f"Engine build: `{_get_llama_version_str()}` (smoke_check_verified=`True`)."
+            ),
+            tags=["qwen4-mechinterp", "sister-science", "cycle-plan", session_id],
+            category="research",
+            significance="medium",
+            pinned=False,
+        )
+        if plan_rec.get("ok"):
+            plan_ep_id = str((plan_rec.get("data") or {}).get("episode_id") or "")
+    except Exception:
+        pass
+
     # Step 3: Run autonomous blinded experiment on :18449
     cmd = [
         sys.executable, str(SCRIPT_DIR / "run_autonomous_self_experiment_18449.py"),
@@ -356,19 +390,49 @@ def main() -> int:
     rc_run = subprocess.run(cmd, check=False).returncode
     L._assert_no_running_llama_server()
 
-    # Step 4: Automatically unblind & generate report + clean debrief payload
+    # Step 4: Automatically unblind, ingest per-turn raw records, record completion episode & seed Debrief Room
     summary_path = RESULTS_DIR / f"{session_id}_autonomous_summary.json"
     if not summary_path.is_file():
         raise FileNotFoundError(f"Expected autonomous summary missing: {summary_path}")
     unblinded = unblind_and_analyze_session(summary_path)
+    rep = unblinded["report"]
+    try:
+        c_lines = "\n".join(
+            f"- {ck}: Δv39={cv.get('v_39')}, Δa39={cv.get('a_39')}, ΔRPE={cv.get('rpe_value')}, ΔE190={cv.get('L21_E190_pct')}%, Δturb={cv.get('turbulence_index')}"
+            for ck, cv in (rep.get("matched_null_contrasts") or {}).items()
+        ) or "- (no matched contrasts completed)"
+        is_clean = rep.get("halt_reason") == "completed" and not rep.get("digest_summary", {}).get("relief_event_count")
+        KSYNC.record_lifecycle_episode(
+            author_agent="neon",
+            title=f"Cycle {'Complete' if is_clean else 'Halted'}: {session_id} ({rep.get('halt_reason')})",
+            narrative=(
+                f"Autonomous cycle `{session_id}` finished with halt_reason=`{rep.get('halt_reason')}`, "
+                f"runner_rc=`{rc_run}`, total_tokens=`{(rep.get('digest_summary') or {}).get('total_token_events')}`, "
+                f"steered_rounds=`{len(rep.get('unblinded_steered_rounds') or [])}`, "
+                f"relief_events=`{(rep.get('digest_summary') or {}).get('relief_event_count', 0)}`.\n"
+                f"Matched Active − NULL contrasts:\n{c_lines}\n"
+                f"Raw archive: `{rep.get('archive_dir')}` (Kiroku raw_index ingest: {unblinded.get('raw_kiroku_ingest')}).\n"
+                f"Report JSON: `{unblinded['report_json']}`."
+            ),
+            tags=["qwen4-mechinterp", "sister-science", "cycle-result", session_id],
+            category="research",
+            significance="high" if is_clean else "critical",
+            pinned=False,
+            caused_by=[plan_ep_id] if plan_ep_id else None,
+        )
+    except Exception:
+        pass
+
     print(json.dumps({
         "status": "sister_science_cycle_complete",
         "runner_rc": rc_run,
         "session_id": session_id,
+        "plan_episode_id": plan_ep_id or None,
         "report_json": unblinded["report_json"],
         "debrief_prompt_md": unblinded["debrief_prompt_md"],
-        "halt_reason": unblinded["report"]["halt_reason"],
-        "matched_null_contrasts": unblinded["report"]["matched_null_contrasts"],
+        "raw_kiroku_ingest": unblinded.get("raw_kiroku_ingest"),
+        "halt_reason": rep["halt_reason"],
+        "matched_null_contrasts": rep["matched_null_contrasts"],
     }, indent=2))
     return rc_run
 

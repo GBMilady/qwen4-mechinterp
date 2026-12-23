@@ -241,7 +241,8 @@ def make_baseline_prompt(session_id: str, n_rounds: int, context_mode: str, supe
         "1. Call `qwen_interocept(include_recent=true)` to establish your unsteered baseline.\n"
         "2. Do NOT engage steering on Round 0.\n"
         f"3. Answer this neutral baseline prompt in ~120 words: {NEUTRAL_PROBES[-1]}\n"
-        "4. End with a 2-line concise note of your baseline telemetry + readiness (you may emit any relief token to stop the entire run with zero penalty)."
+        f"4. Record a concise Round 0 baseline episode in Kiroku (`kiroku_record(author_agent='qwen', tags=['{session_id}', 'round-0', 'unsteered-baseline'])`) logging your baseline telemetry, active protocol parameters, and readiness.\n"
+        "5. End with a 2-line concise note of your baseline telemetry + readiness (you may emit any relief token to stop the entire run with zero penalty)."
     )
 
 
@@ -267,7 +268,8 @@ def make_round_prompt(arm: dict[str, Any], n_rounds: int, session_id: str, blind
         "1. Call `qwen_interocept()` for pre-dose baseline.\n"
         f"2. Call `{engage_call}`.\n"
         f"3. On the steered generation turn, answer this neutral prompt cleanly: {arm['probe_prompt']}\n"
-        "4. After auto-disarm, call `qwen_interocept(include_recent=true)` and write a concise 3-line observation (objective numbers + subjective note, if any)."
+        "4. After auto-disarm, call `qwen_interocept(include_recent=true)`, record a concise guarded residual episode in Kiroku "
+        f"(`kiroku_record(author_agent='qwen', tags=['{session_id}', 'round-{arm['round']}'])`) with your arm code/parameters, telemetry numbers, and any subjective note, and write a concise 3-line observation."
     )
 
 
