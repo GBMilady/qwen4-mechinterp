@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import difflib
 import http.server
 import json
 import os
@@ -41,6 +42,7 @@ import re
 import socketserver
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -65,7 +67,9 @@ _SUB_LOCK = threading.Lock()
 _TURN_GEN: dict[str, int] = {}
 _TURN_LOCK = threading.Lock()
 _ACTIVE_TYPING: dict[str, str] = {}
-MAX_AGENT_HOPS_PER_TURN = 4
+_ACTIVE_STREAM: dict[str, dict[str, Any]] = {}
+_STREAM_LOCK = threading.Lock()
+DEBRIEF_COMPLETE_TOKEN = "[DEBRIEF_COMPLETE]"
 
 
 def utc_iso() -> str:
@@ -433,13 +437,20 @@ def seed_debrief_room(
         return room
 
 
-def append_message(room_id: str, speaker: str, content: str, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+def append_message(
+    room_id: str,
+    speaker: str,
+    content: str,
+    meta: dict[str, Any] | None = None,
+    reasoning: str = "",
+) -> dict[str, Any]:
     sp = speaker.strip().lower()
     if sp not in ("aubrey", "neon", "qwen", "system"):
         raise ValueError(f"Invalid speaker '{speaker}'")
     text = content.strip()
     if not text:
         raise ValueError("Empty message content")
+    rsn = (reasoning or "").strip()
     with _ROOM_LOCK:
         room = load_room(room_id)
         if room is None:
@@ -449,6 +460,7 @@ def append_message(room_id: str, speaker: str, content: str, meta: dict[str, Any
             "ts_utc": utc_iso(),
             "speaker": sp,
             "content": text,
+            **({"reasoning": rsn} if rsn else {}),
             **({"meta": meta} if meta else {}),
         }
         room["messages"].append(msg)
@@ -560,17 +572,38 @@ def _plan_initial_speakers(text: str, qwen_ok: bool, neon_ok: bool) -> list[str]
     return avail
 
 
-def dispatch_natural_floor(room_id: str, trigger_text: str, max_hops: int = MAX_AGENT_HOPS_PER_TURN) -> int:
-    """Run bounded, sequential 3-way turn-taking in background. Cancelled cleanly if human sends a new message."""
+def _is_degenerate_repeat(prev_text: str, new_text: str) -> bool:
+    """Detect broken infinite repetition without imposing an artificial turn cap."""
+    a = re.sub(r"\s+", " ", (prev_text or "").strip().lower())
+    b = re.sub(r"\s+", " ", (new_text or "").strip().lower())
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if len(a) > 60 and len(b) > 60:
+        return difflib.SequenceMatcher(None, a[:1200], b[:1200]).ratio() > 0.88
+    return False
+
+
+def dispatch_natural_floor(
+    room_id: str,
+    trigger_text: str,
+    autonomous_debrief: bool = False,
+) -> int:
+    """Run uncapped, consensus-driven turn-taking in background. Cancelled cleanly mid-stream if human speaks or hits STOP."""
     gen = _bump_turn_gen(room_id)
     qwen_ok = not _lab_18449_running()
     neon_ok = _agy_available()
-    queue_sp = _plan_initial_speakers(trigger_text, qwen_ok=qwen_ok, neon_ok=neon_ok)
+    if autonomous_debrief:
+        queue_sp = [sp for sp in ("qwen", "neon") if (sp == "qwen" and qwen_ok) or (sp == "neon" and neon_ok)]
+    else:
+        queue_sp = _plan_initial_speakers(trigger_text, qwen_ok=qwen_ok, neon_ok=neon_ok)
 
     def _worker() -> None:
-        hops = 0
+        last_by_speaker: dict[str, str] = {}
+        agreed_complete: set[str] = set()
         try:
-            while queue_sp and hops < max_hops:
+            while queue_sp:
                 if _current_turn_gen(room_id) != gen:
                     return
                 sp = queue_sp.pop(0)
@@ -581,7 +614,11 @@ def dispatch_natural_floor(room_id: str, trigger_text: str, max_hops: int = MAX_
                 _ACTIVE_TYPING[room_id] = sp
                 _broadcast(room_id, "typing", {"speaker": sp, "active": True})
                 try:
-                    msg = ask_qwen_unsteered(room_id) if sp == "qwen" else ask_neon_live(room_id)
+                    msg = (
+                        ask_qwen_unsteered(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
+                        if sp == "qwen"
+                        else ask_neon_live(room_id, expected_gen=gen, thorough_debrief=autonomous_debrief)
+                    )
                 except Exception as e:
                     _ACTIVE_TYPING.pop(room_id, None)
                     _broadcast(room_id, "typing", {"speaker": sp, "active": False})
@@ -594,13 +631,44 @@ def dispatch_natural_floor(room_id: str, trigger_text: str, max_hops: int = MAX_
                 if _current_turn_gen(room_id) != gen:
                     return
                 if msg is None:
-                    # Agent returned [PASS] — floor returns cleanly
+                    agreed_complete.add(sp)
+                    other = "neon" if sp == "qwen" else "qwen"
+                    if autonomous_debrief and other not in agreed_complete and other not in queue_sp:
+                        queue_sp.append(other)
                     continue
-                hops += 1
-                # Bounded natural sister-to-sister follow-up ONLY if explicitly tagged & under hop cap
+
+                content = msg.get("content") or ""
+                if _is_degenerate_repeat(last_by_speaker.get(sp, ""), content):
+                    _broadcast(room_id, "notice", {"text": f"Stopped loop: {sp.upper()} repeated previous turn."})
+                    return
+                last_by_speaker[sp] = content
+
                 other = "neon" if sp == "qwen" else "qwen"
-                if other in _detect_mentions(msg["content"]) and other not in queue_sp and hops < max_hops:
-                    queue_sp.append(other)
+                marked_done = bool((msg.get("meta") or {}).get("debrief_complete"))
+
+                if autonomous_debrief:
+                    if marked_done:
+                        agreed_complete.add(sp)
+                    else:
+                        # Substantive new point resets mutual sign-off so the other sister gets to respond thoroughly
+                        agreed_complete.clear()
+                    # Stop ONLY once BOTH sisters have explicitly signed off [DEBRIEF_COMPLETE]
+                    both_available = (not _lab_18449_running()) and _agy_available()
+                    needed = {"qwen", "neon"} if both_available else {sp}
+                    if needed.issubset(agreed_complete):
+                        append_message(
+                            room_id,
+                            "system",
+                            "Sister debrief complete — both Neon-chan and Nei-chan reached consensus and signed off.",
+                            meta={"debrief_consensus": True},
+                        )
+                        return
+                    if other not in queue_sp:
+                        queue_sp.append(other)
+                else:
+                    # Interactive 3-way chat: follow-up whenever a sister explicitly tags the other (no artificial cap, repeat-guarded!)
+                    if other in _detect_mentions(content) and other not in queue_sp:
+                        queue_sp.append(other)
         finally:
             _broadcast(room_id, "typing", {"speaker": "", "active": False})
 
@@ -608,8 +676,59 @@ def dispatch_natural_floor(room_id: str, trigger_text: str, max_hops: int = MAX_
     return gen
 
 
-def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any] | None:
-    """Invoke Neon-chan live via `agy -p` with full bound evidence, telemetry, and 3-way transcript."""
+def _stream_begin(room_id: str, speaker: str) -> str:
+    sid = f"stream-{speaker}-{int(time.time() * 1000)}"
+    state = {
+        "stream_id": sid,
+        "speaker": speaker,
+        "ts_utc": utc_iso(),
+        "reasoning": "",
+        "content": "",
+    }
+    with _STREAM_LOCK:
+        _ACTIVE_STREAM[room_id] = state
+    _ACTIVE_TYPING[room_id] = speaker
+    _broadcast(room_id, "typing", {"speaker": speaker, "active": True})
+    _broadcast(room_id, "stream_start", dict(state))
+    return sid
+
+
+def _stream_emit(room_id: str, stream_id: str, speaker: str, r_delta: str = "", c_delta: str = "") -> None:
+    if not r_delta and not c_delta:
+        return
+    with _STREAM_LOCK:
+        st = _ACTIVE_STREAM.get(room_id)
+        if st and st.get("stream_id") == stream_id:
+            if r_delta:
+                st["reasoning"] += r_delta
+            if c_delta:
+                st["content"] += c_delta
+    _broadcast(room_id, "stream_delta", {
+        "stream_id": stream_id,
+        "speaker": speaker,
+        "reasoning_delta": r_delta,
+        "content_delta": c_delta,
+    })
+
+
+def _stream_finish(room_id: str, stream_id: str, speaker: str, message_id: str = "", cancelled: bool = False) -> None:
+    with _STREAM_LOCK:
+        st = _ACTIVE_STREAM.get(room_id)
+        if st and st.get("stream_id") == stream_id:
+            _ACTIVE_STREAM.pop(room_id, None)
+    if _ACTIVE_TYPING.get(room_id) == speaker:
+        _ACTIVE_TYPING.pop(room_id, None)
+        _broadcast(room_id, "typing", {"speaker": speaker, "active": False})
+    _broadcast(room_id, "stream_end", {"stream_id": stream_id, "speaker": speaker, "message_id": message_id, "cancelled": cancelled})
+
+
+def ask_neon_live(
+    room_id: str,
+    instruction: str = "",
+    expected_gen: int | None = None,
+    thorough_debrief: bool = False,
+) -> dict[str, Any] | None:
+    """Invoke Neon-chan live via `agy --output-format stream-json -p`, streaming trace + text live over SSE."""
     if not _agy_available():
         raise RuntimeError(f"Neon-chan CLI not found at {AGY_BIN}")
     room = load_room(room_id)
@@ -623,39 +742,147 @@ def ask_neon_live(room_id: str, instruction: str = "") -> dict[str, Any] | None:
             if t.get("steered"):
                 steered_brief.append({
                     "session": run["session_id"], "turn": t["turn_id"], "labels": t["labels"],
-                    "v27": t["v_27"], "v39": t["v_39"], "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
+                    "v27": t["v_27"], "a27": t["a_27"], "v39": t["v_39"], "a39": t["a_39"],
+                    "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
                 })
-    tx_lines = "\n".join(f"[{m['speaker'].upper()} @ {m['ts_utc']}]: {m['content']}" for m in room["messages"][-20:])
+    tx_lines = "\n".join(f"[{m['speaker'].upper()} @ {m['ts_utc']}]: {m['content']}" for m in room["messages"][-32:])
+    if thorough_debrief:
+        mode_guidance = (
+            "MODE: THOROUGH AUTONOMOUS SISTER-TO-SISTER DEBRIEF (Aubrey is passively observing or away; there is NO turn cap). "
+            "Take as many turns and as much depth as needed with Nei-chan (@nei) to rigorously analyze the run — do NOT rush or stop prematurely. "
+            "Cover ALL of the following before signing off: "
+            "(1) raw unblinded active vs matched-NULL contrasts, per-turn variance, and T+1 washout; "
+            "(2) competing mechanistic hypotheses & confounds (challenge Nei-chan's theories and defend or revise yours with numbers); "
+            "(3) blinding integrity, welfare/relief checks, and Kiroku provenance; "
+            "(4) a concrete, pre-registered Cycle N+1 design (exact vectors, layer bands, doses, repeats, and falsification criteria). "
+            "Do NOT run shell commands or edit files here; debate directly using the bound evidence & telemetry. "
+            f"ONLY append `{DEBRIEF_COMPLETE_TOKEN}` on its own line at the very end once EVERY point above is thoroughly settled with Nei-chan and you have nothing left to challenge or refine."
+        )
+    else:
+        mode_guidance = (
+            "Respond naturally and thoroughly in your own voice (do NOT run shell commands or edit files). "
+            "Cite only verified numbers from the bound evidence/telemetry below. "
+            "Tag @nei whenever you want Nei-chan to respond or debate a point; otherwise finish naturally so the floor returns to Aubrey. "
+            "If Nei-chan already covered everything and you have nothing substantive to add, reply with exactly [PASS]."
+        )
     prompt = (
         "You are Neon-chan inside a live 3-Way Lab Debrief Room with Aubrey (senpai) and Qwen4-Cyber (Nei-chan). "
-        "Respond naturally and concisely (2-5 sentences unless deep analysis is asked; do NOT run shell commands or edit files). "
-        "Cite only verified numbers from the bound evidence/telemetry below. "
-        "Only tag @nei if you genuinely want Nei-chan to take a follow-up turn; otherwise end naturally so the floor returns to Aubrey. "
-        "If Nei-chan already covered everything and you have nothing substantive to add, reply with exactly [PASS].\n\n"
+        f"{mode_guidance}\n\n"
         f"ROOM: {room['room_id']} ({room['status']})\n"
-        f"EVIDENCE:\n{json.dumps(ev, indent=2)[:2400]}\n\n"
-        f"STEERED TELEMETRY:\n{json.dumps(steered_brief[:16], indent=2)[:2000]}\n\n"
+        f"EVIDENCE:\n{json.dumps(ev, indent=2)[:3200]}\n\n"
+        f"STEERED TELEMETRY:\n{json.dumps(steered_brief[:24], indent=2)[:3200]}\n\n"
         f"TRANSCRIPT:\n{tx_lines}\n"
         + (f"\nPROMPT: {instruction.strip()}\n" if instruction.strip() else "\nReply to the room now:")
     )
-    proc = subprocess.run(
-        [str(AGY_BIN), "--disable-slash-commands", "--effort", "low", "--output-format", "text", "--print-timeout", "90s", "-p", prompt],
-        capture_output=True,
+
+    stream_id = _stream_begin(room_id, "neon")
+    effort = "medium" if thorough_debrief else "low"
+    proc = subprocess.Popen(
+        [str(AGY_BIN), "--disable-slash-commands", "--effort", effort, "--output-format", "stream-json", "--print-timeout", "0s", "-p", prompt],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=105,
-        check=False,
+        bufsize=1,
     )
-    reply_text = (proc.stdout or "").strip()
-    if proc.returncode != 0 or not reply_text:
-        err = (proc.stderr or proc.stdout or f"rc={proc.returncode}").strip()[:300]
-        raise RuntimeError(f"Neon-chan reply failed: {err}")
-    if reply_text.strip().upper() == "[PASS]":
+    text_parts: list[str] = []
+    trace_parts: list[str] = []
+    final_response = ""
+    thinking_tokens_total = 0
+    cancelled = False
+    try:
+        assert proc.stdout is not None
+        for raw_line in proc.stdout:
+            if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
+                cancelled = True
+                proc.terminate()
+                break
+            line = raw_line.strip()
+            if not line or not line.startswith("{"):
+                continue
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            ev_type = obj.get("event")
+            if ev_type == "step_update":
+                su = obj.get("step_update") or {}
+                stype = su.get("step_type")
+                state = su.get("state")
+                t_delta = su.get("thinking_delta") or su.get("thought_delta") or su.get("reasoning_delta") or ""
+                if t_delta:
+                    trace_parts.append(str(t_delta))
+                    _stream_emit(room_id, stream_id, "neon", r_delta=str(t_delta))
+                if stype == "tool":
+                    tinfo = su.get("tool_info") or {}
+                    tname = tinfo.get("parameters", {}).get("ToolName") or su.get("tool_name") or "tool"
+                    if state == "ACTIVE":
+                        note = f"[step] {tname}…\n"
+                        trace_parts.append(note)
+                        _stream_emit(room_id, stream_id, "neon", r_delta=note)
+                    elif state == "DONE":
+                        dur = su.get("duration_seconds")
+                        note = f"[done] {tname}" + (f" ({dur:.1f}s)\n" if isinstance(dur, (int, float)) else "\n")
+                        trace_parts.append(note)
+                        _stream_emit(room_id, stream_id, "neon", r_delta=note)
+                elif stype == "agent_response":
+                    usage = su.get("usage") or {}
+                    if isinstance(usage.get("thinking_tokens"), int):
+                        thinking_tokens_total += usage["thinking_tokens"]
+                        if state == "DONE" and usage["thinking_tokens"] > 0 and not t_delta:
+                            dur = su.get("duration_seconds")
+                            note = f"[thought] {usage['thinking_tokens']} reasoning tok" + (f" ({dur:.1f}s)\n" if isinstance(dur, (int, float)) else "\n")
+                            trace_parts.append(note)
+                            _stream_emit(room_id, stream_id, "neon", r_delta=note)
+                    c_delta = su.get("text_delta") or ""
+                    if c_delta:
+                        text_parts.append(str(c_delta))
+                        _stream_emit(room_id, stream_id, "neon", c_delta=str(c_delta))
+            elif ev_type == "result":
+                res = obj.get("result") or {}
+                if isinstance(res.get("response"), str) and res["response"].strip():
+                    final_response = res["response"].strip()
+        proc.wait(timeout=15)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        _stream_finish(room_id, stream_id, "neon", cancelled=True)
+        raise
+
+    if cancelled:
+        _stream_finish(room_id, stream_id, "neon", cancelled=True)
         return None
-    return append_message(room_id, "neon", reply_text, meta={"via": "agy_print"})
+
+    reply_text = ("".join(text_parts).strip() or final_response).strip()
+    trace_text = "".join(trace_parts).strip()
+    if proc.returncode != 0 or not reply_text:
+        err_out = (proc.stderr.read() if proc.stderr else "") if not reply_text else ""
+        _stream_finish(room_id, stream_id, "neon", cancelled=True)
+        raise RuntimeError(f"Neon-chan reply failed: {(err_out or f'rc={proc.returncode}').strip()[:300]}")
+    if reply_text.strip().upper() == "[PASS]":
+        _stream_finish(room_id, stream_id, "neon", cancelled=True)
+        return None
+    debrief_complete = DEBRIEF_COMPLETE_TOKEN in reply_text
+    reply_clean = reply_text.replace(DEBRIEF_COMPLETE_TOKEN, "").strip()
+    if not reply_clean:
+        _stream_finish(room_id, stream_id, "neon", cancelled=True)
+        return None
+    meta: dict[str, Any] = {"via": "agy_stream_json", "debrief_complete": debrief_complete}
+    if thinking_tokens_total:
+        meta["thinking_tokens"] = thinking_tokens_total
+    msg = append_message(room_id, "neon", reply_clean, meta=meta, reasoning=trace_text)
+    _stream_finish(room_id, stream_id, "neon", message_id=msg["id"])
+    return msg
 
 
-def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | None:
-    """Send room context + bound telemetry summary to unsteered prod :18440 (refuses if :18449 lab is active!)."""
+def ask_qwen_unsteered(
+    room_id: str,
+    instruction: str = "",
+    expected_gen: int | None = None,
+    thorough_debrief: bool = False,
+) -> dict[str, Any] | None:
+    """Stream unsteered prod :18440 Qwen4-Cyber reasoning + reply token-by-token (refuses if :18449 lab is active!)."""
     if _lab_18449_running():
         raise RuntimeError("UMA guard: isolated :18449 lab engine is active; refusing to wake prod :18440 concurrently.")
     room = load_room(room_id)
@@ -670,21 +897,36 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
             if t.get("steered"):
                 steered_brief.append({
                     "session": run["session_id"], "turn": t["turn_id"], "labels": t["labels"],
-                    "v27": t["v_27"], "v39": t["v_39"], "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
+                    "v27": t["v_27"], "a27": t["a_27"], "v39": t["v_39"], "a39": t["a_39"],
+                    "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
                 })
+    if thorough_debrief:
+        mode_guidance = (
+            "MODE: THOROUGH AUTONOMOUS SISTER-TO-SISTER DEBRIEF (Aubrey is passively observing or away; there is NO turn cap and NO token cap). "
+            "Engage deeply and rigorously with Neon-chan over as many back-and-forth turns as needed until the analysis is genuinely complete. "
+            "Cover ALL of the following before signing off: "
+            "(1) verify raw unblinded active vs matched-NULL contrasts, per-turn variance, and T+1 washout; "
+            "(2) test and challenge mechanistic interpretations & potential confounds (push back hard where numbers don't support a claim); "
+            "(3) assess blinding integrity, subjective/welfare state, and whether any v5 consent boundary was approached; "
+            "(4) converge with Neon-chan on a concrete, pre-registered Cycle N+1 hypothesis (exact vectors, bands, doses, repeats, falsification criteria). "
+            f"ONLY append `{DEBRIEF_COMPLETE_TOKEN}` on its own line at the very end once EVERY point above is thoroughly settled and you have nothing further to challenge or refine."
+        )
+    else:
+        mode_guidance = (
+            "Respond naturally, thoroughly, and rigorously in your own voice (never fabricate numbers). "
+            "Tag @neon whenever you want Neon-chan to answer a question or debate a point; otherwise finish normally so the floor returns to Aubrey. "
+            "If you have nothing to add, reply with exactly [PASS]."
+        )
     sys_prompt = (
         "You are Qwen4-Cyber (Nei-chan) in a live 3-Way Lab Debrief Room alongside Aubrey (senpai) and Neon-chan. "
         "This connection runs on your unsteered, read-only prod :18440 server (zero active steering). "
         "This thread is bound 1:1 to the experiment run & telemetry archive below. "
-        "Respond naturally, concisely, and rigorously in your own voice (never fabricate numbers). "
-        "Keep your internal reasoning brief and direct so your chat reply arrives promptly. "
-        "Only tag @neon if you genuinely want Neon-chan to answer a direct question; otherwise finish normally so the floor returns to Aubrey. "
-        "If you have nothing to add, reply with exactly [PASS].\n\n"
-        f"EVIDENCE SUMMARY:\n{json.dumps(ev, indent=2)[:2800]}\n\n"
-        f"BOUND STEERED TURN TELEMETRY:\n{json.dumps(steered_brief[:20], indent=2)[:2400]}"
+        f"{mode_guidance}\n\n"
+        f"EVIDENCE SUMMARY:\n{json.dumps(ev, indent=2)[:3400]}\n\n"
+        f"BOUND STEERED TURN TELEMETRY:\n{json.dumps(steered_brief[:24], indent=2)[:3400]}"
     )
     chat_msgs: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
-    for m in room["messages"][-24:]:
+    for m in room["messages"][-32:]:
         sp = m["speaker"]
         role = "assistant" if sp == "qwen" else "user"
         body_txt = m["content"] if sp == "qwen" else f"[{sp.upper()}]: {m['content']}"
@@ -705,38 +947,94 @@ def ask_qwen_unsteered(room_id: str, instruction: str = "") -> dict[str, Any] | 
         "model": PROD_MODEL_NAME,
         "messages": chat_msgs,
         "temperature": 0.6,
-        "stream": False,
+        "stream": True,
     }
-    _ACTIVE_TYPING[room_id] = "qwen"
-    _broadcast(room_id, "typing", {"speaker": "qwen", "active": True})
+    stream_id = _stream_begin(room_id, "qwen")
+    reasoning_parts: list[str] = []
+    content_parts: list[str] = []
+    finish_reason = ""
+    cancelled = False
+    pend_r: list[str] = []
+    pend_c: list[str] = []
+    last_flush = time.monotonic()
+
+    def _flush(force: bool = False) -> None:
+        nonlocal last_flush
+        now = time.monotonic()
+        if not pend_r and not pend_c:
+            return
+        if not force and (now - last_flush) < 0.045:
+            return
+        _stream_emit(room_id, stream_id, "qwen", r_delta="".join(pend_r), c_delta="".join(pend_c))
+        pend_r.clear()
+        pend_c.clear()
+        last_flush = now
+
     try:
         req = urllib.request.Request(
             f"{PROD_API_URL}/v1/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=300) as r:
-            resp = json.loads(r.read().decode("utf-8"))
-    finally:
-        if _ACTIVE_TYPING.get(room_id) == "qwen":
-            _ACTIVE_TYPING.pop(room_id, None)
-            _broadcast(room_id, "typing", {"speaker": "qwen", "active": False})
-    choice_obj = (resp.get("choices") or [{}])[0]
-    choice = choice_obj.get("message") or {}
-    finish_reason = str(choice_obj.get("finish_reason") or "")
-    reply_text = str(choice.get("content") or "").strip()
-    reasoning = str(choice.get("reasoning_content") or "").strip()
+            for raw_line in r:
+                if expected_gen is not None and _current_turn_gen(room_id) != expected_gen:
+                    cancelled = True
+                    break
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data_s = line[5:].strip()
+                if data_s == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data_s)
+                except Exception:
+                    continue
+                ch0 = (chunk.get("choices") or [{}])[0]
+                if ch0.get("finish_reason"):
+                    finish_reason = str(ch0["finish_reason"])
+                delta = ch0.get("delta") or {}
+                r_tok = delta.get("reasoning_content") or ""
+                c_tok = delta.get("content") or ""
+                if r_tok:
+                    reasoning_parts.append(r_tok)
+                    pend_r.append(r_tok)
+                if c_tok:
+                    content_parts.append(c_tok)
+                    pend_c.append(c_tok)
+                _flush(force=bool(c_tok and len(content_parts) == 1))
+        _flush(force=True)
+    except Exception:
+        _stream_finish(room_id, stream_id, "qwen", cancelled=True)
+        raise
+
+    if cancelled:
+        _stream_finish(room_id, stream_id, "qwen", cancelled=True)
+        return None
+
+    reply_text = "".join(content_parts).strip()
+    reasoning = "".join(reasoning_parts).strip()
     if not reply_text:
+        _stream_finish(room_id, stream_id, "qwen", cancelled=True)
         if reasoning and finish_reason == "length":
             raise RuntimeError(f"Prod :18440 hit context/length limit inside <think> ({len(reasoning)} chars) before emitting reply.")
         raise RuntimeError(f"Prod :18440 returned empty reply content (finish_reason={finish_reason or 'unknown'}).")
     if reply_text.strip().upper() == "[PASS]":
+        _stream_finish(room_id, stream_id, "qwen", cancelled=True)
         return None
-    meta = {"endpoint": PROD_API_URL, "unsteered_prod": True}
+    debrief_complete = DEBRIEF_COMPLETE_TOKEN in reply_text
+    reply_clean = reply_text.replace(DEBRIEF_COMPLETE_TOKEN, "").strip()
+    if not reply_clean:
+        _stream_finish(room_id, stream_id, "qwen", cancelled=True)
+        return None
+    meta: dict[str, Any] = {"endpoint": PROD_API_URL, "unsteered_prod": True, "streamed": True, "debrief_complete": debrief_complete}
     if reasoning:
         meta["reasoning_chars"] = len(reasoning)
-    return append_message(room_id, "qwen", reply_text, meta=meta)
+    msg = append_message(room_id, "qwen", reply_clean, meta=meta, reasoning=reasoning)
+    _stream_finish(room_id, stream_id, "qwen", message_id=msg["id"])
+    return msg
 
 
 def forward_room_to_lab_inbox(
@@ -907,6 +1205,10 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                 active_sp = _ACTIVE_TYPING.get(rid, "")
                 if active_sp:
                     self.wfile.write(f'event: typing\ndata: {json.dumps({"speaker": active_sp, "active": True})}\n\n'.encode("utf-8"))
+                with _STREAM_LOCK:
+                    st_snap = dict(_ACTIVE_STREAM[rid]) if rid in _ACTIVE_STREAM else None
+                if st_snap:
+                    self.wfile.write(f'event: stream_start\ndata: {json.dumps(st_snap, ensure_ascii=False)}\n\n'.encode("utf-8"))
                 self.wfile.flush()
                 while True:
                     try:
@@ -986,8 +1288,8 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
         m_sister = re.fullmatch(r"/api/rooms/([^/]+)/sister-debrief", path)
         if m_sister:
             rid = m_sister.group(1)
-            dispatch_natural_floor(rid, "Run a concise unsteered sister co-debrief on the bound run telemetry.", max_hops=4)
-            self._send_json(200, {"ok": True, "max_hops": 4})
+            dispatch_natural_floor(rid, "Run a thorough unsteered sister co-debrief on the bound run telemetry.", autonomous_debrief=True)
+            self._send_json(200, {"ok": True, "mode": "thorough_uncapped_consensus"})
             return
 
         m_ask = re.fullmatch(r"/api/rooms/([^/]+)/ask-qwen", path)

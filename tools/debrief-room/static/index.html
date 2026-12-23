@@ -199,6 +199,34 @@
     font-family: var(--font-sans); font-size: 13px; line-height: 1.55;
     color: var(--text-hi); overflow-wrap: anywhere; word-break: break-word;
   }
+  .think-box {
+    margin: 2px 0 8px 0; border: 1px solid var(--border); background: var(--bg-well);
+  }
+  .think-box > summary {
+    list-style: none; cursor: pointer; user-select: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 8px; font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: 0.06em; color: var(--text-dim); background: var(--bg-ctrl);
+  }
+  .think-box > summary::-webkit-details-marker { display: none; }
+  .think-box > summary:hover { color: var(--text-mid); }
+  .think-box > summary::before { content: "▸"; margin-right: 6px; color: var(--text-dim); }
+  .think-box[open] > summary::before { content: "▾"; }
+  .think-box.live > summary { color: var(--col-orchid); }
+  .msg.neon .think-box.live > summary { color: var(--col-cyan); }
+  .think-sum-l { display: flex; align-items: center; }
+  .think-sum-r { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .think-body {
+    margin: 0; padding: 8px 10px; max-height: 300px; overflow-y: auto;
+    font-family: var(--font-mono); font-size: 11px; line-height: 1.45;
+    color: var(--text-mid); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+    border-top: 1px solid var(--border);
+  }
+  .msg.streaming .msg-body::after {
+    content: "▍"; color: var(--col-cyan); margin-left: 2px; animation: blink 0.9s steps(2) infinite;
+  }
+  .msg.qwen.streaming .msg-body::after { color: var(--col-orchid); }
+  @keyframes blink { 50% { opacity: 0; } }
   .msg.system .msg-body { font-family: var(--font-mono); font-size: 11px; color: var(--text-mid); line-height: 1.45; }
   .md p { margin: 0 0 7px 0; }
   .md p:last-child { margin-bottom: 0; }
@@ -340,6 +368,7 @@
         <span id="room-title" class="room-bar-title">—</span>
       </div>
       <div class="room-bar-actions">
+        <button id="btn-sister-debrief" class="btn primary">SISTER DEBRIEF</button>
         <button id="btn-toggle-esc" class="btn kill">HOLD</button>
       </div>
     </div>
@@ -639,14 +668,98 @@ function renderMarkdown(raw) {
   return html.join("");
 }
 
+function fmtThinkChars(n) {
+  if (!n) return "0 chars";
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k chars` : `${n} chars`;
+}
+
+function buildThinkBox(reasoning, live=false) {
+  const det = document.createElement("details");
+  det.className = "think-box" + (live ? " live" : "");
+  const sum = document.createElement("summary");
+  sum.innerHTML = `<span class="think-sum-l">${live ? "THINKING…" : "THINKING TRACE"}</span><span class="think-sum-r">${fmtThinkChars((reasoning || "").length)}</span>`;
+  const pre = document.createElement("pre");
+  pre.className = "think-body";
+  pre.textContent = reasoning || "";
+  det.appendChild(sum);
+  det.appendChild(pre);
+  return det;
+}
+
 function renderMessage(m) {
   const el = document.createElement("div");
   el.className = `msg ${m.speaker}`;
   el.dataset.msgId = m.id;
   const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN", system: "SYSTEM" }[m.speaker] || m.speaker.toUpperCase();
-  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts" title="${escHtml(m.ts_utc)}">${fmtShortTs(m.ts_utc)}</span></div><div class="msg-body md"></div>`;
-  el.querySelector(".msg-body").innerHTML = renderMarkdown(m.content);
+  el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts" title="${escHtml(m.ts_utc)}">${fmtShortTs(m.ts_utc)}</span></div>`;
+  if (m.reasoning && String(m.reasoning).trim()) {
+    el.appendChild(buildThinkBox(m.reasoning, false));
+  }
+  const body = document.createElement("div");
+  body.className = "msg-body md";
+  body.innerHTML = renderMarkdown(m.content);
+  el.appendChild(body);
   return el;
+}
+
+const activeStreams = new Map();
+
+function ensureStreamCard(s) {
+  const tx = $("transcript");
+  let entry = activeStreams.get(s.stream_id);
+  if (!entry) {
+    const el = document.createElement("div");
+    el.className = `msg ${s.speaker} streaming`;
+    el.dataset.streamId = s.stream_id;
+    const label = { aubrey: "AUBREY", neon: "NEON-CHAN", qwen: "NEI-CHAN", system: "SYSTEM" }[s.speaker] || s.speaker.toUpperCase();
+    el.innerHTML = `<div class="msg-hdr"><span class="sp-badge">${label}</span><span class="msg-ts">LIVE</span></div>`;
+    const body = document.createElement("div");
+    body.className = "msg-body md";
+    el.appendChild(body);
+    tx.appendChild(el);
+    entry = { el, body, thinkBox: null, reasoning: "", content: "", raf: 0 };
+    activeStreams.set(s.stream_id, entry);
+  }
+  if (s.reasoning) applyStreamDelta(s.stream_id, s.reasoning, "");
+  if (s.content) applyStreamDelta(s.stream_id, "", s.content);
+  tx.scrollTop = tx.scrollHeight;
+  return entry;
+}
+
+function applyStreamDelta(streamId, rDelta, cDelta) {
+  const entry = activeStreams.get(streamId);
+  if (!entry) return;
+  const tx = $("transcript");
+  const nearBottom = (tx.scrollHeight - tx.scrollTop - tx.clientHeight) < 80;
+  if (rDelta) {
+    entry.reasoning += rDelta;
+    if (!entry.thinkBox) {
+      entry.thinkBox = buildThinkBox(entry.reasoning, true);
+      entry.el.insertBefore(entry.thinkBox, entry.body);
+    } else {
+      const pre = entry.thinkBox.querySelector(".think-body");
+      const nearT = (pre.scrollHeight - pre.scrollTop - pre.clientHeight) < 40;
+      pre.textContent = entry.reasoning;
+      entry.thinkBox.querySelector(".think-sum-r").textContent = fmtThinkChars(entry.reasoning.length);
+      if (entry.thinkBox.open && nearT) pre.scrollTop = pre.scrollHeight;
+    }
+  }
+  if (cDelta) {
+    entry.content += cDelta;
+    if (entry.thinkBox && entry.thinkBox.classList.contains("live")) {
+      entry.thinkBox.classList.remove("live");
+      entry.thinkBox.querySelector(".think-sum-l").textContent = "THINKING TRACE";
+    }
+    if (!entry.raf) {
+      entry.raf = requestAnimationFrame(() => {
+        entry.raf = 0;
+        entry.body.innerHTML = renderMarkdown(entry.content);
+        if (nearBottom) tx.scrollTop = tx.scrollHeight;
+      });
+    }
+  } else if (nearBottom) {
+    tx.scrollTop = tx.scrollHeight;
+  }
 }
 
 function renderRoom(room) {
@@ -817,12 +930,45 @@ async function selectRoom(roomId) {
   loadTelemetryForRoom(roomId);
   loadKirokuForRoom(roomId);
   if (!location.search.includes("nosse")) {
+    activeStreams.clear();
     es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/stream`);
+    es.addEventListener("stream_start", (e) => {
+      ensureStreamCard(JSON.parse(e.data));
+    });
+    es.addEventListener("stream_delta", (e) => {
+      const d = JSON.parse(e.data);
+      if (!activeStreams.has(d.stream_id)) ensureStreamCard({ stream_id: d.stream_id, speaker: d.speaker, reasoning: "", content: "" });
+      applyStreamDelta(d.stream_id, d.reasoning_delta || "", d.content_delta || "");
+    });
+    es.addEventListener("stream_end", (e) => {
+      const d = JSON.parse(e.data);
+      const entry = activeStreams.get(d.stream_id);
+      if (entry) {
+        if (entry.raf) { cancelAnimationFrame(entry.raf); entry.raf = 0; }
+        if (d.cancelled || !d.message_id) entry.el.remove();
+        activeStreams.delete(d.stream_id);
+      }
+    });
     es.addEventListener("message", (e) => {
       const m = JSON.parse(e.data);
       const tx = $("transcript");
       if (!tx.querySelector(`[data-msg-id="${m.id}"]`)) {
-        tx.appendChild(renderMessage(m));
+        // If there is an active streaming card for this speaker, replace it cleanly in-place (preserving think-box open state!)
+        let replaced = false;
+        for (const [sid, entry] of activeStreams.entries()) {
+          if (entry.el.classList.contains(m.speaker)) {
+            const wasOpen = !!(entry.thinkBox && entry.thinkBox.open);
+            if (entry.raf) { cancelAnimationFrame(entry.raf); entry.raf = 0; }
+            const fin = renderMessage(m);
+            const finThink = fin.querySelector(".think-box");
+            if (finThink && wasOpen) finThink.open = true;
+            entry.el.replaceWith(fin);
+            activeStreams.delete(sid);
+            replaced = true;
+            break;
+          }
+        }
+        if (!replaced) tx.appendChild(renderMessage(m));
         tx.scrollTop = tx.scrollHeight;
       }
       refreshRooms();
@@ -862,6 +1008,11 @@ async function sendCurrent() {
 $("btn-stop-floor").onclick = async () => {
   if (!currentRoomId) return;
   await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/stop`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+};
+$("btn-sister-debrief").onclick = async () => {
+  if (!currentRoomId) return;
+  $("room-notice").textContent = "";
+  await api(`/api/rooms/${encodeURIComponent(currentRoomId)}/sister-debrief`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 };
 
 $("btn-new-room").onclick = (e) => {
