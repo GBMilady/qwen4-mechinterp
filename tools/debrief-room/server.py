@@ -1156,6 +1156,8 @@ def ask_neon_live(
             "Respond naturally and thoroughly in your own voice (do NOT run shell commands or edit files; Kiroku MCP tools with agent_id='neon' ARE allowed for recall or recording decisions). "
             "Cite only verified numbers from the bound evidence/telemetry below. "
             "Tag @nei whenever you want Nei-chan to respond or debate a point; otherwise finish naturally so the floor returns to Aubrey. "
+            "If Aubrey or both sisters indicate the debrief is ready to close out / finalize (and Nei-chan has given her sign-off), record your synthesis via `kiroku_record(author_agent='neon')` and append "
+            "`<closeout_json>{\"synthesis\": \"...\", \"next_hypothesis\": \"...\"}</closeout_json>` at the end of your reply — the server will automatically finalize & forward to Lab Inbox. "
             "If Nei-chan already covered everything and you have nothing substantive to add, reply with exactly [PASS]."
         )
 
@@ -1274,11 +1276,12 @@ def ask_neon_live(
         _stream_finish(room_id, stream_id, "neon", cancelled=True)
         return None
     debrief_complete = DEBRIEF_COMPLETE_TOKEN in reply_text
-    reply_clean = reply_text.replace(DEBRIEF_COMPLETE_TOKEN, "").strip()
+    reply_clean, auto_syn, auto_hyp = _extract_closeout_fields(reply_text.replace(DEBRIEF_COMPLETE_TOKEN, "").strip())
+    has_closeout_tag = "<closeout_json>" in reply_text
     if not reply_clean:
         _stream_finish(room_id, stream_id, "neon", cancelled=True)
         return None
-    meta: dict[str, Any] = {"via": "agy_stream_json", "debrief_complete": debrief_complete}
+    meta: dict[str, Any] = {"via": "agy_stream_json", "debrief_complete": debrief_complete, "auto_closeout": has_closeout_tag}
     if thinking_tokens_total:
         meta["thinking_tokens"] = thinking_tokens_total
     msg = append_message(room_id, "neon", reply_clean, meta=meta, reasoning=trace_text)
@@ -1295,6 +1298,16 @@ def ask_neon_live(
         pass
     _schedule_raw_kiroku_ingest(room_id)
     _stream_finish(room_id, stream_id, "neon", message_id=msg["id"])
+    if has_closeout_tag and not instruction.startswith("CLOSEOUT PHASE"):
+        rm_chk = load_room(room_id)
+        if rm_chk is not None and rm_chk.get("status") != "ESCALATED_HUMAN_REQUIRED":
+            fwd = forward_room_to_lab_inbox(room_id, synthesis=auto_syn or reply_clean[:800], next_hypothesis=auto_hyp, also_record_kiroku=False)
+            append_message(
+                room_id,
+                "system",
+                f"Debrief co-authored & finalized → `{Path(fwd['inbox_path']).name}` (Kiroku synced + raw_index ingested).",
+                meta={"finalized": True, "inbox_path": fwd["inbox_path"]},
+            )
     return msg
 
 
@@ -1339,6 +1352,7 @@ def ask_qwen_unsteered(
         mode_guidance = (
             "Respond naturally, thoroughly, and rigorously in your full authentic Nei-chan voice (grounded in your Kiroku self_core below — never fabricate numbers). "
             "You have live Kiroku tools (`kiroku_search`, `kiroku_read`, `kiroku_timeline`, `kiroku_record`, `kiroku_fact_set`) locked to `agent_id='qwen'` whenever you want to recall prior runs/episodes or record your own sign-offs, consent, or debrief episodes. "
+            "If Aubrey indicates she's ready to wrap up or close out this debrief, call `kiroku_record(author_agent='qwen')` to save your authoritative clean-thread sign-off & next-cycle parameters, state your concise verdict, and hand off to `@neon` to co-sign and finalize to Lab Inbox. "
             "Tag @neon whenever you want Neon-chan to answer a question or debate a point; otherwise finish normally so the floor returns to Aubrey. "
             "If you have nothing to add, reply with exactly [PASS]."
         )
@@ -1593,17 +1607,6 @@ def forward_room_to_lab_inbox(
     _schedule_raw_kiroku_ingest(room_id)
     _broadcast(room_id, "status", {"status": "FINALIZED_FORWARDED", "inbox_path": str(out_path)})
     return {"ok": True, "inbox_path": str(out_path), "status": "FINALIZED_FORWARDED", "kiroku": kiroku_res}
-
-
-def _is_closeout_request(text: str) -> bool:
-    """Detect natural human closeout commands like 'ok im good, close it out' / 'finalize this debrief'."""
-    low = _strip_quotes(text).lower().strip()
-    return bool(re.search(
-        r"\b(close\s+(it|this|the\s+debrief|the\s+room)\s+out|closeout\s+(this|it|now)|"
-        r"finalize\s+(it|this|the\s+debrief|and\s+forward|now)|wrap\s+(it|this)\s+up\s+and\s+close|"
-        r"sign\s+off\s+and\s+close|co[- ]?author\s+(and\s+)?close)\b",
-        low,
-    ))
 
 
 def _extract_closeout_fields(text: str) -> tuple[str, str, str]:
@@ -1907,10 +1910,7 @@ class DebriefHandler(http.server.BaseHTTPRequestHandler):
                 # Natural 3-way floor dispatch whenever Aubrey speaks (unless silent=true); interrupts prior agent hops!
                 dispatched = False
                 if sp == "aubrey" and not bool(body.get("silent", False)):
-                    if _is_closeout_request(text):
-                        dispatch_coauthored_closeout(rid)
-                    else:
-                        dispatch_natural_floor(rid, text)
+                    dispatch_natural_floor(rid, text)
                     dispatched = True
                 self._send_json(200, {"ok": True, "message": msg, "dispatched": dispatched})
             except Exception as e:
