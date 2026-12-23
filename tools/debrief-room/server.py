@@ -1520,17 +1520,17 @@ def ask_qwen_unsteered(
         last_flush = now
 
     try:
-        max_tool_hops = 10
-        last_hop_had_tools = False
-        for _tool_hop in range(max_tool_hops + 1):
-            is_final_synth_hop = (_tool_hop == max_tool_hops)
+        _tool_hop = 0
+        recent_tc_sigs: list[str] = []
+        force_synth = False
+        while True:
             payload: dict[str, Any] = {
                 "model": PROD_MODEL_NAME,
                 "messages": chat_msgs,
                 "temperature": 0.6,
                 "stream": True,
             }
-            if not is_final_synth_hop:
+            if not force_synth:
                 payload["tools"] = QWEN_KIROKU_TOOLS
                 payload["tool_choice"] = "auto"
             step_r: list[str] = []
@@ -1589,19 +1589,20 @@ def ask_qwen_unsteered(
                             slot["function"]["arguments"] += str(fn["arguments"])
                     _flush(force=bool(c_tok and len(content_parts) == 1))
             _flush(force=True)
-            if cancelled:
+            if cancelled or force_synth:
                 break
 
             ordered_tcs = [tool_calls_acc[k] for k in sorted(tool_calls_acc.keys()) if tool_calls_acc[k]["function"]["name"]]
             if not ordered_tcs:
-                last_hop_had_tools = False
                 break
-            last_hop_had_tools = True
 
             asst_msg: dict[str, Any] = {"role": "assistant", "content": "".join(step_c), "tool_calls": ordered_tcs}
             if step_r:
                 asst_msg["reasoning_content"] = "".join(step_r)
             chat_msgs.append(asst_msg)
+
+            hop_sig = json.dumps([(tc["function"]["name"], tc["function"]["arguments"].strip()) for tc in ordered_tcs], sort_keys=True)
+            recent_tc_sigs.append(hop_sig)
 
             for tc in ordered_tcs:
                 tname = tc["function"]["name"]
@@ -1621,10 +1622,13 @@ def ask_qwen_unsteered(
                     "name": tname,
                     "content": json.dumps(tres, ensure_ascii=False)[:12000],
                 })
-            if _tool_hop == max_tool_hops - 1 and last_hop_had_tools:
+            _tool_hop += 1
+            # Only break out on an actual degenerate duplicate-call loop (exact same tool+args 3x in a row)
+            if len(recent_tc_sigs) >= 3 and len(set(recent_tc_sigs[-3:])) == 1:
+                force_synth = True
                 chat_msgs.append({
                     "role": "user",
-                    "content": "[ROOM_PROMPT]: Tool budget reached for this turn — synthesize your full reply directly from the tool results above.",
+                    "content": "[ROOM_PROMPT]: Detected identical repeated tool calls — synthesize your reply directly from the results gathered above.",
                 })
     except Exception:
         _stream_finish(room_id, stream_id, "qwen", cancelled=True)
