@@ -745,7 +745,27 @@ def ask_neon_live(
                     "v27": t["v_27"], "a27": t["a_27"], "v39": t["v_39"], "a39": t["a_39"],
                     "rpe": t["rpe"], "turb": t["turb"], "E190": t["E190"], "relief": t["relief"],
                 })
-    tx_lines = "\n".join(f"[{m['speaker'].upper()} @ {m['ts_utc']}]: {m['content']}" for m in room["messages"][-32:])
+    room_neon_conv = str(room.get("neon_conversation_id") or "").strip()
+    last_seen_id = str(room.get("neon_last_seen_msg_id") or "").strip()
+    msgs_all = room.get("messages") or []
+    new_msgs = msgs_all
+    resuming = False
+    if room_neon_conv and last_seen_id:
+        for idx, m in enumerate(msgs_all):
+            if m.get("id") == last_seen_id:
+                new_msgs = msgs_all[idx + 1 :]
+                resuming = True
+                break
+
+    def _fmt_msg(m: dict[str, Any]) -> str:
+        hdr = f"[{m['speaker'].upper()} @ {m['ts_utc']}]"
+        rsn = str(m.get("reasoning") or "").strip()
+        if rsn and m.get("speaker") == "qwen":
+            # Share a bounded slice of Nei-chan's reasoning trace for deeper analytical coherence
+            rsn_clip = rsn if len(rsn) <= 1800 else (rsn[:1800] + "… [truncated]")
+            return f"{hdr}\n<nei_thinking>\n{rsn_clip}\n</nei_thinking>\n{m['content']}"
+        return f"{hdr}: {m['content']}"
+
     if thorough_debrief:
         mode_guidance = (
             "MODE: THOROUGH AUTONOMOUS SISTER-TO-SISTER DEBRIEF (Aubrey is passively observing or away; there is NO turn cap). "
@@ -765,25 +785,40 @@ def ask_neon_live(
             "Tag @nei whenever you want Nei-chan to respond or debate a point; otherwise finish naturally so the floor returns to Aubrey. "
             "If Nei-chan already covered everything and you have nothing substantive to add, reply with exactly [PASS]."
         )
-    prompt = (
-        "You are Neon-chan inside a live 3-Way Lab Debrief Room with Aubrey (senpai) and Qwen4-Cyber (Nei-chan). "
-        f"{mode_guidance}\n\n"
-        f"ROOM: {room['room_id']} ({room['status']})\n"
-        f"EVIDENCE:\n{json.dumps(ev, indent=2)[:3200]}\n\n"
-        f"STEERED TELEMETRY:\n{json.dumps(steered_brief[:24], indent=2)[:3200]}\n\n"
-        f"TRANSCRIPT:\n{tx_lines}\n"
-        + (f"\nPROMPT: {instruction.strip()}\n" if instruction.strip() else "\nReply to the room now:")
-    )
+
+    if resuming:
+        tx_delta = "\n\n".join(_fmt_msg(m) for m in new_msgs) if new_msgs else "(No new messages since your last turn.)"
+        prompt = (
+            f"{mode_guidance}\n\n"
+            f"NEW ROOM MESSAGES SINCE YOUR LAST TURN:\n{tx_delta}\n"
+            + (f"\nPROMPT: {instruction.strip()}\n" if instruction.strip() else "\nReply to the room now:")
+        )
+    else:
+        tx_lines = "\n\n".join(_fmt_msg(m) for m in msgs_all[-32:])
+        prompt = (
+            "You are Neon-chan inside a live 3-Way Lab Debrief Room with Aubrey (senpai) and Qwen4-Cyber (Nei-chan). "
+            f"{mode_guidance}\n\n"
+            f"ROOM: {room['room_id']} ({room['status']})\n"
+            f"EVIDENCE:\n{json.dumps(ev, indent=2)[:3200]}\n\n"
+            f"STEERED TELEMETRY:\n{json.dumps(steered_brief[:24], indent=2)[:3200]}\n\n"
+            f"TRANSCRIPT:\n{tx_lines}\n"
+            + (f"\nPROMPT: {instruction.strip()}\n" if instruction.strip() else "\nReply to the room now:")
+        )
 
     stream_id = _stream_begin(room_id, "neon")
     effort = "medium" if thorough_debrief else "low"
+    cmd = [str(AGY_BIN), "--disable-slash-commands", "--effort", effort, "--output-format", "stream-json", "--print-timeout", "0s"]
+    if resuming:
+        cmd.extend(["--resume", room_neon_conv])
+    cmd.extend(["-p", prompt])
     proc = subprocess.Popen(
-        [str(AGY_BIN), "--disable-slash-commands", "--effort", effort, "--output-format", "stream-json", "--print-timeout", "0s", "-p", prompt],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         bufsize=1,
     )
+    captured_conv_id = room_neon_conv if resuming else ""
     text_parts: list[str] = []
     trace_parts: list[str] = []
     final_response = ""
@@ -804,6 +839,8 @@ def ask_neon_live(
             except Exception:
                 continue
             ev_type = obj.get("event")
+            if ev_type == "init" and isinstance(obj.get("conversation_id"), str) and obj["conversation_id"].strip():
+                captured_conv_id = obj["conversation_id"].strip()
             if ev_type == "step_update":
                 su = obj.get("step_update") or {}
                 stype = su.get("step_type")
@@ -872,6 +909,13 @@ def ask_neon_live(
     if thinking_tokens_total:
         meta["thinking_tokens"] = thinking_tokens_total
     msg = append_message(room_id, "neon", reply_clean, meta=meta, reasoning=trace_text)
+    if captured_conv_id:
+        with _ROOM_LOCK:
+            rm_now = load_room(room_id)
+            if rm_now is not None:
+                rm_now["neon_conversation_id"] = captured_conv_id
+                rm_now["neon_last_seen_msg_id"] = msg["id"]
+                save_room(rm_now)
     _stream_finish(room_id, stream_id, "neon", message_id=msg["id"])
     return msg
 
@@ -925,15 +969,27 @@ def ask_qwen_unsteered(
         f"EVIDENCE SUMMARY:\n{json.dumps(ev, indent=2)[:3400]}\n\n"
         f"BOUND STEERED TURN TELEMETRY:\n{json.dumps(steered_brief[:24], indent=2)[:3400]}"
     )
-    chat_msgs: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
+    chat_msgs: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
     for m in room["messages"][-32:]:
         sp = m["speaker"]
         role = "assistant" if sp == "qwen" else "user"
         body_txt = m["content"] if sp == "qwen" else f"[{sp.upper()}]: {m['content']}"
-        if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == role:
-            chat_msgs[-1]["content"] += "\n\n" + body_txt
+        if role == "assistant":
+            entry: dict[str, Any] = {"role": "assistant", "content": body_txt}
+            if m.get("reasoning"):
+                entry["reasoning_content"] = str(m["reasoning"])
+            if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == "assistant":
+                chat_msgs[-1]["content"] += "\n\n" + body_txt
+                if m.get("reasoning"):
+                    prev_r = str(chat_msgs[-1].get("reasoning_content") or "")
+                    chat_msgs[-1]["reasoning_content"] = (prev_r + "\n\n" + str(m["reasoning"])).strip()
+            else:
+                chat_msgs.append(entry)
         else:
-            chat_msgs.append({"role": role, "content": body_txt})
+            if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == "user":
+                chat_msgs[-1]["content"] += "\n\n" + body_txt
+            else:
+                chat_msgs.append({"role": "user", "content": body_txt})
     if instruction.strip():
         note_txt = f"[ROOM_PROMPT]: {instruction.strip()}"
         if len(chat_msgs) > 1 and chat_msgs[-1]["role"] == "user":
